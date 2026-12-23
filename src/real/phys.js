@@ -3,10 +3,12 @@ import * as C from 'cannon-es';
 import {clamp,lerp} from './kit.js';
 import {X0,X1,Z0,Z1,NX,NZ,H,D,HALF,height,surfaceY,paved,puddle,railZ,coast,every,nearest,lines} from './land.js';
 import {SEA} from './sky.js';
-import {R,WX,WZ,COM} from './car.js';
-export const MASS=1180,G=9.81;
-const K=MASS*G/4/.10,ROLL=.36,IW=1.5;
-export function makePhysics(own={}){
+import {R,WX,WZ,COM} from './spec.js';
+export const MASS=1180;
+const IW=1.5;
+// Each planet has its own gravity; springs and dampers are set to match it.
+export function makePhysics(own={},G=9.81,grip=1,level=0){
+  const K=MASS*G/4/.10,soft=Math.sqrt(G/9.81);
   const w=new C.World({gravity:new C.Vec3(0,-G,0)});w.allowSleep=true;w.broadphase=new C.SAPBroadphase(w);w.solver.iterations=12;
   const mGround=new C.Material('g'),mCar=new C.Material('c'),mProp=new C.Material('p'),mix=(a,b,f,e)=>w.addContactMaterial(new C.ContactMaterial(a,b,{friction:f,restitution:e,contactEquationStiffness:5e6,contactEquationRelaxation:4}));
   mix(mGround,mCar,.18,.05);mix(mGround,mProp,.55,.22);mix(mProp,mCar,.25,.2);mix(mProp,mProp,.4,.15);
@@ -23,7 +25,7 @@ export function makePhysics(own={}){
   car.addShape(new C.Box(new C.Vec3(.82,.27,1.88)),new C.Vec3(0,.20,0));car.addShape(new C.Box(new C.Vec3(.66,.32,.66)),new C.Vec3(0,.80,-.18));
   car.inertia.set(1650,1850,560);car.invInertia.set(1/1650,1/1850,1/560);car.updateInertiaWorld(true);w.addBody(car);
   const wheels=[[-WX,-WZ],[WX,-WZ],[-WX,WZ],[WX,WZ]].map(([x,z],i)=>({x,z,front:i<2,c:.1,w:0,a:0,load:0,slip:0,on:true,wet:false,px:0,py:0,pz:0,road:true,Fz:0}));
-  const perk={top:own.motor?21:17.2,power:own.motor?92e3:62e3,force:own.motor?7600:6100,mu:own.tyre?1.16:.98,off:own.tyre?.86:.66,tc:own.tyre?.10:.24,cell:own.cell?14:10,boost:!!own.boost};
+  const perk={top:own.motor?21:17.2,power:own.motor?92e3:62e3,force:own.motor?7600:6100,mu:(own.tyre?1.16:.98)*grip,off:(own.tyre?.86:.66)*grip,tc:own.tyre?.10:.24,cell:own.cell?14:10,boost:!!own.boost};
   const s={steer:0,energy:0,speed:0,vl:0,vs:0,air:0,jet:false,brake:0,ax:0,az:0,ay:0,hit:0,lift:0,wet:0,up:1};
   const v=()=>new C.Vec3(),f=v(),r=v(),u=v(),P=v(),n=v(),rel=v(),vel=v(),fd=v(),sd=v(),F=v(),tmp=v(),last=v();
   car.addEventListener('collide',e=>{const q=Math.abs(e.contact.getImpactVelocityAlongNormal());if(q>1.2)s.hit=Math.max(s.hit,q*(e.body.mass?Math.min(1,e.body.mass/60):1));});
@@ -44,10 +46,10 @@ export function makePhysics(own={}){
       const c=clamp(R-(P.y-g)*n.y,0,.32),on=c>0&&u.y>.25;o.on=on;o.nx=n.x;o.ny=n.y;o.nz=n.z;
       rel.set(P.x+u.x*c-n.x*R-car.position.x,P.y+u.y*c-n.y*R-car.position.y,P.z+u.z*c-n.z*R-car.position.z);
       car.angularVelocity.cross(rel,vel);vel.x+=car.velocity.x;vel.y+=car.velocity.y;vel.z+=car.velocity.z;
-      const cd=-dot(vel,n);o.Fz=on?clamp(K*c+Math.max(0,c-.19)*K*7+cd*(cd>0?1750:2700),0,26000):0;o.c0=o.c;o.c=c;
+      const cd=-dot(vel,n);o.Fz=on?clamp(K*c+Math.max(0,c-.19)*K*7+cd*(cd>0?1750:2700)*soft,0,26000):0;o.c0=o.c;o.c=c;
       o.rx=rel.x;o.ry=rel.y;o.rz=rel.z;o.vx=vel.x;o.vy=vel.y;o.vz=vel.z;o.px=P.x+u.x*c-n.x*R;o.py=P.y+u.y*c-n.y*R;o.pz=P.z+u.z*c-n.z*R;
     }
-    for(let a=0;a<4;a+=2){const L=wheels[a],Q=wheels[a+1];if(L.on||Q.on){const t=(L.c-Q.c)*(a?7000:11000);if(L.on)L.Fz=Math.max(0,L.Fz+t);if(Q.on)Q.Fz=Math.max(0,Q.Fz-t);}}
+    for(let a=0;a<4;a+=2){const L=wheels[a],Q=wheels[a+1];if(L.on||Q.on){const t=(L.c-Q.c)*(a?7000:11000)*soft*soft;if(L.on)L.Fz=Math.max(0,L.Fz+t);if(Q.on)Q.Fz=Math.max(0,Q.Fz-t);}}
     for(const o of wheels){
       const T=want*(o.front?.225:.275)*R;let B=(stop*(o.front?.30:.20)+(hold?2600:0))*R;
       if(!o.on){o.w+=T/IW*h;o.w=clamp(o.w,-20,80);if(B)o.w*=Math.max(0,1-h*12);o.slip=0;o.load=0;continue;}
@@ -70,7 +72,7 @@ export function makePhysics(own={}){
     const dr=.62*s.speed;car.force.x-=car.velocity.x*dr;car.force.y-=car.velocity.y*dr*.5;car.force.z-=car.velocity.z*dr;
     if(ctl.jet){const j=4200;car.force.x+=f.x*j;car.force.y+=f.y*j*.4;car.force.z+=f.z*j;work+=26000*h;}
     if(ground>1){const yaw=-dot(car.angularVelocity,u),goal=vl*Math.tan(s.steer)/(2*WZ*(1+vl*vl*.0022)),t=clamp((goal-yaw)*5200,-6500,6500);car.torque.x-=u.x*t;car.torque.y-=u.y*t;car.torque.z-=u.z*t;}
-    else if(!ground){const p=dot(car.angularVelocity,r)*900,q2=dot(car.angularVelocity,f)*900;car.torque.x-=r.x*p+f.x*q2;car.torque.y-=r.y*p+f.y*q2;car.torque.z-=r.z*p+f.z*q2;}
+    else if(!ground){const goal=clamp(car.velocity.y*.035,-.35,.35),p=dot(car.angularVelocity,r)*(900+3600*level)-level*9000*(goal-f.y),q2=dot(car.angularVelocity,f)*(900+1500*level)-level*5200*r.y;car.torque.x-=r.x*p+f.x*q2;car.torque.y-=r.y*p+f.y*q2;car.torque.z-=r.z*p+f.z*q2;}
     if(hold&&ground>2){car.velocity.x*=1-h*9;car.velocity.z*=1-h*9;}
     s.energy=work;
   }

@@ -1,30 +1,43 @@
 <!doctype html>
-<html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>弧光灣　畫面比較</title>
-<style>*{box-sizing:border-box}body{margin:0;background:#22252e;color:#fff;font:16px/1.6 "PingFang TC","Microsoft JhengHei",system-ui,sans-serif;overflow:hidden}
+<html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>星域創世紀　風格樣板</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#0b0f1a;color:#fff;font:16px/1.55 "PingFang TC","Microsoft JhengHei",system-ui,sans-serif;overflow:hidden}
 #road{position:fixed;inset:0}#road canvas{width:100%;height:100%;display:block}
-.top{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:10px;right:10px;display:flex;flex-wrap:wrap;gap:8px}
-i{flex:0 0 100%}button{font:inherit;font-weight:700;min-height:44px;padding:8px 16px;border:2px solid #ffffff55;border-radius:14px;background:#14171fcc;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
-button.on{background:#ffcf73;color:#33240a;border-color:#fff}#info{flex:1 1 100%;width:fit-content;background:#14171fcc;border-radius:12px;padding:6px 14px;font-size:15px;pointer-events:none}
-.pads{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:end}.pads button{width:74px;height:74px;padding:0}[hidden]{display:none!important}</style></head>
+.top{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:8px;right:8px;display:grid;gap:7px;justify-items:start}
+.row{display:flex;gap:6px;flex-wrap:wrap}.seg{gap:0;background:#0d1220c9;border:1px solid #ffffff3d;border-radius:13px;overflow:hidden}
+button,select{font:inherit;font-weight:700;min-height:44px;padding:6px 13px;border:1px solid #ffffff3d;border-radius:13px;background:#0d1220c9;color:#fff;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.seg button{border:0;border-radius:0;background:none}.seg button+button{border-left:1px solid #ffffff2e}
+button.on{background:#ffe2a0;color:#2b1e05}select{max-width:9em}
+#info{background:#0d1220c9;border-radius:12px;padding:6px 13px;font-size:15px;max-width:34em;pointer-events:none}
+.pads{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:end}.pads div{display:flex;gap:8px;align-items:end}.pads button{width:min(72px,17vw);height:min(72px,17vw);padding:0;border-radius:18px;touch-action:none}
+@media(max-width:380px){button,select{padding:6px 10px}}[hidden]{display:none!important}</style></head>
 <body><div id="road"></div>
-<div class="top"><button data-v="world-real.js" class="on">寫實版</button><button data-v="world.js">模型版</button><button data-v="world-gpt.js">GPT 版</button><i></i><button data-m="view" class="on">看城市</button><button data-m="drive">開車</button><button data-a="rescue" hidden>回路上</button><div id="info" role="status">載入中…</div></div>
-<div class="pads" hidden><div><button data-k="left">◀</button> <button data-k="right">▶</button></div><div><button data-k="brake">煞車</button> <button data-k="gas">油門</button></div></div>
+<div class="top"><div class="row" id="worlds"><button data-v="moon" class="on">月背星原</button><button data-v="mars">赤帆原</button><button data-v="dawn">初曦港</button></div>
+<div class="row"><div class="row seg" id="stage"><button data-s="0">荒地</button><button data-s="1" class="on">開墾中</button><button data-s="2">重生</button></div></div>
+<div class="row"><div class="row seg"><button data-m="view" class="on">看星球</button><button data-m="drive">開車</button></div><button data-a="rescue" hidden>回路上</button><select id="more" aria-label="前面做過的版本"><option value="">前面幾版</option><option value="world-gpt.js">GPT 版</option><option value="world.js">模型版</option><option value="world-real.js">海邊寫實版</option></select></div>
+<div id="info" role="status">載入中…</div></div>
+<div class="pads" hidden><div><button data-k="left" aria-label="左轉">◀</button><button data-k="right" aria-label="右轉">▶</button></div><div><button data-k="brake">煞車</button><button data-k="boost">噴射</button><button data-k="gas">油門</button></div></div>
 <script>
-// Sample data only. Both versions get exactly the same city.
-const sample=()=>({windows:[...Array(9).fill('gold'),...Array(8).fill('lit'),...Array(7).fill('fixed'),...Array(12).fill('saved')],lamps:17,gold:9,own:{garage:'2027-01-22',tyre:'2027-01-25',motor:'2027-01-28'},mat:6,color:'#ffb23e',trace:null,ghost:null});
-let file='world-real.js',mode='view',world=null,turn=0;const made={},info=document.querySelector('#info'),held=new Set();
-function load(f){return made[f]||=new Promise((ok,no)=>{const t=document.createElement('script');window.World=undefined;t.src='app/'+f+'?t='+Date.now();t.onload=()=>window.World?ok(window.World):no();t.onerror=no;document.head.append(t);});}
+// Sample data only. Nothing here reads or changes the student's own questions.
+const many=(n,k)=>Array(n).fill(k),stages=[
+  {windows:many(5,'saved'),lamps:0,gold:0,own:{},mat:4,color:'#ffb23e',trace:null,ghost:null},
+  {windows:[...many(9,'gold'),...many(8,'lit'),...many(7,'fixed'),...many(12,'saved')],lamps:9,gold:5,own:{garage:'1',tyre:'1',motor:'1',boost:'1'},mat:6,color:'#ffb23e',trace:null,ghost:null},
+  {windows:Array.from({length:96},(_,i)=>i%24<14?'gold':i%24<20?'lit':'fixed'),lamps:99,gold:30,own:{garage:'1',bay:'1',tyre:'1',motor:'1',cell:'1',boost:'1'},mat:10,color:'#ffb23e',trace:null,ghost:null}];
+const story=['什麼都還沒有，只有溫室裡第一片綠。','自己解開一題新題，就亮一座塔燈，周圍的荒地長出綠地。','長期記得的題目，長成一棵棵金樹。'];
+const $=q=>document.querySelector(q),all=q=>document.querySelectorAll(q),info=$('#info'),made={},held=new Set();let pick='moon',stage=1,mode='view',world=null,turn=0;
+const isPlanet=()=>!pick.endsWith('.js'),fileOf=()=>isPlanet()?'world-nova.js':pick;
+function load(f){return made[f]||=new Promise((ok,no)=>{const t=document.createElement('script');window.World=undefined;t.src='app/'+f+'?v=4';t.onload=()=>window.World?ok(window.World):no();t.onerror=no;document.head.append(t);});}
+function marks(){all('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===pick));all('[data-s]').forEach(b=>b.classList.toggle('on',+b.dataset.s===stage));all('[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===mode));$('#more').value=isPlanet()?'':pick;$('#stage').parentElement.hidden=mode==='drive';$('.pads').hidden=mode!=='drive';$('[data-a]').hidden=mode!=='drive';$('[data-k=boost]').hidden=!stages[stage].own.boost;}
 async function show(){
-  world?.stop();world=null;document.querySelector('#road').replaceChildren();info.textContent='載入中…';document.querySelector('.pads').hidden=mode!=='drive';
-  const n=++turn;document.querySelector('[data-a]').hidden=mode!=='drive';let W;try{W=await load(file);}catch{delete made[file];info.textContent=file==='world-gpt.js'?'GPT 版還沒有放上來':'沒有載入成功，請再按一次';return;}
+  const n=++turn;world?.stop();world=null;held.clear();$('#road').replaceChildren();info.hidden=false;info.textContent='載入中…';marks();
+  let W;try{W=await load(fileOf());}catch{delete made[fileOf()];info.textContent='沒有載入成功，請再按一次';return;}
   await new Promise(ok=>setTimeout(ok,60));if(n!==turn)return;if(!W.ok()){info.textContent='這台裝置開不了 3D 畫面';return;}
-  world=W.start(document.querySelector('#road'),sample(),mode==='drive'?{drive:true,onLoad(){info.textContent='鏡片裝好了，開回車庫';},onTick(t){if(!t.over&&t.going)info.textContent=t.time.toFixed(1)+' 秒　時速 '+Math.round(t.speed)+'　電量 '+t.power.toFixed(1);},onFinish(r){info.textContent='送到了！'+r.time.toFixed(1)+' 秒';}}:{});
-  info.textContent=mode==='drive'?'開到東站裝鏡片，再開回車庫':file==='world-real.js'?'亮燈的窗：換新題也會。種花的窗和黃花樹：長期記得。':'同一座城市，比比看你喜歡哪一版';
+  const drive=mode==='drive',station=isPlanet()?W.themes[pick].station:'東站';
+  world=W.start($('#road'),structuredClone(stages[stage]),{theme:pick,...(drive?{drive:true,onLoad(){info.textContent='裝好了，開回車庫';},onTick(t){if(!t.over&&t.going)info.textContent=t.time.toFixed(1)+' 秒　時速 '+Math.round(t.speed)+'　電量 '+t.power.toFixed(1);},onFinish(r){info.textContent='送到了！'+r.time.toFixed(1)+' 秒';}}:{})});
+  info.textContent=drive?`開到${station}${isPlanet()?'裝晶石':'裝鏡片'}，再開回車庫`:isPlanet()?story[stage]:'前面做過的版本，用同一組示範資料。';
 }
-document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{file=b.dataset.v;document.querySelectorAll('[data-v]').forEach(x=>x.classList.toggle('on',x===b));show();});
-document.querySelector('[data-a]').onclick=()=>world?.rescue();
-document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('on',x===b));show();});
-const press=()=>{if(!world)return;const i=world.input;i.steer=(held.has('right')?1:0)-(held.has('left')?1:0);i.gas=held.has('gas')?1:0;i.brake=held.has('brake')?1:0;};
-document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);held.add(b.dataset.k);b.classList.add('on');press();};b.onpointerup=b.onpointercancel=()=>{held.delete(b.dataset.k);b.classList.remove('on');press();};});
+all('[data-v]').forEach(b=>b.onclick=()=>{pick=b.dataset.v;show();});all('[data-s]').forEach(b=>b.onclick=()=>{stage=+b.dataset.s;show();});all('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;show();});
+$('#more').onchange=e=>{pick=e.target.value||'moon';show();};$('[data-a]').onclick=()=>world?.rescue();
+const press=()=>{if(!world)return;const i=world.input;i.steer=(held.has('right')?1:0)-(held.has('left')?1:0);i.boost=held.has('boost')?1:0;i.gas=held.has('gas')||i.boost?1:0;i.brake=held.has('brake')?1:0;};
+all('[data-k]').forEach(b=>{b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);held.add(b.dataset.k);b.classList.add('on');press();};b.onpointerup=b.onpointercancel=()=>{held.delete(b.dataset.k);b.classList.remove('on');press();};b.oncontextmenu=e=>e.preventDefault();});
 show();
 </script></body></html>

@@ -2,10 +2,10 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {maker,V,lerp,clamp,smooth,vnoise,fbm} from './kit.js';
-const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return [c,c.getContext('2d')];};
-const tex=c=>{const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;};
+export const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return [c,c.getContext('2d')];};
+export const tex=c=>{const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;};
 // Fill the see-through pixels with leaf colour so edges never turn white or black.
-function bleed(c,g,col){const d=g.getImageData(0,0,c.width,c.height),p=d.data;for(let i=0;i<p.length;i+=4)if(p[i+3]<8){p[i]=col[0];p[i+1]=col[1];p[i+2]=col[2];}g.putImageData(d,0,0);}
+export function bleed(c,g,col){const d=g.getImageData(0,0,c.width,c.height),p=d.data;for(let i=0;i<p.length;i+=4)if(p[i+3]<8){p[i]=col[0];p[i+1]=col[1];p[i+2]=col[2];}g.putImageData(d,0,0);}
 function leafCard(kind){
   const r=maker(kind==='gold'?91:kind==='bush'?55:33),n=512,[c,g]=canvas(n,n);
   const leaf=(x,y,a,s,col)=>{g.save();g.translate(x,y);g.rotate(a);g.beginPath();g.moveTo(0,0);g.bezierCurveTo(s*.42,-s*.30,s*.36,-s*.82,0,-s);g.bezierCurveTo(-s*.36,-s*.82,-s*.42,-s*.30,0,0);const q=g.createLinearGradient(-s*.3,0,s*.3,0);q.addColorStop(0,col[0]);q.addColorStop(.5,col[1]);q.addColorStop(.52,col[0]);q.addColorStop(1,col[1]);g.fillStyle=q;g.fill();g.strokeStyle=col[2];g.lineWidth=1;g.beginPath();g.moveTo(0,0);g.lineTo(0,-s*.9);g.stroke();g.restore();};
@@ -33,16 +33,16 @@ export function leafMat(map,time,{sway=.06,tall=6,rough=.62,glow=.20,cut=.42}={}
       #endif`);};
   return m;
 }
-const paintV=(g,f)=>{const p=g.attributes.position,c=[];for(let i=0;i<p.count;i++)c.push(...f(p.getX(i),p.getY(i),p.getZ(i)));g.setAttribute('color',new T.Float32BufferAttribute(c,3));return g;};
-function limb(pts,r0,r1,seg=7){const n=pts.length,P=[],N=[],U=[],I=[];let up=V(0,0,1);for(let i=0;i<n;i++){const t=pts[Math.min(n-1,i+1)].clone().sub(pts[Math.max(0,i-1)]).normalize(),a=V().crossVectors(t,up).normalize(),b=V().crossVectors(a,t).normalize(),r=lerp(r0,r1,i/(n-1))*(i===0?1.35:1);
+export const paintV=(g,f)=>{const p=g.attributes.position,c=[];for(let i=0;i<p.count;i++)c.push(...f(p.getX(i),p.getY(i),p.getZ(i)));g.setAttribute('color',new T.Float32BufferAttribute(c,3));return g;};
+export function limb(pts,r0,r1,seg=7){const n=pts.length,P=[],N=[],U=[],I=[];let up=V(0,0,1);for(let i=0;i<n;i++){const t=pts[Math.min(n-1,i+1)].clone().sub(pts[Math.max(0,i-1)]).normalize(),a=V().crossVectors(t,up).normalize(),b=V().crossVectors(a,t).normalize(),r=lerp(r0,r1,i/(n-1))*(i===0?1.35:1);
     for(let k=0;k<=seg;k++){const q=k/seg*6.2832,d=a.clone().multiplyScalar(Math.cos(q)).addScaledVector(b,Math.sin(q));P.push(pts[i].x+d.x*r,pts[i].y+d.y*r,pts[i].z+d.z*r);N.push(d.x,d.y,d.z);U.push(k/seg*2,i*.6);if(i&&k){const w=seg+1,o=i*w+k;I.push(o-w-1,o-w,o-1,o-1,o-w,o);}}}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.setIndex(I);return g;}
 const vnull=()=>V(0,0,0);
-function cards(cl,size,per,r,cen,rad,dark=.42){const P=[],N=[],U=[],C=[],I=[];for(const [c,q] of cl)for(let k=0;k<per;k++){const o=V(r()-.5,r()-.5,r()-.5).normalize().multiplyScalar(q*(.35+.65*r())),p=c.clone().add(o),s=size*(.75+r()*.5),a=V(r()-.5,r()-.5,r()-.5).normalize(),b=V().crossVectors(a,o.clone().normalize().addScalar(.01)).normalize();a.crossVectors(b,o.clone().normalize().addScalar(.01)).normalize();
+export function cards(cl,size,per,r,cen,rad,dark=.42){const P=[],N=[],U=[],C=[],I=[];for(const [c,q] of cl)for(let k=0;k<per;k++){const o=V(r()-.5,r()-.5,r()-.5).normalize().multiplyScalar(q*(.35+.65*r())),p=c.clone().add(o),s=size*(.75+r()*.5),a=V(r()-.5,r()-.5,r()-.5).normalize(),b=V().crossVectors(a,o.clone().normalize().addScalar(.01)).normalize();a.crossVectors(b,o.clone().normalize().addScalar(.01)).normalize();
       const n=p.clone().sub(cen).divide(rad),l=clamp(n.length(),0,1);n.normalize();n.y+=.35;n.normalize();const v=lerp(dark,1,smooth(.35,1,l))*lerp(.72,1.08,smooth(-.8,.7,n.y)),i=P.length/3;
       for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,1]]){P.push(p.x+(a.x*x+b.x*y)*s/2,p.y+(a.y*x+b.y*y)*s/2,p.z+(a.z*x+b.z*y)*s/2);const nn=n.clone().multiplyScalar(1.4).addScaledVector(a,x*.35).addScaledVector(b,y*.35).normalize();N.push(nn.x,nn.y,nn.z);U.push((x+1)/2,(y+1)/2);C.push(v,v,v);}I.push(i,i+1,i+2,i,i+2,i+3);}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.setAttribute('color',new T.Float32BufferAttribute(C,3));g.setIndex(I);return g;}
-function tree(seed,{h=7,w=3,stem=.42,limbs=6,card=1.5,per=6,r0=.2}={}){
+export function tree(seed,{h=7,w=3,stem=.42,limbs=6,card=1.5,per=6,r0=.2}={}){
   const r=maker(seed),wood=[],cl=[],top=V((r()-.5)*.8,h*stem,(r()-.5)*.8);wood.push(limb([V(0,-.3,0),V(top.x*.2,h*stem*.4,top.z*.3),top],r0,r0*.7,9));
   for(let k=0;k<limbs;k++){const a=k/limbs*6.283+r()*.7,out=w*(.55+r()*.35),e=V(top.x+Math.cos(a)*out,h*(.60+r()*.24),top.z+Math.sin(a)*out),m=top.clone().lerp(e,.5).add(V(0,h*.05,0));wood.push(limb([top.clone().add(V(0,-.2,0)),m,e],r0*.5,r0*.15,6));cl.push([e,w*.36]);
     for(let j=0;j<3;j++){const b=a+(r()-.5)*1.5,f=m.clone().lerp(e,.5+r()*.5).add(V(Math.cos(b)*w*.36,h*(.04+r()*.16),Math.sin(b)*w*.36));wood.push(limb([m.clone().lerp(e,.4),f],r0*.2,r0*.06,5));cl.push([f,w*.32]);}}

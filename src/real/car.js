@@ -6,7 +6,7 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer,shape={};
 function part(k){if(shape[k])return shape[k].clone();const [p,n,i]=DATA[k],g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(Float32Array.from(new Int16Array(bytes(p)),v=>v/12000),3));g.setAttribute('normal',new T.Float32BufferAttribute(Float32Array.from(new Int8Array(bytes(n)),v=>v/127),3));g.setIndex(new T.BufferAttribute(new Uint16Array(bytes(i)),1));return (shape[k]=g).clone();}
-export const R=.39,WX=.775,WZ=1.25,COM=.60;
+import {R,WX,WZ,COM} from './spec.js';export {R,WX,WZ,COM};
 const merge=a=>mergeGeometries(a.map(g=>{const q=g.index?g.toNonIndexed():g;for(const k of Object.keys(q.attributes))if(k!=='position'&&k!=='normal')q.deleteAttribute(k);return q;}));
 function wheelParts(){
   const tyre=new T.LatheGeometry([[.235,-.105],[.262,-.122],[.33,-.128],[.366,-.116],[.381,-.094],[.384,-.05],[.384,.05],[.381,.094],[.366,.116],[.33,.128],[.262,.122],[.235,.105]].map(([x,y])=>new T.Vector2(x,y)),44).rotateZ(Math.PI/2);

@@ -4,9 +4,9 @@ import {mergeVertices} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {Batch,box,tube,at,V,surface,rough,maker,lerp,clamp,smooth,fbm,vnoise} from './kit.js';
 import {height,surfaceY,lines,railZ,coast,every} from './land.js';
 import {SEA} from './sky.js';
-const FONT='"PingFang TC","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",sans-serif';
-const paper=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t;};
-function sign(text,w,h,bg,fg,{up=false,light=.0}={}){const s=up?[128,Math.round(128*h/w)]:[Math.round(128*w/h),128],t=paper(...s,(g,W,H)=>{const q=g.createLinearGradient(0,0,0,H);q.addColorStop(0,bg);q.addColorStop(1,bg);g.fillStyle=q;g.fillRect(0,0,W,H);g.fillStyle='rgba(0,0,0,.10)';for(let i=0;i<26;i++)g.fillRect((i*73)%W,0,1.5,H*((i*37%10)/10));g.strokeStyle=fg;g.lineWidth=4;g.strokeRect(6,6,W-12,H-12);g.fillStyle=fg;g.textAlign='center';g.textBaseline='middle';
+export const FONT='"PingFang TC","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",sans-serif';
+export const paper=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t;};
+export function sign(text,w,h,bg,fg,{up=false,light=.0}={}){const s=up?[128,Math.round(128*h/w)]:[Math.round(128*w/h),128],t=paper(...s,(g,W,H)=>{const q=g.createLinearGradient(0,0,0,H);q.addColorStop(0,bg);q.addColorStop(1,bg);g.fillStyle=q;g.fillRect(0,0,W,H);g.fillStyle='rgba(0,0,0,.10)';for(let i=0;i<26;i++)g.fillRect((i*73)%W,0,1.5,H*((i*37%10)/10));g.strokeStyle=fg;g.lineWidth=4;g.strokeRect(6,6,W-12,H-12);g.fillStyle=fg;g.textAlign='center';g.textBaseline='middle';
     if(up){const n=[...text],z=Math.min(W*.74,H/n.length*.80);g.font=`700 ${z}px ${FONT}`;n.forEach((c,i)=>g.fillText(c,W/2,H*(i+.5)/n.length+2));}else{let z=H*.60;g.font=`700 ${z}px ${FONT}`;while(g.measureText(text).width>W*.86)g.font=`700 ${z-=2}px ${FONT}`;g.fillText(text,W/2,H/2+3);}});
   return new T.MeshStandardMaterial({map:t,roughness:.5,emissiveMap:t,emissive:'#fff',emissiveIntensity:light});}
 // What you see behind the glass. One picture holds the five kinds, three versions each.
