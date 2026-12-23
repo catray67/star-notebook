@@ -77,7 +77,7 @@
 | 火星・赤帆原 | 古人叫火星「熒惑」，因為它忽明忽暗，位置又常常變 | 火星日落時，太陽旁邊的天空是偏藍的。 | [NASA](https://science.nasa.gov/solar-system/planets/mars/what-does-a-sunrise-sunset-look-like-on-mars/) |
 | 太空站・月渡站 | 牛郎和織女一年在鵲橋見一次面 | 牛郎星和織女星相距大約 16 光年。用光打招呼，單程就要 16 年。 | 紫金山天文台，2025 |
 | 小行星帶・迴光岩拱 | 精衛一次銜一顆小石頭，想填平大海 | 小行星帶裡所有的小行星加起來，比月球還輕。 | [NASA](https://science.nasa.gov/solar-system/asteroids) |
-| 深空・初曦港 | 盤古開天闢地，有了第一道光 | 天文學家已經找到好幾千顆太陽系外的行星，還沒有人去過任何一顆。 | NASA 系外行星目錄 |
+| 深空・初曦港 | 盤古開天闢地，有了第一道光 | 天文學家已經確認超過 6,000 顆太陽系外的行星，還沒有人去過任何一顆。 | [NASA，2025 年 9 月](https://nasa.gov/universe/exoplanets/nasas-tally-of-planets-outside-our-solar-system-reaches-6000/) |
 
 ## 和原本企畫的關係
 
