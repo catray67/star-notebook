@@ -6,10 +6,10 @@
 
 數學式排版使用 KaTeX（MIT 授權，見 app/katex/LICENSE）。
 
-3D 街區使用 three.js（MIT 授權）。原始碼在 src/world.js，用 esbuild 打包成 app/world.js。
+3D 弧光灣 app/world.js 由 GPT 製作，使用 three.js（MIT 授權）。前一版在 app/world-model.js，原始碼是 src/world.js，只給比較頁用。
 
 寫實版 3D 街區另外使用 cannon-es（MIT 授權）做物理運算。原始碼在 src/real/，打包成 app/world-real.js，目前只放在比較頁 look.html。車身由 src/real/car-tool.mjs 算出，全部是自己做的造型。
 
-三個荒星樣板（月背星原、赤帆原、初曦港）原始碼在 src/nova/，打包成 app/world-nova.js，用 `opt.theme` 選星球，也只放在 look.html。探勘車由 src/nova/rover-tool.mjs 算出，全部是自己做的造型。GPT 版是 app/world-gpt.js。
+三個荒星樣板（月背星原、赤帆原、初曦港）原始碼在 src/nova/，打包成 app/world-nova.js，用 `opt.theme` 選星球，也只放在 look.html。探勘車由 src/nova/rover-tool.mjs 算出，全部是自己做的造型。
 
-重做 3D 畫面的人請先看 HANDOFF.md。
+做網站的人請先看 HANDOFF.md，開場文字在 docs/opening.md。
