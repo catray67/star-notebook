@@ -3,11 +3,17 @@ const Vault=(()=>{
   let db;
   const conflict='另一個視窗已有新進度。請關閉這一頁，再重新開啟錯題本。';
   const invalid='這個備份不完整或格式不對，原本的資料沒有被覆蓋。';
-  const photos=s=>s.qs.flatMap(q=>q.imgs.concat(q.answers));
+  const photos=s=>[...new Set(s.qs.flatMap(q=>q.imgs.concat(q.answers,q.doc?.page||[])))];
   const get=(store,key)=>new Promise((ok,no)=>{
     const req=db.transaction(store).objectStore(store).get(key);
     req.onsuccess=()=>ok(req.result);
     req.onerror=()=>no(req.error);
+  });
+  // Small records beside the question book: the AI settings and a page being read.
+  const note=(key,value)=>value===undefined?get('book','note:'+key):new Promise((ok,no)=>{
+    const tx=db.transaction('book','readwrite'),store=tx.objectStore('book');
+    if(value===null)store.delete('note:'+key);else store.put(value,'note:'+key);
+    tx.oncomplete=()=>ok();tx.onabort=()=>no(tx.error);
   });
   async function open(day) {
     db=await new Promise((ok,no)=>{
@@ -134,14 +140,17 @@ const Vault=(()=>{
       !list(off,n=>Number.isInteger(n)&&n>=0&&n<=6)||!list(dates,date)||
       !opt(exam.start)||!opt(exam.end)||!!exam.start!==!!exam.end||exam.start>exam.end||
       !list(exam.subs,sub)||!exam.subs.length)throw Error(invalid);
+    const word=x=>typeof x==='string'&&x.length<20000;
+    const goodDoc=d=>[d.no,d.passage,d.stem,d.told].every(word)&&['choice','multi','blank','work'].includes(d.kind)&&
+      list(d.options,o=>word(o.key)&&word(o.text))&&(d.page===''||imageID(d.page))&&typeof d.ai==='boolean';
     const ids=new Set();
     for(const q of s.qs){
       if(!id(q.id)||q.id>s.serial||ids.has(q.id)||!sub(q.sub)||!Core.reasons.includes(q.why)||
         !date(q.created)||!opt(q.last)||!opt(q.lit)||!(q.track==='done'?q.due==='':date(q.due))||
         !Number.isInteger(q.step)||q.step<0||q.step>Core.rules[q.why].length||
         !Number.isInteger(q.misses)||q.misses<0||!['live','wait','archive','done'].includes(q.track)||
-        typeof q.text!=='string'||typeof q.exam!=='boolean'||!['','缺少答案','照片不清楚','答案不對','其他'].includes(q.issue)||
-        !list(q.imgs,imageID)||!q.imgs.length||!list(q.answers,imageID)||(!q.issue&&!Core.hasAnswer(q)))throw Error(invalid);
+        typeof q.text!=='string'||typeof q.exam!=='boolean'||!['','缺少答案','照片不清楚','答案不對','其他','AI 解題中','答案要確認'].includes(q.issue)||
+        !list(q.imgs,imageID)||(q.doc?!goodDoc(q.doc):!q.imgs.length)||!list(q.answers,imageID)||(!q.issue&&!Core.hasAnswer(q)))throw Error(invalid);
       ids.add(q.id);
     }
     if(!list(s.history,h=>ids.has(h.id)&&sub(h.sub)&&date(h.day)&&Core.rates.includes(h.rate))||
@@ -201,5 +210,5 @@ const Vault=(()=>{
       return {s,images};
     }catch{throw Error(invalid);}
   }
-  return {open,commit,writeDraft,readDraft,persist,pack,asText,unpack,photo:id=>get('images',id),photos};
+  return {note,open,commit,writeDraft,readDraft,persist,pack,asText,unpack,photo:id=>get('images',id),photos};
 })();

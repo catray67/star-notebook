@@ -7,16 +7,19 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="星域錯題本">
 <meta name="format-detection" content="telephone=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: blob: file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; manifest-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: blob: file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; manifest-src 'self'; worker-src 'self'; connect-src https://api.openai.com; font-src 'self' file:; form-action 'none'; base-uri 'none'; object-src 'none'">
 <title>星域錯題本</title>
 <link rel="icon" href="app/icon.png">
 <link rel="apple-touch-icon" href="app/icon.png">
+<link rel="stylesheet" href="app/katex/katex.min.css">
 <link rel="stylesheet" href="app/style.css">
 <script defer src="app/version.js"></script>
 <script defer src="app/core.js"></script>
 <script defer src="app/vault.js"></script>
 <script defer src="app/art.js"></script>
 <script defer src="app/photo.js"></script>
+<script defer src="app/katex/katex.min.js"></script>
+<script defer src="app/ai.js"></script>
 <script defer src="app/main.js"></script>
 </head>
 <body>

@@ -31,10 +31,27 @@ const Photo=(()=>{
     if(file.type==='image/svg+xml'||/\.svgz?$/i.test(file.name))throw Error('請選一般照片或螢幕截圖。');
     return {id:key(),blob:await jpeg(await decode(file))};
   }
-  async function edit(blob,apply){
+  // Cut a figure out of a page. The box is given in thousandths of the page.
+  async function cut(blob,b){
+    const page=await decode(blob),pad=12;
+    const at=(v,size)=>Math.round(Math.max(0,Math.min(1000,v))*size/1000);
+    const x=at(Math.min(b.x1,b.x2)-pad,page.width),y=at(Math.min(b.y1,b.y2)-pad,page.height);
+    const w=at(Math.max(b.x1,b.x2)+pad,page.width)-x,h=at(Math.max(b.y1,b.y2)+pad,page.height)-y;
+    if(w<12||h<12)return null;
+    const c=canvas(w,h);
+    c.getContext('2d').drawImage(page,-x,-y);
+    return {id:key(),blob:await jpeg(c)};
+  }
+  async function shrink(blob){
+    const page=await decode(blob),scale=Math.min(1,1500/Math.max(page.width,page.height));
+    const c=canvas(Math.round(page.width*scale),Math.round(page.height*scale));
+    c.getContext('2d').drawImage(page,0,0,c.width,c.height);
+    return {id:key(),blob:await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error('照片處理失敗。')),'image/jpeg',.72))};
+  }
+  async function edit(blob,apply,first='paint'){
     const base=await decode(blob);
     const history=[];
-    let mode='paint',draft=null,work;
+    let mode=first,draft=null,work;
     panel.className='editing';
     panel.innerHTML=`<div class="dialogtop"><h2>整理照片</h2><button id="cancelEdit" aria-label="取消編輯">${icon('close')}</button></div>
       <div class="tools">
@@ -134,5 +151,5 @@ const Photo=(()=>{
     };
     rebuild();tool(mode);panel.showModal();
   }
-  return {add,edit};
+  return {add,edit,cut,shrink};
 })();

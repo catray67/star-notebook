@@ -72,11 +72,18 @@ const Core = (() => {
       q.due=plus(q.last||q.created,rules[fields.why][0]);
     }
     Object.assign(q,fields);
-    q.issue=hasAnswer(q)?'':'缺少答案';
+    q.issue=hasAnswer(q)?'':q.doc?.ai?'AI 解題中':'缺少答案';
     // A missing replacement answer must not erase a previous graduation.
     s.undo=null;
     refresh(s,day);
     return q;
+  }
+  // The AI finished a question that was waiting for its answer.
+  function answered(s,id,day,text,sure) {
+    const q=byId(s,id);
+    if(!q||q.issue!=='AI 解題中')return;
+    q.text=text;q.issue=sure?'':'答案要確認';
+    refresh(s,day);
   }
   function remove(s,id,day) {
     s.qs=s.qs.filter(q=>q.id!==id);
@@ -211,6 +218,6 @@ const Core = (() => {
     s.undo=null;
   }
   return {subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,fresh,byId,inScope,examTime,isRest,
-    hasAnswer,status,fill,refresh,save,remove,plan,start,flag,early,mark,undo};
+    hasAnswer,status,fill,refresh,save,answered,remove,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;
