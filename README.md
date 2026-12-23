@@ -8,4 +8,6 @@
 
 3D 街區使用 three.js（MIT 授權）。原始碼在 src/world.js，用 esbuild 打包成 app/world.js。
 
+寫實版 3D 街區另外使用 cannon-es（MIT 授權）做物理運算。原始碼在 src/real/，打包成 app/world-real.js，目前只放在比較頁 look.html。車身由 src/real/car-tool.mjs 算出，全部是自己做的造型。
+
 重做 3D 畫面的人請先看 HANDOFF.md。

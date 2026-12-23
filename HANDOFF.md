@@ -3,7 +3,7 @@
 這份說明只處理一件事：**3D 街區「弧光灣」的畫面**。題目、AI 讀題、複習排程、存檔都已經做好，請不要改。
 
 - 正式網站：https://catray67.github.io/star-notebook/
-- 兩版比較頁：https://catray67.github.io/star-notebook/look.html
+- 畫面比較頁：https://catray67.github.io/star-notebook/look.html
 - 全部程式：https://github.com/catray67/star-notebook （可下載 ZIP：`/archive/refs/heads/main.zip`）
 
 ## 你要交的東西
