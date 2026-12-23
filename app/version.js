@@ -1,2 +1,2 @@
 // Each release gets a new number here. The page and the offline cache use the same value.
-const APP_VERSION='2.0.0';
+const APP_VERSION='3.0.0';

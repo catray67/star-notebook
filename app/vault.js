@@ -98,9 +98,9 @@ const Vault=(()=>{
           for(const [key,value] of add)store.put(value,key);
           // Keep typed answers and the answer photo IDs out of the question record.
           const rev=s.rev+1;
-          const omitAnswers=({text,answers,...question})=>question;
+          const omitAnswers=({text,answers,more,...question})=>question;
           const undo=s.undo?{...s.undo,q:omitAnswers(s.undo.q)}:null;
-          const items=s.qs.map(({id,text,answers})=>({id,text,answers}));
+          const items=s.qs.map(({id,text,answers,more})=>({id,text,answers,more}));
           head.put({...s,rev,separate:true,qs:s.qs.map(omitAnswers),undo},'current');
           head.put({rev,items},'answerKey');
         }catch(e){failure=e;tx.abort();}
@@ -143,14 +143,19 @@ const Vault=(()=>{
     const word=x=>typeof x==='string'&&x.length<20000;
     const goodDoc=d=>[d.no,d.passage,d.stem,d.told].every(word)&&['choice','multi','blank','work'].includes(d.kind)&&
       list(d.options,o=>word(o.key)&&word(o.text))&&(d.page===''||imageID(d.page))&&typeof d.ai==='boolean';
+    const goodMore=m=>m===undefined||word(m.concept)&&word(m.other)&&list(m.hints,word)&&
+      list(m.vs,v=>[v.passage,v.stem,v.text].every(word)&&opt(v.seen)&&list(v.options,o=>word(o.key)&&word(o.text)));
+    const w=s.world;
+    if(w&&(![w.mat,w.xp,w.rp,w.bank,w.used,w.runs].every(n=>Number.isSafeInteger(n)&&n>=0)||!w.own||!Object.entries(w.own).every(([k,d])=>Core.goods[k]&&date(d))||!/^#[0-9a-f]{6}$/.test(w.color)||!Number.isFinite(w.best)||!opt(w.playDay)))throw Error(invalid);
+    if(s.settings.play!==undefined&&!(Number.isInteger(s.settings.play)&&s.settings.play>=0&&s.settings.play<=120))throw Error(invalid);
     const ids=new Set();
     for(const q of s.qs){
       if(!id(q.id)||q.id>s.serial||ids.has(q.id)||!sub(q.sub)||!Core.reasons.includes(q.why)||
         !date(q.created)||!opt(q.last)||!opt(q.lit)||!(q.track==='done'?q.due==='':date(q.due))||
-        !Number.isInteger(q.step)||q.step<0||q.step>Core.rules[q.why].length||
+        !Number.isInteger(q.step)||q.step<0||q.step>Core.ladder(q).length||
         !Number.isInteger(q.misses)||q.misses<0||!['live','wait','archive','done'].includes(q.track)||
         typeof q.text!=='string'||typeof q.exam!=='boolean'||!['','缺少答案','照片不清楚','答案不對','其他','AI 解題中','答案要確認'].includes(q.issue)||
-        !list(q.imgs,imageID)||(q.doc?!goodDoc(q.doc):!q.imgs.length)||!list(q.answers,imageID)||(!q.issue&&!Core.hasAnswer(q)))throw Error(invalid);
+        !list(q.imgs,imageID)||(q.doc?!goodDoc(q.doc)||!goodMore(q.more):!q.imgs.length)||!list(q.answers,imageID)||(!q.issue&&!Core.hasAnswer(q)))throw Error(invalid);
       ids.add(q.id);
     }
     if(!list(s.history,h=>ids.has(h.id)&&sub(h.sub)&&date(h.day)&&Core.rates.includes(h.rate))||

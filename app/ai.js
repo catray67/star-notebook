@@ -171,5 +171,47 @@ ${plain(q)}
     if(sure&&picky&&q.told&&letters(q.told)&&letters(q.told)!==letters(best.answer))sure=false;
     return {sure,answer:best.answer.trim(),explanation:best.explanation.trim(),problem:(best.solvable?'':best.problem||first.problem||second.problem).trim()};
   }
-  return {load,ready,setKey,setCap,forget,spent,cap,readPage,solve,letters,models:()=>conf};
+  const lessonSchema=obj({concept:S,hints:arr(S),other_way:S,questions:arr(obj({
+    kind:{type:'string',enum:['choice','blank']},passage:S,stem:S,options:arr(obj({key:S,text:S})),answer:S,explanation:S}))});
+  // A writer makes the new questions. The strongest model solves them without seeing the answers.
+  async function lesson(q,figures,old=[]){
+    const pics=await Promise.all(figures.map(async b=>({type:'input_image',image_url:await url(b),detail:'high'})));
+    const made=await ask({model:conf.read,effort:'medium',name:'lesson',schema:lessonSchema,content:[{type:'input_text',text:`你是台灣國中${q.sub}老師。一個國一學生做錯了這一題，請準備教他的材料。
+
+${plain(q)}
+
+【正確答案和解析】
+${q.text}
+
+1. concept：這題在考的一個觀念，12 個字以內。
+2. hints：3 個由淺到深的提示。第 1 個只提醒要注意題目的哪裡。第 2 個問一個小問題，帶他想出第一步。第 3 個做到一半，把關鍵的最後一步留給他。都不可以說出答案。每個不超過 50 字。
+3. other_way：換一種講法，用生活例子、畫圖或另一種解法說明這個觀念，不超過 120 字，不要說出這題的答案。
+4. questions：出 4 題新的題目，考同一個觀念，難度差不多，之後不同天各考一題。
+   - 第 1 題換數字或句子。第 2 題換問法。第 3 題換情境。第 4 題放進最容易搞混的地方。
+   - 每題都要自己完整，不能需要看圖，也不能提到原本那一題。
+   - 優先出單選題（choice），剛好 4 個選項 A、B、C、D，只有一個正確，錯的選項要是學生真的會犯的錯，正確答案的位置要輪流換。不適合選擇題才用 blank，答案要短而且唯一。
+   - 只能用台灣國一學過的內容。國文、英文的句子和短文請自己寫。歷史、地理、公民、生物只用課本上確定的事實，不要用會變動的數字或法規。
+   - answer 只寫選項代號或最短的答案。explanation 不超過 120 字，寫給國一學生看。
+${old.length?'\n不可以和這些已經出過的題目相同或太像：\n'+old.map(v=>'- '+v.stem).join('\n'):''}
+
+${format}`},...pics]});
+    const set=made.questions.slice(0,4).map(v=>({...v,options:v.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()}))}))
+      .filter(v=>v.stem.trim()&&(v.kind==='blank'||v.options.length===4));
+    if(!set.length)return {concept:made.concept,hints:made.hints.slice(0,3),other:made.other_way,vs:[]};
+    const {results}=await ask({model:conf.solve,effort:'medium',name:'review',
+      schema:obj({results:arr(obj({n:N,my_answer:S,good:B,problem:S}))}),content:[{type:'input_text',text:`你負責審核給台灣國一學生的${q.sub}題目，觀念是「${made.concept}」。請把每一題自己做一遍。
+my_answer：單選題只寫選項代號，其他寫最短的答案。
+good：題目清楚、只有一個正確答案、考的是這個觀念、沒有超出國一範圍、事實都正確，才給 true。有任何疑慮就給 false，原因寫在 problem。
+
+${set.map((v,i)=>'第 '+(i+1)+' 題\n'+plain(v)).join('\n\n---\n\n')}`}]});
+    const mine=set.map((_,i)=>results.find(r=>r.n===i+1));
+    const open=set.map((v,i)=>({v,r:mine[i]})).filter(x=>x.v.kind==='blank'&&x.r?.good);
+    let same=[];
+    if(open.length)same=(await ask({model:conf.check,effort:'low',name:'same',schema:obj({same:arr(B)}),content:[{type:'input_text',
+      text:'下面每一組的兩個答案，意思或數值相同嗎？寫法不同沒關係。依序回答。\n'+open.map((x,i)=>`${i+1}. 「${x.v.answer}」和「${x.r.my_answer}」`).join('\n')}]})).same;
+    const pass=(v,i)=>mine[i]?.good&&(v.kind==='choice'?letters(v.answer).length===1&&letters(v.answer)===letters(mine[i].my_answer):same[open.findIndex(x=>x.v===v)]===true);
+    return {concept:made.concept.trim(),hints:made.hints.slice(0,3).map(h=>h.trim()),other:made.other_way.trim(),
+      vs:set.filter(pass).map(v=>({kind:v.kind,passage:v.passage.trim(),stem:v.stem.trim(),options:v.options,text:'答案：'+v.answer.trim().replace(/\n+/g,' ')+'\n'+v.explanation.trim(),seen:''}))};
+  }
+  return {lesson,load,ready,setKey,setCap,forget,spent,cap,readPage,solve,letters,models:()=>conf};
 })();

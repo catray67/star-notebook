@@ -3,6 +3,11 @@ const Core = (() => {
   const subjects = ['國文','英文','數學','生物','理化','地科','歷史','地理','公民'];
   const rules = {'看錯':[3], '猜對':[3], '沒背熟':[1,3,7], '不會':[1,7,30]};
   const reasons = Object.keys(rules);
+  // Typed questions climb: correct it today, then new questions on later days, then one after two weeks.
+  const ladder = q => !q.doc ? rules[q.why] : q.why==='看錯'||q.why==='猜對' ? [0,3,14] : [0,1,3,14];
+  const unseen = q => (q.more?.vs||[]).filter(v=>!v.seen);
+  // Early practice always uses the original, so a new question is never spent before its day.
+  const face = (q,d) => !q.doc||q.step===0||q.due>d||!unseen(q).length ? null : unseen(q)[0];
   const rates = ['自己會','翻書或問人才會','還不會'];
   const price = q => q.why === '沒背熟' ? 30 : q.why === '不會' ? 180 : 60;
   const copy = x => JSON.parse(JSON.stringify(x));
@@ -39,6 +44,7 @@ const Core = (() => {
     if(!s.daily.ids.length)s.daily=null;
   }
   function refresh(s,day) {
+    s.world ||= {mat:0,xp:0,rp:0,own:{},color:'#ffb23e',bank:0,playDay:'',used:0,trial:false,best:0,runs:0};
     const exam=s.settings.exam;
     if(exam.end && day>exam.end) {
       s.restAfter=plus(exam.end,1);
@@ -69,7 +75,7 @@ const Core = (() => {
     if(q.why!==fields.why) {
       q.step=0;
       if(q.track==='done')q.track='wait';
-      q.due=plus(q.last||q.created,rules[fields.why][0]);
+      q.due=plus(q.last||q.created,ladder({...q,...fields})[0]);
     }
     Object.assign(q,fields);
     q.issue=hasAnswer(q)?'':q.doc?.ai?'AI 解題中':'缺少答案';
@@ -164,6 +170,65 @@ const Core = (() => {
       s.run=null;
     }
   }
+  // One finished piece of work on a typed question.
+  // solo means the first try was right, with no hint and no answer shown.
+  function done(s,d,{ok,solo}) {
+    const q=byId(s,s.run.ids[0]),L=ladder(q),stage=q.step;
+    if(!q||q.issue)throw Error('題目已變更，請重新開啟。');
+    const out={id:q.id,ok,solo,stage,early:q.due>d&&q.track!=='done',mat:0,rp:0,play:0,fresh:false,lamp:false,long:false};
+    s.undo=null;
+    if(out.early||q.track==='done'){advance(s,d,false);return out;}
+    const v=face(q,d);
+    out.fresh=!!v;
+    s.history.push({day:d,id:q.id,sub:q.sub,rate:solo?rates[0]:ok?rates[1]:rates[2],stage,fresh:out.fresh});
+    q.last=d;
+    if(v)v.seen=d;
+    if(ok){out.mat=2;s.world.mat+=2;s.world.xp+=10;out.play=Math.min(3600-s.world.bank,180);s.world.bank+=out.play;}
+    if(stage===0?ok:solo&&v)q.step++;
+    else if(!ok)q.misses++;
+    if(q.step>stage&&stage>0){
+      out.lamp=!q.lit;q.lit ||= d;
+      out.long=q.step>=L.length;out.rp=out.long?2:1;s.world.rp+=out.rp;
+    }
+    if(q.step>=L.length){q.track='done';q.due='';}
+    else q.due=plus(d,q.step>stage?L[q.step]:1);
+    advance(s,d);
+    fill(s);
+    return out;
+  }
+  // Effort buys things to build with. Only a new question solved alone buys the jet.
+  const goods={
+    garage:{name:'車庫',mat:10,why:'月球車有自己的家，之後才能改裝'},
+    tyre:{name:'抓地輪胎',mat:6,need:'garage',why:'過彎不容易打滑'},
+    cell:{name:'大電池',mat:6,need:'garage',why:'電量從 10 格變 14 格'},
+    motor:{name:'強力馬達',mat:8,need:'garage',why:'爬坡和直線都更快'},
+    boost:{name:'噴射加速',rp:3,need:'garage',why:'要靠自己解開新題的研究點才能換'},
+    bay:{name:'第二車位',mat:10,need:'garage',why:'車庫變大，多停一台工程車'}
+  };
+  function build(s,d,what) {
+    const w=s.world,g=goods[what];
+    if(!g||w.own[what]||g.need&&!w.own[g.need])throw Error('現在還不能蓋這個。');
+    if(w.mat<(g.mat||0))throw Error('建材還不夠。');
+    if(w.rp<(g.rp||0))throw Error('研究點還不夠。');
+    w.mat-=g.mat||0;w.rp-=g.rp||0;w.own[what]=d;
+    return g;
+  }
+  // Play time: finish one piece of work first, then use what was earned, up to the daily limit.
+  function playTime(s,d) {
+    const w=s.world,limit=(s.settings.play??30)*60,used=w.playDay===d?w.used:0;
+    if(!limit)return {left:0,why:'家長把遊戲時間關掉了'};
+    if(!w.trial)return {left:90,trial:true,why:'免費試駕'};
+    const first=isRest(s,d)||s.history.some(h=>h.day===d&&h.rate!==rates[2]);
+    if(used>=limit)return {left:0,why:'今天的遊戲時間用完了，明天再來'};
+    if(!first)return {left:0,why:'先完成今天的一題，就可以開車'};
+    if(w.bank<5)return {left:0,why:'完成一題可以再得到 3 分鐘'};
+    return {left:Math.floor(Math.min(w.bank,limit-used)),why:''};
+  }
+  function played(s,d,sec,trial) {
+    const w=s.world;sec=Math.max(0,Math.round(sec));
+    if(trial){w.trial=true;return;}
+    w.bank=Math.max(0,w.bank-sec);w.used=(w.playDay===d?w.used:0)+sec;w.playDay=d;
+  }
   function flag(s,d,reason) {
     byId(s,s.run.ids[0]).issue=reason;
     s.undo=null;
@@ -218,6 +283,6 @@ const Core = (() => {
     s.undo=null;
   }
   return {subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,fresh,byId,inScope,examTime,isRest,
-    hasAnswer,status,fill,refresh,save,answered,remove,plan,start,flag,early,mark,undo};
+    ladder,unseen,face,done,goods,build,playTime,played,hasAnswer,status,fill,refresh,save,answered,remove,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;

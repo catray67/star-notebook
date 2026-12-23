@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>弧光灣　兩版比較</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#22252e;color:#fff;font:16px/1.6 "PingFang TC","Microsoft JhengHei",system-ui,sans-serif;overflow:hidden}
+#road{position:fixed;inset:0}#road canvas{width:100%;height:100%;display:block}
+.top{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:10px;right:10px;display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;font-weight:700;min-height:44px;padding:8px 16px;border:2px solid #ffffff55;border-radius:14px;background:#14171fcc;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+button.on{background:#ffcf73;color:#33240a;border-color:#fff}#info{position:fixed;left:50%;transform:translateX(-50%);top:118px;background:#14171fcc;border-radius:12px;padding:6px 16px;text-align:center}
+.pads{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:end}.pads button{width:74px;height:74px;padding:0}[hidden]{display:none!important}</style></head>
+<body><div id="road"></div>
+<div class="top"><button data-v="world.js" class="on">Claude 版</button><button data-v="world-gpt.js">GPT 版</button><button data-m="view" class="on">看城市</button><button data-m="drive">開車</button></div>
+<div id="info" role="status">載入中…</div>
+<div class="pads" hidden><div><button data-k="left">◀</button> <button data-k="right">▶</button></div><div><button data-k="brake">煞車</button> <button data-k="gas">油門</button></div></div>
+<script>
+// Sample data only. Both versions get exactly the same city.
+const sample=()=>({windows:[...Array(9).fill('gold'),...Array(8).fill('lit'),...Array(7).fill('fixed'),...Array(12).fill('saved')],lamps:17,gold:9,own:{garage:'2027-01-22',tyre:'2027-01-25',motor:'2027-01-28'},mat:6,color:'#ffb23e',trace:null,ghost:null});
+let file='world.js',mode='view',world=null;const made={},info=document.querySelector('#info'),held=new Set();
+function load(f){return made[f]||=new Promise((ok,no)=>{const t=document.createElement('script');window.World=undefined;t.src='app/'+f+'?t='+Date.now();t.onload=()=>window.World?ok(window.World):no();t.onerror=no;document.head.append(t);});}
+async function show(){
+  world?.stop();world=null;document.querySelector('#road').replaceChildren();info.textContent='載入中…';document.querySelector('.pads').hidden=mode!=='drive';
+  let W;try{W=await load(file);}catch{delete made[file];info.textContent='GPT 版還沒有放上來';return;}
+  world=W.start(document.querySelector('#road'),sample(),mode==='drive'?{drive:true,onLoad(){info.textContent='鏡片裝好了，開回車庫';},onTick(t){if(!t.over&&t.going)info.textContent=t.time.toFixed(1)+' 秒　時速 '+Math.round(t.speed)+'　電量 '+t.power.toFixed(1);},onFinish(r){info.textContent='送到了！'+r.time.toFixed(1)+' 秒';}}:{});
+  info.textContent=mode==='drive'?'開到東站，再開回車庫':'同一座城市，比比看你喜歡哪一版';
+}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{file=b.dataset.v;document.querySelectorAll('[data-v]').forEach(x=>x.classList.toggle('on',x===b));show();});
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('on',x===b));show();});
+const press=()=>{if(!world)return;const i=world.input;i.steer=(held.has('right')?1:0)-(held.has('left')?1:0);i.gas=held.has('gas')?1:0;i.brake=held.has('brake')?1:0;};
+document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);held.add(b.dataset.k);b.classList.add('on');press();};b.onpointerup=b.onpointercancel=()=>{held.delete(b.dataset.k);b.classList.remove('on');press();};});
+show();
+</script></body></html>

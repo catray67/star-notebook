@@ -7,7 +7,7 @@ const url=file=>new URL(file,scope).href;
 const shell=url('./');
 const entries=new Set(['./','index','index.html','點兩下開始','點兩下開始.html'].map(url));
 const assets=new Set(['app/icon.png','app/style.css','app/offline.webmanifest','app/version.js',
-  'app/core.js','app/vault.js','app/art.js','app/photo.js','app/ai.js','app/main.js','app/katex/katex.min.js','app/katex/katex.min.css',
+  'app/core.js','app/vault.js','app/art.js','app/photo.js','app/ai.js','app/world.js','app/main.js','app/katex/katex.min.js','app/katex/katex.min.css',
   ...['AMS-Regular','Caligraphic-Bold','Caligraphic-Regular','Fraktur-Bold','Fraktur-Regular','Main-Bold','Main-BoldItalic','Main-Italic','Main-Regular','Math-BoldItalic','Math-Italic','SansSerif-Bold','SansSerif-Italic','SansSerif-Regular','Script-Regular','Size1-Regular','Size2-Regular','Size3-Regular','Size4-Regular','Typewriter-Regular'].map(f=>'app/katex/fonts/KaTeX_'+f+'.woff2')].map(url));
 
 // Preload the directory URL. A host can redirect every .html request to a clean URL.
