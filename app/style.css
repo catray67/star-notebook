@@ -212,6 +212,7 @@ dialog::backdrop{background:#19193580}
 .editing .actions{margin:12px 0 0;justify-content:flex-end}
 .blocked{max-width:520px;text-align:center;padding-top:15vh}
 .blocked h1{font-size:24px;margin:14px 0}
+.openout{display:inline-block;margin:18px 0;padding:14px 28px;border-radius:14px;background:#5549b8;color:#fff;font-weight:700;text-decoration:none}
 @media(hover:hover){
 .primary:hover{background:#423aa0}
 .soft:hover,.navitem:hover,.rate:hover{background:#e2e1ff;color:#43399e}

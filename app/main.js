@@ -4,6 +4,8 @@
   const root=document.querySelector('#app'),panel=document.querySelector('#panel'),toast=document.querySelector('#toast');
   const apple=/iPhone|iPad|iPod/i.test(navigator.userAgent) ||
     (/Mac/i.test(navigator.platform+' '+navigator.userAgent) && navigator.maxTouchPoints>1);
+  // Chat apps open links in their own small browser, where saved questions can vanish.
+  const chatApp=/FBAN|FBAV|FB_IAB|Messenger|Instagram|\bLine\//i.test(navigator.userAgent);
   const standalone=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
   const test=()=>navigator.webdriver && window.__WQ_TEST__;
   function today(){
@@ -167,7 +169,7 @@
     const due=resume||C.plan(s,day).length>0,extra=!rest&&!due&&C.plan(s,day,true).length>0;
     const practice=due||extra;
     const title=empty?'從第一題開始':rest?'今天休息':resume?'接著上次的練習':due?'今天的練習':s.finished===day?'今天練好了':'今天沒有到期的題目';
-    const desc=dailyMessage(day);
+    const desc=!empty&&rest?'放輕鬆，今天不排練習。':!empty&&!due&&s.finished===day?'今天的進度已保存，辛苦了。':dailyMessage(day);
     const lit=s.qs.filter(q=>q.lit).length;
     const fix=s.qs.filter(q=>q.issue).length;
     const recent=s.qs.slice(-4).reverse();
@@ -185,7 +187,7 @@
         ['點亮城市','到複習日再做一次，練會後，窗格就會亮起來。']
       ].map(([title,text],i)=>`<div class="tile">${Art.guide(i)}<div><h3><b>${i+1}</b>${title}</h3><p>${text}</p></div></div>`).join('')}</div></section>`:
       `<div class="sectionline"><h2>最近存的題目</h2>${btn('go:book','全部錯題 '+icon('right',16),'link')}</div>${rows(recent)}`}
-      ${tip('照片和紀錄只在這台裝置的瀏覽器裡。可以到「家長」備份。')}`;
+      ${tip(apple&&!standalone()?'題目只存在這支手機的瀏覽器裡。超過 7 天沒打開，系統可能會清掉，請常用並到「家長」備份。':'照片和紀錄只在這台裝置的瀏覽器裡。可以到「家長」備份。')}`;
   }
   const chip=q=>`<span class="subject s${C.subjects.indexOf(q.sub)}">${q.sub}</span>`;
   const name=q=>`第 ${q.id} 題`;
@@ -323,7 +325,6 @@
     if(errors.length)msg(errors.length+' 張照片沒有加入。'+errors[0],true);
   }
   async function save(){
-    if(apple&&!standalone())return gate();
     if(!draft.imgs.length||!draft.sub||!draft.why){msg($('#pending').textContent);return;}
     const protect=Vault.persist();
     const fresh=!draft.id, blobs=new Map();
@@ -622,7 +623,7 @@
       case 'downloadBackup':case 'shareBackup':await exportBackup(a==='shareBackup');break;
       case 'restore':$('#restoreFile').value='';$('#restoreFile').click();break;
       case 'replaceAll':{
-        if(!pendingRestore||apple&&!standalone())return;
+        if(!pendingRestore)return;
         Vault.persist().then(v=>protectedStore=v);
         const next=pendingRestore.s;
         next.rev=s.rev;
@@ -696,7 +697,16 @@
       }
     },5000);
   }
-  function gate(title='請先加到主畫面',caption='請用 Safari 將「星域錯題本」加到主畫面。從主畫面圖示打開後，才能開始存題。'){
+  function leaveChatApp(){
+    const here=location.origin+location.pathname;
+    const line=/\bLine\//i.test(navigator.userAgent);
+    const href=line?here+'?openExternalBrowser=1':apple?here.replace(/^https/,'x-safari-https'):'';
+    root.innerHTML=`<main class="blocked"><section class="card">${Art.logo}<h1>換到瀏覽器打開</h1>
+      <p>現在是在聊天 App 裡面，存的題目可能會不見。</p>
+      ${href?`<p><a class="primary openout" href="${href}">用瀏覽器打開</a></p>`:''}
+      <p>${href?'如果按了沒反應，請':'請'}按畫面角落的「⋯」，選「使用外部瀏覽器開啟」或「用預設瀏覽器開啟」。</p></section></main>`;
+  }
+  function gate(title,caption){
     root.innerHTML=`<main class="blocked"><section class="card">${Art.logo}<h1>${title}</h1><p>${caption}</p></section></main>`;
   }
   async function prepareOffline(){
@@ -724,12 +734,10 @@
     if(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1'){
       const link=document.createElement('link');
       link.rel='manifest';link.href='app/offline.webmanifest';document.head.append(link);
-      try{await prepareOffline();}
-      catch{
-        if(apple&&standalone()&&!navigator.serviceWorker?.controller)return gate('暫時無法離線開啟','離線檔案還沒準備好，請連線後重新打開。');
-      }
+      // Open right away. Offline files are prepared in the background.
+      prepareOffline().catch(()=>{});
     }
-    if(apple&&!standalone())return gate();
+    if(chatApp)return leaveChatApp();
     try{
       day=today();
       s=await Vault.open(day);
