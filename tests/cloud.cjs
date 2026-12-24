@@ -11,7 +11,7 @@ await sql("insert into private.invites(code,note,max_uses) values('FAMXYCDE23','
 let now='2026-12-24';
 async function device(name,opt={}){
   const c=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce',serviceWorkers:'block',acceptDownloads:true,...opt});
-  await c.addInitScript(([cloud,day])=>{window.__WQ_TEST__={cloud,day};},[sv.base,now]);
+  await c.addInitScript(([cloud,day])=>{window.__WQ_TEST__={cloud,day,reports:true};},[sv.base,now]);
   const p=await c.newPage();p.setDefaultTimeout(15000);
   p.on('pageerror',e=>errors.push(name+': '+e.message+(e.stack||'').slice(0,300)));
   p.on('console',m=>{if(m.type()==='error'&&!/Failed to load resource|ERR_|net::|另一個視窗已有新進度/.test(m.text()))errors.push(name+' console: '+m.text().slice(0,300));});
@@ -191,6 +191,39 @@ await c.click(c.f('login'));await c.fill('#familyPass','friend-pass-1');await c.
 await m.p.locator('.familyQuestion').filter({hasText:'遠航'}).locator('summary').click();await m.click('[data-family="startMember:'+friend+'"]');await m.p.waitForTimeout(400);
 await c.login('遠航','friend-pass-1');await c.see('.hero');await c.synced();
 pass('owner: invitations, usage, stop and resume a member, no access for others');
+
+// Something is wrong: say so from any page, with or without an account.
+await a.go('home');await a.click('header .reportBtn');await a.see('#reportBox');await a.click('[data-report=send]');await a.see('#reportStatus:not([hidden])');
+await a.click('[data-report="kind:2"]');await a.fill('#reportNote','按了開始讀題一直轉圈');
+await a.l('#reportShot').setInputFiles({name:'s.jpg',mimeType:'image/jpeg',buffer:Buffer.from(await sheet(a.p))});await a.see('#shotView img');await a.shot('21-回報問題');
+await a.click('[data-report=send]');await a.see('text=收到了');await a.click('#reportBox [data-report=close]');
+await a.go('book');await a.click('[data-a="detail:1"]');await a.click('header .reportBtn');assert.equal(await a.l('#reportQuestion').isChecked(),false,'a question is never added by itself');
+await a.click('[data-report="kind:1"]');await a.l('#reportQuestion').check();await a.click('[data-report=send]');await a.see('text=收到了');await a.click('#reportBox [data-report=close]');
+await a.c.setOffline(true);await a.click('header .reportBtn');await a.fill('#reportNote','沒網路時寫的');await a.click('[data-report=send]');await a.see('text=先幫你記下了');await a.click('#reportBox [data-report=close]');await a.c.setOffline(false);
+await a.p.waitForFunction(()=>!localStorage['star-outbox'],null,{timeout:15000});
+const g=await device('visitor');await g.open('#i=ABCDEFGH23');await g.see('#familyLogin');await g.click('header .reportBtn');await g.fill('#reportNote','邀請碼打不進去');await g.fill('#reportName','阿明');assert.equal(await g.l('#reportShot').count(),0);await g.shot('22-沒登入也能回報');await g.click('[data-report=send]');await g.see('text=收到了');
+// A page without red circles is recorded by itself, with no content.
+await a.go('add');await a.see('.circleGuide');await a.l('#pages').setInputFiles({name:'b.jpg',mimeType:'image/jpeg',buffer:Buffer.from(await a.p.evaluate(async()=>{const c=document.createElement('canvas');c.width=600;c.height=800;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,600,800);const b=await new Promise(r=>c.toBlob(r,'image/jpeg'));return [...new Uint8Array(await b.arrayBuffer())];}))});
+await a.click('[data-a="read"]');await a.see('.scanPage [role=status]');await a.p.waitForTimeout(3000);await a.click('[data-a="dropPage:0"]');
+await m.p.reload();await m.see('#pairInput');await m.click(m.f('reports'));await m.see('text=自動記錄的錯誤');await m.fits();await m.shot('23-管理者看回報');
+let seen=await m.l('#family').innerText();for(const x of ['按了開始讀題一直轉圈','沒網路時寫的','阿明','邀請碼打不進去','讀題：沒找到紅圈','小星'])assert.ok(seen.includes(x),x);
+assert.equal(await m.l('section.familyLink').filter({hasText:'答案怪怪的'}).locator('summary').count(),1);await m.p.locator('section.familyLink').filter({hasText:'答案怪怪的'}).locator('summary').click();assert.match(await m.l('#family').innerText(),/媽媽改的題幹/);
+await m.click('[data-family^="seeShot:"]');await m.p.waitForFunction(()=>document.querySelector('.familyPhoto')?.naturalWidth>0);
+const card=m.p.locator('section.familyLink').filter({hasText:'一直轉圈'});await card.locator('textarea').fill('修好了，再試一次');await card.locator('[data-family^="finishReport:"]').click();await m.see('#familyFeedback.successText');
+assert.equal((await sql('select count(*)::int n from private.reports where shot is not null'))[0].n,0,'the screenshot is removed when done');
+await m.click('[data-family^="clearError:"]');await m.p.waitForTimeout(500);
+await a.p.reload();await a.see('.hero');await a.see(a.f('reported'));await a.shot('24-學生收到回覆');await a.click(a.f('reported'));await a.see('text=修好了，再試一次');await a.fits();await a.shot('25-我的回報');await a.click(a.f('close'));
+await a.p.waitForTimeout(500);await a.go('home');assert.equal(await a.l('.repair[data-family=reported]').count(),0,'told once');
+pass('reports: with a picture, with a question only when chosen, offline, without an account; owner replies; errors record themselves');
+
+// No exam paper at hand: three ready questions, the first landing, and nothing left behind.
+await c.go('home');await c.shot('26-先試3題');await c.click('[data-a=demo]');await c.see('#question');await c.shot('27-體驗題');
+await c.click('[data-a=tip]');await c.see('.tipbox');await c.p.locator('#question .option').first().click();await c.click('[data-a=check]');await c.see('.solution');await c.click('[data-a="finish:help"]');await c.see('.arrival');await c.shot('28-運輸艙降落');
+for(const pick of [1,2]){await c.click('[data-a=next]');await c.see('#question');await c.p.locator('#question .option').nth(pick).click();await c.click('[data-a=check]');await c.click('[data-a="finish:solo"]');await c.see('.finished');}
+await c.synced();assert.equal((await c.book()).world.mat,6);
+assert.equal(await c.p.evaluate(async()=>{const s=await Vault.open('2026-12-24');return learningSummary(s,'2026-12-24').today.added;}),0,'not counted as own work');
+await c.go('book');await c.click('[data-a=dropDemo]');await c.click('[data-a=dropDemoYes]');await c.p.waitForTimeout(500);const after=await c.book();assert.equal(after.qs.length,0);assert.equal(after.history.length,0);assert.equal(after.world.mat,6);await c.synced();
+pass('three ready questions: play at once, removed in one tap, not in the learning report');
 
 // 9. Forgotten password and a lost code.
 await b.go('mine');await b.click(b.f('settings'));await b.fits();await b.shot('17-帳號');await b.fill('#recodePass','moon-base-7');await b.click('#familyRecode [type=submit]');await b.see('#recoveryCode');

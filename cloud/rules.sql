@@ -120,13 +120,6 @@ begin
 end $$;
 
 -- ---- The learner's own notebook ----
-create function public.me() returns jsonb language plpgsql stable security definer set search_path='' as $$
-declare m public.members:=private.me();
-begin
-  return jsonb_build_object('id',m.id,'name',m.name,'role',m.role,'admin',m.admin,
-    'ai',jsonb_build_object('cap',m.ai_usd,'used',(select coalesce(sum(usd),0) from private.ai_use where member=m.id and month=private.month())));
-end $$;
-
 create function public.pull(since bigint) returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare m public.members:=private.me('student'); b public.books;
 begin
@@ -246,12 +239,13 @@ begin
   return jsonb_build_object('name',(select name from public.members where id=l.student),'link',private.brief(l),
     'rev',coalesce(b.rev,0),'settings',b.head->'settings','world',jsonb_build_object('own',coalesce(b.head->'world'->'own','{}')),
     'history',coalesce((select jsonb_agg(jsonb_build_object('day',h->'day','id',h->'id','sub',h->'sub','rate',h->'rate','stage',h->'stage','fresh',h->'fresh'))
-      from jsonb_array_elements(coalesce(b.head->'history','[]')) h),'[]'),
+      from jsonb_array_elements(coalesce(b.head->'history','[]')) h
+        where not exists(select 1 from public.items d where d.student=l.student and d.data ? 'demo' and to_jsonb(d.qid)=h->'id')),'[]'),
     'qs',coalesce((select jsonb_agg(jsonb_build_object('id',i.data->'id','sub',i.data->'sub','why',i.data->'why','created',i.data->'created',
         'lit',i.data->'lit','track',i.data->'track','step',i.data->'step','typed',jsonb_typeof(i.data->'doc')='object')
         ||case when see then jsonb_build_object('stem',coalesce(i.data->'doc'->>'stem',''),
           'images',coalesce(i.data->'imgs','[]')||case when coalesce(i.data->'doc'->>'page','')<>'' then jsonb_build_array(i.data->'doc'->'page') else '[]'::jsonb end) else '{}'::jsonb end order by i.qid)
-      from public.items i where i.student=l.student and i.data is not null),'[]'));
+      from public.items i where i.student=l.student and i.data is not null and not i.data ? 'demo'),'[]'));
 end $$;
 
 create function public.family_book(link uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$
@@ -382,6 +376,81 @@ create policy "own photos: read" on storage.objects for select to authenticated 
 create policy "own photos: add" on storage.objects for insert to authenticated with check(bucket_id='photos' and private.own_photo(name) and private.room());
 create policy "own photos: remove" on storage.objects for delete to authenticated using(bucket_id='photos' and private.own_photo(name));
 
+-- ---- Problem reports: what the sender wrote, on which page and device ----
+create table private.reports(
+  id uuid primary key default gen_random_uuid(),
+  member uuid references public.members(id) on delete cascade,
+  kind text not null check(kind in('report','error')),
+  what text not null check(char_length(what) between 1 and 300),
+  note text not null default '',
+  place text not null default '', device text not null default '', version text not null default '',
+  question jsonb, shot text,
+  times int not null default 1,
+  first_at timestamptz not null default now(), at timestamptz not null default now(),
+  done boolean not null default false, reply text not null default '', seen boolean not null default true
+);
+create index on private.reports(done,at desc);
+create index on private.reports(member);
+alter table private.reports enable row level security;
+
+-- A question or a screenshot is kept only when the sender chose to add it.
+create function private.file_report(who uuid, b jsonb) returns boolean language plpgsql security definer set search_path='' as $$
+declare k text:=b->>'kind'; w text:=left(btrim(coalesce(b->>'what','')),300); v text:=left(coalesce(b->>'version',''),20); found_id uuid; pic text:=b->>'shot';
+begin
+  if k is null or k not in('report','error') or w='' or pg_column_size(b)>900000 then raise exception 'bad_data'; end if;
+  if not private.throttle('report:'||coalesce(who::text,'guest')||':'||k,case when who is null then 200 when k='report' then 20 else 80 end,interval '1 day') then return false; end if;
+  if k='error' then
+    select r.id into found_id from private.reports r where r.kind='error' and r.what=w and r.version=v and r.member is not distinct from who order by r.at desc limit 1;
+    if found_id is not null then
+      update private.reports r set times=r.times+1,at=now(),done=false,place=left(coalesce(b->>'place',''),40),device=left(coalesce(b->>'device',''),120) where r.id=found_id;
+      return true;
+    end if;
+  end if;
+  -- Old screenshots make room for new ones.
+  update private.reports r set shot=null where r.shot is not null and (r.at<now()-interval '60 days' or r.done and r.at<now()-interval '14 days');
+  if pic is not null and (k<>'report' or who is null or pic !~ '^/9j/' or length(pic)>700000 or (select count(*) from private.reports r where r.shot is not null)>=300) then pic:=null; end if;
+  insert into private.reports(member,kind,what,note,place,device,version,question,shot) values(who,k,w,left(coalesce(b->>'note',''),1000),
+    left(coalesce(b->>'place',''),40),left(coalesce(b->>'device',''),120),v,
+    case when k='report' and who is not null and jsonb_typeof(b->'question')='object' and pg_column_size(b->'question')<40000 then b->'question' end,pic);
+  return true;
+end $$;
+create function public.report_send(body jsonb) returns boolean language plpgsql security definer set search_path='' as $$
+declare m public.members:=private.me();
+begin return private.file_report(m.id,body); end $$;
+create function public.report_guest(body jsonb) returns boolean language sql security definer set search_path='' as
+$$ select private.file_report(null,body-'shot'-'question') $$;
+create function public.report_mine() returns jsonb language plpgsql security definer set search_path='' as $$
+declare m public.members:=private.me(); r jsonb;
+begin
+  select coalesce(jsonb_agg(jsonb_build_object('id',x.id,'what',x.what,'note',x.note,'at',x.first_at,'done',x.done,'reply',x.reply,'fresh',not x.seen) order by x.first_at desc),'[]') into r
+    from (select * from private.reports where member=m.id and kind='report' order by first_at desc limit 20) x;
+  update private.reports set seen=true where member=m.id and not seen;
+  return r;
+end $$;
+create function public.admin_reports() returns jsonb language plpgsql stable security definer set search_path='' as $$
+begin
+  perform private.boss();
+  return (select coalesce(jsonb_agg(jsonb_build_object('id',x.id,'who',x.member,'name',m.name,'role',m.role,'kind',x.kind,'what',x.what,'note',x.note,'place',x.place,'device',x.device,
+    'version',x.version,'question',x.question,'shot',x.shot is not null,'times',x.times,'at',x.at,'done',x.done,'reply',x.reply) order by x.done,x.at desc),'[]')
+    from (select * from private.reports order by done,at desc limit 200) x left join public.members m on m.id=x.member);
+end $$;
+create function public.admin_shot(report uuid) returns text language plpgsql stable security definer set search_path='' as $$
+begin perform private.boss(); return (select shot from private.reports where id=report); end $$;
+create function public.admin_answer(report uuid, reply text, done boolean) returns void language plpgsql security definer set search_path='' as $$
+begin
+  perform private.boss();
+  update private.reports r set done=admin_answer.done,shot=case when admin_answer.done then null else r.shot end,reply=left(btrim(coalesce(admin_answer.reply,'')),500),
+    seen=case when btrim(coalesce(admin_answer.reply,''))<>r.reply or admin_answer.done<>r.done then false else r.seen end where r.id=admin_answer.report;
+end $$;
+create function public.me() returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare m public.members:=private.me();
+begin
+  return jsonb_build_object('id',m.id,'name',m.name,'role',m.role,'admin',m.admin,
+    'ai',jsonb_build_object('cap',m.ai_usd,'used',(select coalesce(sum(usd),0) from private.ai_use where member=m.id and month=private.month())),
+    'replies',(select count(*) from private.reports r where r.member=m.id and r.kind='report' and not r.seen),
+    'reports',case when m.admin then (select count(*) from private.reports r where not r.done) else 0 end);
+end $$;
+
 -- ---- Doors: nothing is callable unless listed here ----
 revoke execute on all functions in schema private from public, anon, authenticated;
 grant usage on schema private to authenticated;
@@ -389,9 +458,10 @@ grant execute on function private.own_photo(text), private.shared_photo(text), p
 do $$ declare f record; begin
   for f in select p.oid::regprocedure::text sig, p.proname from pg_proc p where p.pronamespace='public'::regnamespace
     and p.proname in('me','pull','push','family_state','family_invite','family_request','family_allow','family_unlink','family_visit','family_book','family_owner','family_send','family_inbox',
-      'ai_begin','ai_end','account_gate','account_free','account_create','account_recover','account_recode','account_photos','admin_view','admin_invite','admin_set') loop
+      'ai_begin','ai_end','account_gate','account_free','account_create','account_recover','account_recode','account_photos','admin_view','admin_invite','admin_set',
+      'report_send','report_guest','report_mine','admin_reports','admin_shot','admin_answer') loop
     execute format('revoke execute on function %s from public, anon, authenticated',f.sig);
-    if f.proname in('ai_end') or f.proname like 'account\_%' then execute format('grant execute on function %s to service_role',f.sig);
+    if f.proname in('ai_end','report_guest') or f.proname like 'account\_%' then execute format('grant execute on function %s to service_role',f.sig);
     else execute format('grant execute on function %s to authenticated',f.sig); end if;
   end loop;
 end $$;

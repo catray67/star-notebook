@@ -118,8 +118,28 @@ select t.ok(length(public.admin_invite('表姊家',4,3))=10,'new invite');
 select t.ok(jsonb_array_length(public.admin_view()->'people')=4 and public.admin_view()::text not like '%題幹%','owner sees usage, not questions');
 select public.admin_set('member','00000000-0000-4000-8000-00000000000b',0);
 select t.as_user('00000000-0000-4000-8000-00000000000b'); select t.fails($$select public.pull(0)$$,'signed_out%','stopped member');
+-- problem reports
+select t.as_user('00000000-0000-4000-8000-00000000000a');
+select t.ok(public.report_send('{"kind":"report","what":"按了沒反應","note":"存題那頁","place":"存題","device":"iPhone","version":"4.1.0","shot":"/9j/abc","question":{"stem":"祕密題幹"}}'),'send a report');
+select t.ok(public.report_send('{"kind":"error","what":"讀題：沒找到紅圈","version":"4.1.0","shot":"/9j/abc","question":{"stem":"不該留下"}}') and public.report_send('{"kind":"error","what":"讀題：沒找到紅圈","version":"4.1.0"}'),'the same error twice');
+select t.fails($$select public.report_send('{"kind":"other","what":"x"}')$$,'bad_data%','unknown kind');
+select t.fails($$select public.admin_reports()$$,'denied%','learner cannot list reports');
+select t.fails($$select public.report_guest('{"kind":"report","what":"x"}')$$,'permission%','guest door is for the server only');
+select t.ok(jsonb_array_length(public.report_mine())=1,'only own reports, not errors');
+reset role; select t.ok((select times=2 and shot is null and question is null from private.reports where kind='error'),'errors are counted, never with content');
+set role service_role; select t.ok(public.report_guest('{"kind":"report","what":"不能登入","shot":"/9j/abc","question":{"a":1}}'),'guest report');
+reset role; select t.ok((select shot is null and question is null from private.reports where member is null),'guest cannot attach'); set role authenticated;
+select t.as_user('00000000-0000-4000-8000-0000000000c1');
+select t.ok(jsonb_array_length(public.admin_reports())=3 and (public.me()->>'reports')::int=3,'owner sees all three');
+select t.ok(public.admin_shot((select (x->>'id')::uuid from jsonb_array_elements(public.admin_reports()) x where (x->>'shot')::boolean))='/9j/abc','owner opens the screenshot');
+select public.admin_answer((select (x->>'id')::uuid from jsonb_array_elements(public.admin_reports()) x where (x->>'shot')::boolean),'修好了',true);
+select t.as_user('00000000-0000-4000-8000-00000000000a');
+select t.ok((public.me()->>'replies')::int=1 and public.me()->>'reports'='0','learner is told about the reply');
+select t.ok(public.report_mine()->0->>'reply'='修好了','reply arrives'); select t.ok((public.me()->>'replies')::int=0,'reply read once');
+do $$ declare n int:=0; begin for i in 1..30 loop if public.report_send('{"kind":"report","what":"x"}') then n:=n+1; end if; end loop; perform t.ok(n=19,'daily limit '||n); end $$;
+select t.as_user('00000000-0000-4000-8000-0000000000ee'); select t.fails($$select public.report_send('{"kind":"report","what":"x"}')$$,'signed_out%','strangers cannot report as members');
 reset role;
 -- leaving takes everything along
 delete from auth.users where id='00000000-0000-4000-8000-00000000000a';
-select t.ok(not exists(select 1 from public.items where student='00000000-0000-4000-8000-00000000000a') and not exists(select 1 from public.books where student='00000000-0000-4000-8000-00000000000a') and not exists(select 1 from private.links),'account removal removes all');
+select t.ok(not exists(select 1 from public.items where student='00000000-0000-4000-8000-00000000000a') and not exists(select 1 from public.books where student='00000000-0000-4000-8000-00000000000a') and not exists(select 1 from private.links) and not exists(select 1 from private.reports where member='00000000-0000-4000-8000-00000000000a'),'account removal removes all');
 \echo ALL RULES PASS

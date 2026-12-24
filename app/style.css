@@ -636,3 +636,23 @@ dialog.chapter{position:fixed;inset:0;overflow:hidden;width:100%;max-width:none;
 .joinCard p{margin:8px 0 0}
 .joinCard .actions{margin-top:14px}
 #starting p{margin-top:14px;line-height:1.8}
+.joinCard+.dailyLine{margin-top:var(--gap)}
+/* Reports */
+.reportBtn{gap:5px;min-height:44px;white-space:nowrap}
+header .reportBtn{font-size:14px;padding:6px 4px}
+.practiceBar .barend{justify-self:end}
+header .barend{flex-wrap:nowrap}
+#reportBox .field{display:grid;gap:6px;font-weight:600;margin-top:16px}
+#reportBox .field textarea,#reportBox .field input{width:100%;font-weight:400;font-size:16px}
+#reportBox .familyCheck{margin-top:10px;font-weight:400}
+#reportBox .familyCheck input{flex:none;width:20px;height:20px;min-height:20px;accent-color:var(--accent)}
+#reportBox .fine{margin-top:12px}
+#reportBox{overflow:auto}
+.shotRow{display:grid;gap:10px;margin-top:14px;justify-items:start}
+#shotView{display:flex;align-items:center;gap:10px}#shotView:empty{display:none}
+#shotView img{height:110px;border-radius:10px;border:1px solid var(--line)}
+.said{white-space:pre-wrap;overflow-wrap:anywhere}
+.helpCard{margin-top:var(--gap)}.helpCard h2{display:flex;align-items:center;gap:8px}.helpCard p{margin-top:6px}.helpCard .actions{margin-top:14px}
+.repair+.repair{margin-top:10px}
+@media(max-width:365px){header .reportBtn span{display:none}}
+@media(max-width:710px){.journey .buttons .glass{width:100%;min-height:48px}}

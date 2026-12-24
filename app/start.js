@@ -8,6 +8,7 @@
     const box=waiting();
     if(!box)return;
     let last=0;
+    try{localStorage.setItem('star-stuck',(Number(localStorage.getItem('star-stuck'))||0)+1);}catch{/* private window */}
     try{last=Number(sessionStorage.getItem(spot))||0;sessionStorage.setItem(spot,Date.now());}catch{last=Date.now();}
     if(Date.now()-last>60000)return reload();
     box.innerHTML='<h1>還差一步</h1><p>這台裝置上，可能有另一個「星域創世紀」分頁還開著。</p>'+

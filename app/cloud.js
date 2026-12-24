@@ -140,6 +140,7 @@ const Sync=(()=>{
   const texts={idle:'同步中…',busy:'同步中…',ok:'已同步',wait:'離線，稍後同步',lost:'請重新登入',stuck:'有資料還沒同步'};
   function say(next,why=''){
     state=next;note=why;
+    if(next==='stuck')Report.log('同步停住：'+why);
     host?.show();
   }
   const hex=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
@@ -213,7 +214,7 @@ const Sync=(()=>{
       }catch(e){
         if(e.kind==='lost')return say('lost');
         if(e.kind==='full')return say('stuck',e.message);
-        if(!['offline','later'].includes(e.kind)){console.error(e);say('stuck','這台裝置的資料都在，只是還沒同步。');}
+        if(!['offline','later'].includes(e.kind)){console.error(e);Report.log('同步出錯：'+e.message);say('stuck','這台裝置的資料都在，只是還沒同步。');}
         else say('wait');
         fails++;
         kick(Math.min(300000,4000*2**fails));

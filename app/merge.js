@@ -34,7 +34,7 @@ const Merge=(()=>{
   const pictures=q=>[...(q.imgs||[]),...(q.answers||[]),...(q.doc?.page?[q.doc.page]:[])];
   const allPictures=b=>new Set([...b.items.values()].flatMap(pictures));
   // The same photo of the same question is one question, whatever its number is.
-  const print=q=>q.doc?.page?q.doc.page+'|'+q.doc.no+'|'+q.created:q.imgs?.[0]||'';
+  const print=q=>q.demo?'demo|'+q.demo:q.doc?.page?q.doc.page+'|'+q.doc.no+'|'+q.created:q.imgs?.[0]||'';
 
   function take(out,from,keys){for(const k of keys)if(k in from)out[k]=from[k];else delete out[k];}
   const later=(a,b)=>(a||'')>(b||'');

@@ -1,5 +1,6 @@
 // Accounts: join with an invitation, reset a password with the recovery code,
-// ask for a new recovery code, or leave.
+// ask for a new recovery code, or leave. Also takes a problem report from someone
+// who cannot sign in.
 // Names are nicknames. No email address or phone number is asked for or stored.
 const env = (k: string) => Deno.env.get(k) ?? "";
 const base = env("SUPABASE_URL");
@@ -58,6 +59,14 @@ async function handle(req: Request): Promise<[number, unknown]> {
         p_consent: { v: String(b.consent.v ?? "").slice(0, 20), who: b.consent.who === "adult" ? "adult" : "guardian", at: new Date().toISOString() } });
     } finally { if (done !== "ok") await auth("admin/users/" + id, "DELETE"); }
     return done === "ok" ? [200, { ok: true, recovery }] : [409, { error: done }];
+  }
+
+  if (b.do === "report") {
+    if (!await rpc("account_gate", { what: "report:" + ip, most: 10, minutes: 60 })) return [429, { error: "slow" }];
+    const text = (v: unknown, n: number) => String(v ?? "").slice(0, n);
+    const body = { kind: b.kind === "error" ? "error" : "report", what: text(b.what, 300), note: text(b.note, 1000), place: text(b.place, 40), device: text(b.device, 120), version: text(b.version, 20) };
+    if (!body.what.trim()) return [400, { error: "bad" }];
+    return await rpc("report_guest", { body }) ? [200, { ok: true }] : [429, { error: "slow" }];
   }
 
   if (b.do === "recover") {

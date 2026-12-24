@@ -2,6 +2,9 @@
 // The family dashboard only consumes this summary. Never include answers,
 // original scans, AI messages, item IDs or suggestion drafts in it.
 function learningSummary(s,day){
+  // Practice questions that came with the site are not the learner's own work.
+  const tried=new Set(s.qs.filter(q=>q.demo).map(q=>q.id));
+  if(tried.size)s={...s,qs:s.qs.filter(q=>!q.demo),history:s.history.filter(h=>!tried.has(h.id))};
   const index=new Map(s.qs.map(q=>[q.id,q]));
   const world=s.world||{},long=s.history.filter(h=>{
     const q=index.get(h.id);
@@ -36,7 +39,7 @@ const Family=(()=>{
   box.id='family';box.hidden=true;document.body.append(box);
   let who,day,handlers,screen='',state=null,child=null,incoming=[],busy=false,canClaim=false;
   let photos=[],invite='',owner=null,formKept=null;
-  const consentVersion='2026-12-25';
+  const consentVersion='2026-12-25.2';
   const revoke=()=>{photos.forEach(p=>URL.revokeObjectURL(p));photos=[];};
   const uri=blob=>{const url=URL.createObjectURL(blob);photos.push(url);return url;};
   const feedback=(text,ok=false)=>{
@@ -46,10 +49,12 @@ const Family=(()=>{
   const signOut=()=>button('leave','登出','link');
   const remote=()=>!!who&&['student','parent'].includes(who.role);
   const tag=(label,kind='')=>`<span class="familyTag ${kind}">${e(label)}</span>`;
+  const places={login:'登入',register:'加入',recover:'重設密碼',code:'救援碼',privacy:'隱私說明',links:'家庭連結',parent:'家長中心',visit:'孩子的近況',settings:'帳號',admin:'邀請與用量',reports:'問題回報',reported:'我的回報'};
+  const screenOf=type=>['code','reports','reported'].includes(type)?'':Report.button('回報');
   function layout(type,title,detail,body,back=''){
     screen=type;revoke();box.hidden=false;$('#app').hidden=true;
     box.innerHTML=`<header><div class="bar"><div class="brand">${Art.logo}星域創世紀</div>
-      ${back?button(back,'返回','soft compact','back'):who.role==='parent'?signOut():''}</div></header>
+      <div class="barend">${screenOf(type)}${back?button(back,'返回','soft compact','back'):who.role==='parent'?signOut():''}</div></div></header>
       <main class="familyPage"><h1>${title}</h1><p class="familyLead">${detail}</p>
       <p id="familyFeedback" hidden role="status"></p>${body}
       ${type==='parent'?`<p class="hint">版本 ${APP_VERSION}</p>`:''}</main>`;
@@ -112,12 +117,14 @@ const Family=(()=>{
       <h2>會存什麼</h2><ul>${[
         '暱稱和密碼。密碼存成看不出原字的形式。不需要真名、電話、Email 或學校。',
         '你存的題目、照片、答案、練習紀錄和遊戲進度。',
-        'AI 用了多少額度，以及你同意條款的時間。'].map(li).join('')}</ul>
+        'AI 用了多少額度，以及你同意條款的時間。',
+        '按「回報問題」時你寫的話、所在的頁面、裝置和版本。題目和截圖，你有加才會送，截圖在處理完後刪除。',
+        '網站出錯時，自動記下錯誤原因、頁面和裝置，不含題目、照片和答案。'].map(li).join('')}</ul>
       <h2>存在哪裡，為了什麼</h2><p>存在 Supabase 位於日本東京的資料庫，只用來讓你複習、換裝置同步，以及給你同意的家人看。沒有廣告，不會賣資料。</p>
       <h2>AI 會看到什麼</h2><p>按下「開始讀題」後，有紅圈的整張照片和補充說明會傳給美國的 OpenAI，寫解析和出新題時會再傳題目。
         依 OpenAI 的說明，這些內容不會拿去訓練 AI，最多保留 30 天用來防止濫用。所以拍照後請先裁掉<strong>姓名、班級、座號和學校</strong>。</p>
       <h2>誰看得到</h2><p>只有你自己。家長要經過你確認才能看，而且只看得到你勾選的部分，隨時可以收回。
-        網站管理者看得到暱稱、AI 用量和最後同步的時間，畫面上看不到題目。維修資料庫時技術上可能接觸到資料，只會用來處理故障。</p>
+        網站管理者看得到暱稱、AI 用量、最後同步的時間，以及你的回報和錯誤紀錄。除非你在回報時附上，畫面上看不到題目。維修資料庫時技術上可能接觸到資料，只會用來處理故障。</p>
       <h2>你可以做什麼</h2><p>隨時可以查看、修改、下載備份，或在「我的 → 帳號」刪除整個帳號。刪除後題目、照片和紀錄會從雲端移除，無法復原。
         不想提供也可以用訪客練習，題目只留在自己的裝置，但沒有 AI 和同步。</p>
       <h2>有問題找誰</h2><p>請聯絡給你邀請碼的人，他會轉給網站管理者。</p>
@@ -132,7 +139,7 @@ const Family=(()=>{
   function refreshMe(){
     if(!remote()||lost()||Date.now()-asked<60000)return;
     asked=Date.now();
-    Cloud.me().then(m=>{who={...who,admin:m.admin,name:m.name};handlers.usage(m.ai);}).catch(()=>{});
+    Cloud.me().then(m=>{who={...who,admin:m.admin,name:m.name};handlers.usage(m);}).catch(()=>{});
   }
   function account(hasWork){
     canClaim=who.role==='guest'&&hasWork;
@@ -142,7 +149,7 @@ const Family=(()=>{
       <div class="actions">${button('register','用邀請碼加入','primary','add')}${button('login','登入','soft')}${who.old?button('logout','離開舊帳號','link'):''}</div></section>`;
     return `<section class="card profileCard"><div class="profileIcon">${icon('book',25)}</div>
       <div><h2>${e(who.name)}</h2><p>學生帳號 · <span id="accountSync">${syncLine()}</span></p></div>
-      <div class="actions">${lost()?button('login','重新登入','primary'):button('links','家庭連結','soft','parent')+button('settings','帳號','soft','person')+(who.admin?button('admin','邀請與用量','soft','spark'):'')}</div>
+      <div class="actions">${lost()?button('login','重新登入','primary'):button('links','家庭連結','soft','parent')+button('settings','帳號','soft','person')+(who.admin?button('reports','問題回報','soft','flag')+button('admin','邀請與用量','soft','spark'):'')}</div>
     </section><div id="familyAlert"></div>`;
   }
   function accountPage(){
@@ -162,6 +169,46 @@ const Family=(()=>{
   const money=n=>'US$'+Number(n).toFixed(2);
   const site=()=>location.origin+location.pathname.replace(/index\.html$/,'');
   const message=code=>'來玩《星域創世紀》，拍下錯題，一起開墾荒星！\n'+site()+'#i='+code+'\n邀請碼：'+code;
+  // ---- Reports: the sender sees the answers, the owner sees everything that came in ----
+  const when=t=>new Date(t).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+  async function reportedPage(){
+    const list=await Cloud.rpc('report_mine');
+    layout('reported','我的回報','你說的每一則，管理者都看得到。',`${list.length?list.map(r=>`<section class="card familyLink"><div class="sectionline"><h2>${e(r.what)}</h2>${tag(r.done?'處理好了':r.reply?'已回覆':'已收到')}</div>
+      ${r.note?`<p>${e(r.note)}</p>`:''}<p class="fine">${when(r.at)}</p>${r.reply?`<p class="note">管理者：${e(r.reply)}</p>`:''}</section>`).join(''):'<section class="card"><p>還沒有回報過問題。</p></section>'}
+      <div class="actions">${Report.button('我要回報','primary')}</div>`,who.role==='parent'?'parent':'close');
+    asked=0;refreshMe();
+  }
+  let inbound=[];
+  const sender=r=>r.name?r.name+(r.role==='parent'?'（家長）':''):'沒登入的人';
+  const plainQuestion=q=>q?(q.items||[q]).map(x=>[(x.sub||'')+(x.no?' 第 '+x.no+' 題':''),x.passage,x.stem,(x.options||[]).map(o=>'('+o.key+') '+o.text).join('\n'),x.text].filter(Boolean).join('\n')).join('\n\n'):'';
+  function reportCard(r){
+    return `<section class="card familyLink"><div class="sectionline"><h2>${e(r.what)}</h2>${tag(r.done?'處理好了':'待處理')}</div>
+      ${r.note?`<p class="said">${e(r.note)}</p>`:''}
+      <p class="fine">${e(sender(r))}・${when(r.at)}<br>${e(r.place)}・${e(r.device)}・${e(r.version)} 版</p>
+      ${r.question?`<details><summary>他附上的題目</summary><p class="said">${e(plainQuestion(r.question))}</p></details>`:''}
+      ${r.shot?button('seeShot:'+r.id,'看截圖','soft','photo')+`<div id="shot-${r.id}"></div>`:''}
+      ${r.who?`<label class="field">回覆他<textarea id="reply-${r.id}" rows="2" maxlength="500" placeholder="例如：修好了，請重新整理再試一次。">${e(r.reply)}</textarea></label>`:'<p class="fine">對方沒有登入，不能回覆。</p>'}
+      <div class="actions">${r.done?button('reopen:'+r.id,'改回待處理','plain'):button('finishReport:'+r.id,r.who?'送出回覆，標成處理好':'標成處理好','primary','check')+(r.who?button('replyReport:'+r.id,'只先回覆','soft'):'')}</div></section>`;
+  }
+  async function reportsPage(){
+    inbound=await Cloud.rpc('admin_reports');
+    const said=inbound.filter(r=>r.kind==='report'),todo=said.filter(r=>!r.done),old=said.filter(r=>r.done),groups=new Map();
+    for(const r of inbound)if(r.kind==='error'&&!r.done){
+      const g=groups.get(r.what)||{what:r.what,times:0,who:new Set(),devices:new Set(),at:r.at,ids:[]};
+      g.times+=r.times;g.who.add(sender(r));g.devices.add(r.place+'・'+r.device+'・'+r.version+' 版');g.ids.push(r.id);if(r.at>g.at)g.at=r.at;groups.set(r.what,g);
+    }
+    const errors=[...groups.values()].sort((a,b)=>b.at.localeCompare(a.at));
+    layout('reports','問題回報',todo.length+errors.length?'有 '+todo.length+' 則回報、'+errors.length+' 種錯誤還沒處理。':'目前沒有要處理的問題。',`
+      ${todo.length+errors.length?`<div class="actions">${button('copyReports','複製全部，貼給 Claude 修','soft','edit')}${button('reports','更新','plain','undo')}</div>`:''}
+      ${todo.map(reportCard).join('')}
+      ${errors.length?`<section class="card familyLink"><h2>自動記錄的錯誤</h2><p class="fine">網站自己記下的，不含題目和照片。</p>
+        ${errors.map((g,i)=>`<div class="familyQuestion"><strong>${e(g.what)}</strong><p>${g.times} 次・${g.who.size} 人（${e([...g.who].slice(0,4).join('、'))}）・最近 ${when(g.at)}</p>
+          <details><summary>在哪裡發生</summary><p class="fine">${[...g.devices].slice(0,8).map(e).join('<br>')}</p></details>${button('clearError:'+i,'標成處理好','plain','check')}</div>`).join('')}</section>`:''}
+      ${old.length?`<details class="card familyLink"><summary>處理好的 ${old.length} 則</summary>${old.map(reportCard).join('')}</details>`:''}`,who.role==='parent'?'parent':'close');
+    box.errors=errors;
+    asked=0;refreshMe();
+  }
+  const answer=(id,done)=>Cloud.rpc('admin_answer',{report:id,reply:$('#reply-'+id)?.value||'',done});
   async function adminPage(){
     owner=await Cloud.rpc('admin_view');
     const v=owner,open=v.invites.filter(i=>i.open);
@@ -269,7 +316,7 @@ const Family=(()=>{
         <form id="pairForm"><label class="field">一次性配對碼<input id="pairInput" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="8 位數字" required></label>
         <button type="submit" class="primary wide">送出連結申請</button></form>
       </section>
-      <div class="actions">${button('settings','帳號','soft','person')}${who.admin?button('admin','邀請與用量','soft','spark'):''}</div>`);
+      <div class="actions">${button('settings','帳號','soft','person')}${button('reported','我的回報','soft','flag')}${who.admin?button('reports','問題回報','soft','flag')+button('admin','邀請與用量','soft','spark'):''}</div>`);
   }
   function familyPlan(c){
     const g=c.link.grant,t=c.settings;
@@ -361,6 +408,27 @@ const Family=(()=>{
         if(!window.confirm('要清除這台裝置的題目並登出嗎？雲端的題目都會保留。'))return;
       }
       await P.logout(a==='guest',a==='logoutClear');changeSession();return;
+    }
+    if(a==='reported'){await reportedPage();return;}
+    if(a==='reports'){await reportsPage();return;}
+    if(a==='seeShot'){
+      const spot=$('#shot-'+id);
+      if(spot.children.length){spot.replaceChildren();return;}
+      const data=await Cloud.rpc('admin_shot',{report:id});
+      if(!data)throw Error('截圖已經清掉了。');
+      const img=document.createElement('img');img.className='familyPhoto';img.alt='回報的截圖';img.src='data:image/jpeg;base64,'+data;spot.append(img);return;
+    }
+    if(a==='finishReport'||a==='replyReport'||a==='reopen'){
+      if(a==='replyReport'&&!$('#reply-'+id).value.trim())throw Error('請先寫回覆。');
+      await answer(id,a==='finishReport');await reportsPage();feedback(a==='reopen'?'已改回待處理。':'已送出，對方下次打開就會看到。',true);return;
+    }
+    if(a==='clearError'){for(const x of box.errors[id].ids)await answer(x,true);await reportsPage();return;}
+    if(a==='copyReports'){
+      const text='星域創世紀的問題回報：\n\n'+inbound.filter(r=>!r.done).map((r,i)=>[(i+1)+'. '+(r.kind==='error'?'［自動記錄］':'［回報］')+r.what+(r.times>1?'（'+r.times+' 次）':''),r.note,r.place+'・'+r.device+'・'+r.version+' 版・'+when(r.at),
+        r.question?'附上的題目：\n'+plainQuestion(r.question):'',r.shot?'（有截圖）':''].filter(Boolean).join('\n')).join('\n\n');
+      try{await navigator.clipboard.writeText(text);feedback('已複製。貼到和 Claude 的對話就可以。',true);}
+      catch{throw Error('這個瀏覽器不能自動複製，請改用截圖。');}
+      return;
     }
     if(a==='admin'){await adminPage();return;}
     if(a==='ownerCap'||a==='memberCap'){
@@ -540,5 +608,5 @@ const Family=(()=>{
     if(code&&who.role==='guest'){canClaim=await P.guestWork(day);auth('register');}
     return true;
   }
-  return {init,account,alert,weights,readWeights,report,showing:()=>!!screen,guest:()=>who?.role==='guest',syncLine,lost};
+  return {init,account,alert,weights,readWeights,report,showing:()=>screen?places[screen]||screen:'',guest:()=>who?.role==='guest',syncLine,lost};
 })();
