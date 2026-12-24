@@ -656,3 +656,5 @@ header .barend{flex-wrap:nowrap}
 .repair+.repair{margin-top:10px}
 @media(max-width:365px){header .reportBtn span{display:none}}
 @media(max-width:710px){.journey .buttons .glass{width:100%;min-height:48px}}
+.journey .intro .nowLine{max-width:none;margin:12px 0 0;font-size:15px;line-height:1.6;color:#d5dcf5}
+.journey .nowLine+.buttons{margin-top:14px}

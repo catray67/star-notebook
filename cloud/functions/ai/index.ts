@@ -42,12 +42,12 @@ async function settle(ticket: string, usd: number) {
   }
   console.error("cost not saved");
 }
-async function measure(body: ReadableStream<Uint8Array>, ticket: string, model: string) {
+async function measure(body: ReadableStream<Uint8Array>, ticket: string, model: string, inTime: <T>(p: Promise<T>) => Promise<T>) {
   const reader = body.getReader(), dec = new TextDecoder();
   let buf = "", usd = -1, seen = 0;
   try {
     for (;;) {
-      const { value, done } = await reader.read();
+      const { value, done } = await inTime(reader.read());
       if (done) break;
       seen += value.length;
       buf += dec.decode(value, { stream: true });
@@ -61,7 +61,7 @@ async function measure(body: ReadableStream<Uint8Array>, ticket: string, model: 
         if (u) usd = (u.input_tokens * i + u.output_tokens * o) / 1e6;
       }
     }
-  } catch { /* cut off: charge the estimate below */ }
+  } catch { reader.cancel().catch(() => {}); /* cut off: charge the estimate below */ }
   await settle(ticket, usd >= 0 ? usd : seen ? 0.2 : 0.05);
 }
 
@@ -83,7 +83,13 @@ Deno.serve(async (req) => {
   const pass = await start.json();
   if (pass.error) return say(pass.error === "busy" ? 429 : 402, pass.error);
 
-  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), limit);
+  // Aborting does not always reach an answer that has started to arrive, so both readers also watch the clock.
+  const stop = new AbortController();
+  let ring = () => {};
+  const late = new Promise<never>((_, no) => { ring = () => no(new Error("too_slow")); });
+  late.catch(() => {});
+  const inTime = <T>(p: Promise<T>) => Promise.race([p, late]);
+  const timer = setTimeout(() => { ring(); stop.abort(); }, limit);
   try {
     let res: Response | null = null, model = "";
     for (; at[raw.role] < models[raw.role].length; at[raw.role]++) {
@@ -102,14 +108,14 @@ Deno.serve(async (req) => {
     }
     if (!res?.ok || !res.body) { clearTimeout(timer); await settle(pass.ticket, 0); return say(502, "ai"); }
     const [out, count] = res.body.tee();
-    const job = measure(count, pass.ticket, model).finally(() => clearTimeout(timer));
+    const job = measure(count, pass.ticket, model, inTime).finally(() => clearTimeout(timer));
     // deno-lint-ignore no-explicit-any
     (globalThis as any).EdgeRuntime?.waitUntil?.(job);
     const reader = out.getReader();
     const relay = new ReadableStream<Uint8Array>({
       async pull(c) {
-        try { const { value, done } = await reader.read(); if (done) c.close(); else c.enqueue(value); }
-        catch { c.enqueue(new TextEncoder().encode('\n\ndata: {"type":"error","error":{"code":"too_slow"}}\n\n')); c.close(); }
+        try { const { value, done } = await inTime(reader.read()); if (done) c.close(); else c.enqueue(value); }
+        catch { reader.cancel().catch(() => {}); c.enqueue(new TextEncoder().encode('\n\ndata: {"type":"error","error":{"code":"too_slow"}}\n\n')); c.close(); }
       },
       cancel() { return reader.cancel(); },
     });

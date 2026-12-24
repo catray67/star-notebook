@@ -595,7 +595,7 @@
   function situation(waiting,fix){
     if(!s.qs.length)return ['這裡還是一片荒地。訂正第一題，運輸艙就能找到你。',AI.ready()?'拍考卷，AI 讀題':'收第一題','go:add','camera'];
     if(C.isRest(s,day))return ['今天休息，弧光灣會等你回來。','看看弧光灣','go:city','city'];
-    if(s.run||s.daily?.started)return ['上次練到的地方已經留好了。','繼續練習','start','book'];
+    if(s.run||s.daily?.started)return ['上次練到一半，進度已經存好了。','繼續練習','start','book'];
     const daily=C.plan(s,day);
     const todo=daily.length?daily:C.plan(s,day,true);
     const action=daily.length?'start':'extra';
@@ -627,11 +627,14 @@
     const waiting=s.qs.filter(q=>q.issue==='AI 解題中').length,fix=s.qs.filter(q=>q.issue).length-waiting;
     const recent=s.qs.slice(-4).reverse();
     const [status,label,action,symbol]=situation(waiting,fix);
+    // Until the first landing, the big line tells the story. After that it is the line of the day.
+    const settled=!empty&&hasLanding();
     return `<section class="hero journey" aria-labelledby="now">
         <div class="stage">${scenery()}</div>
         <div class="intro">
-          <div class="dateline"><span id="now">現在的情況</span><i></i>${md(day)}　星期${weekday[C.dow(day)]}</div>
-          <h1>${status}</h1>
+          <div class="dateline"><span id="now">${settled?'每日一句':'現在的情況'}</span><i></i>${md(day)}　星期${weekday[C.dow(day)]}</div>
+          <h1>${settled?esc(dailyMessage(day)):status}</h1>
+          ${settled?`<p class="nowLine">${status}</p>`:''}
           <div class="buttons">${btn(action,label,'gold',symbol)}${empty?btn('demo','先試 3 題','glass','book'):AI.ready()&&action!=='go:add'?btn('go:add','AI 讀題','glass','spark'):''}</div>
         </div>
         <div class="lamps">${icon('bulb',17)} 弧光灣　已亮燈 ${lit} 盞</div>
@@ -646,7 +649,7 @@
       ${!member()&&!AI.ready()?`<section class="card aicard joinCard"><h2>${icon('spark')} 登入就有 AI 讀題</h2>
         <p>拍下考卷，AI 幫你讀題、寫解析，隔天再出新題。手機和電腦的題目也會同步。</p>
         <div class="actions"><button type="button" class="primary" data-family="login">登入</button><button type="button" class="soft" data-family="register">用邀請碼加入</button></div></section>`:''}
-      <div class="dailyLine"><span>每日一句</span><p>${esc(dailyMessage(day))}</p></div>
+      ${settled?'':`<div class="dailyLine"><span>每日一句</span><p>${esc(dailyMessage(day))}</p></div>`}
       ${waiting?`<p class="note">${icon('spark',16)} ${aiTrouble?esc(aiTrouble):'AI 正在寫 '+waiting+' 題的解析，寫好就會排進練習。'}</p>`:''}
       ${!empty&&fix&&action!=='fixes'?btn('fixes',`<span>有 ${fix} 題待修理</span> <small>前往補照片或答案</small>${icon('right',16)}`,'repair','fix'):''}
       ${empty?`<section class="guide"><h2>第一次怎麼用？</h2><div class="tiles">${[
