@@ -35,26 +35,28 @@ const Family=(()=>{
   const box=document.createElement('div');
   box.id='family';box.hidden=true;document.body.append(box);
   let who,day,handlers,screen='',state=null,child=null,incoming=[],busy=false,canClaim=false;
-  let photos=[];
+  let photos=[],invite='',owner=null,formKept=null;
+  const consentVersion='2026-12-25';
   const revoke=()=>{photos.forEach(p=>URL.revokeObjectURL(p));photos=[];};
   const uri=blob=>{const url=URL.createObjectURL(blob);photos.push(url);return url;};
   const feedback=(text,ok=false)=>{
     const el=$('#familyFeedback');
     if(el){el.classList.toggle('successText',ok);el.textContent=text;el.hidden=!text;if(text)el.scrollIntoView({block:'nearest'});}
   };
-  const signOut=()=>button('logout','登出','link');
+  const signOut=()=>button('leave','登出','link');
+  const remote=()=>!!who&&['student','parent'].includes(who.role);
   const tag=(label,kind='')=>`<span class="familyTag ${kind}">${e(label)}</span>`;
   function layout(type,title,detail,body,back=''){
     screen=type;revoke();box.hidden=false;$('#app').hidden=true;
     box.innerHTML=`<header><div class="bar"><div class="brand">${Art.logo}星域創世紀</div>
-      ${back?button(back,'返回','soft compact','back'):who.role==='parent'?signOut():tag('本機版')}</div></header>
+      ${back?button(back,'返回','soft compact','back'):who.role==='parent'?signOut():''}</div></header>
       <main class="familyPage"><h1>${title}</h1><p class="familyLead">${detail}</p>
       <p id="familyFeedback" hidden role="status"></p>${body}
       ${type==='parent'?`<p class="hint">版本 ${APP_VERSION}</p>`:''}</main>`;
     window.scrollTo(0,0);
   }
   function close(){
-    screen='';state=child=null;incoming=[];revoke();
+    screen='';state=child=owner=null;incoming=[];revoke();
     box.replaceChildren();box.hidden=true;$('#app').hidden=false;
     handlers.mine();
   }
@@ -63,38 +65,129 @@ const Family=(()=>{
     location.reload();
   }
   function auth(form='login',role='student'){
-    const reg=form==='register',student=role==='student';
-    const title=!reg?'登入帳號':student?'建立學生帳號':'建立家長帳號';
-    layout(form,title,reg?(student?'一個人也能開始。隨時可以決定要不要邀請家人。':'先建立自己的帳號，再請孩子邀請你。'):
-      '學生和家長都從這裡登入。你的資料留在這台裝置的這個瀏覽器。',
+    const reg=form==='register',student=role==='student',lost=who.role==='student'||who.role==='parent';
+    const title=!reg?'登入':student?'學生加入':'家長加入';
+    layout(form,title,reg?(student?'題目、照片和進度會跟著帳號走，換手機或電腦也找得到。':'先建立自己的帳號，再請孩子給你配對碼。'):
+      lost?'請再輸入一次密碼。這台裝置上的題目都還在。':'學生和家長都從這裡登入。登入一次就會記住。',
       `<section class="card authForm">
         ${reg?`<div class="familySwitch">${button('register','我是學生',student?'chosen':'plain')}${button('registerParent','我是家長',student?'plain':'chosen')}</div>`:''}
         <form id="familyLogin" data-role="${reg?role:''}">
-          ${field('familyName','帳號','type="text" autocomplete="username" required minlength="2" maxlength="24" placeholder="取個暱稱，不用填真名"')}
-          ${field('familyPass','密碼','type="password" required maxlength="128" autocomplete="'+(reg?'new-password':'current-password')+'" placeholder="至少 8 個字元"')}
-          ${reg?field('familyConfirm','再輸入一次密碼','type="password" autocomplete="new-password" required maxlength="128"'):''}
-          ${reg&&student&&canClaim?`<div class="familyChoice">${check('familyClaim','帶入這台裝置目前的訪客錯題本')}
-            <p class="fine">勾選後，原本的題目、照片、草稿、AI 設定和文明進度會跟著你的帳號。只在這些資料是你的時候勾選。留空會建立全新的錯題本。</p></div>`:''}
-          ${reg?`<p class="fine">這是本機測試帳號，不會上傳。請記好密碼，目前沒有線上找回功能。${student?'不用填家長資料，也不需要付款。':'配對後要等學生確認，才能查看分享的內容。'}</p>`:''}
-          <button class="primary wide" type="submit">${reg?'完成註冊':'登入'}</button>
+          ${reg?field('familyInvite','邀請碼','type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" required maxlength="24" value="'+e(invite)+'" placeholder="邀請你的人給的 10 個字"'):''}
+          ${field('familyName','暱稱','type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="2" maxlength="24" value="'+(lost?e(who.name):'')+'" placeholder="不用填真名"')}
+          ${field('familyPass','密碼','type="password" required maxlength="72" autocomplete="'+(reg?'new-password':'current-password')+'" placeholder="至少 8 個字"')}
+          ${reg?field('familyConfirm','再輸入一次密碼','type="password" autocomplete="new-password" required maxlength="72"'):''}
+          ${canClaim&&(student||!reg)?`<div class="familyChoice">${check('familyClaim','把這台裝置現有的題目帶進帳號')}
+            <p class="fine">包含題目、照片、進度和基地。只在這些題目是你的時候勾選。</p></div>`:''}
+          ${reg?`<div class="familyChoice">${student?`<div class="grantChoice">
+              <label><input type="radio" name="familyAge" value="guardian" required> 我未滿 18 歲，家長看過說明，也同意我使用</label>
+              <label><input type="radio" name="familyAge" value="adult"> 我已滿 18 歲，看過說明並同意</label></div>`:
+              check('familyAgree','我已滿 18 歲，看過說明並同意')}
+            ${button('privacy','隱私說明：會存什麼、傳給誰、怎麼刪除','link')}</div>`:''}
+          <button class="primary wide" type="submit">${reg?'加入':'登入'}</button>
         </form>
-        <div class="authLinks">${reg?button('login','已有帳號，直接登入','link'):button('register','註冊學生帳號','link')+button('registerParent','註冊家長帳號','link')}</div>
-      </section>${who.role==='login'?`<div class="other">${button('guest','先當訪客，不註冊也能練習','link','book')}</div>`:''}`,
-      who.role==='guest'?'close':'');
+        <div class="authLinks">${reg?button('login','已有帳號，直接登入','link'):button('recover','忘記密碼','link')+(lost?'':button('register','用邀請碼加入','link'))}</div>
+      </section>${who.role==='login'?`<div class="other">${button('guest','先當訪客看看','link','book')}</div>`:''}`,
+      who.role==='guest'||lost&&who.role==='student'?'close':'');
+    if(reg)$('#familyAgree')?.setAttribute('required','');
+  }
+  function recoverForm(){
+    layout('recover','重設密碼','用加入時抄下的救援碼，就能設定新的密碼。題目不會不見。',`<section class="card authForm">
+      <form id="familyRecover">
+        ${field('familyName','暱稱','type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="24" value="'+e(who.name&&who.role!=='guest'?who.name:'')+'"')}
+        ${field('familyCode','救援碼','type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" required maxlength="24" placeholder="16 個字，不用打橫線"')}
+        ${field('familyPass','新密碼','type="password" required maxlength="72" autocomplete="new-password" placeholder="至少 8 個字"')}
+        ${field('familyConfirm','再輸入一次新密碼','type="password" required maxlength="72" autocomplete="new-password"')}
+        <button class="primary wide" type="submit">換成新密碼</button></form></section>`,'login');
+  }
+  // Shown once. The server keeps only a fingerprint of it.
+  function recoveryCard(code,after='enter'){
+    layout('code','抄下你的救援碼','忘記密碼時，只有這組碼能把題目找回來。這裡只顯示這一次。',`<section class="card authForm">
+      <strong class="pairCode" id="recoveryCode">${e(code.match(/.{1,4}/g).join('-'))}</strong>
+      <p>抄在聯絡簿或家裡找得到的地方，也可以截圖存起來。不要傳給別人。</p>
+      <div class="actions">${button('copyCode','複製','soft')}${button(after,'我抄好了','primary','check')}</div></section>`);
+  }
+  function privacy(back){
+    const li=x=>'<li>'+x+'</li>';
+    layout('privacy','隱私說明','請和家長一起看。看完按返回。',`<section class="card familyLink privacyText">
+      <h2>會存什麼</h2><ul>${[
+        '暱稱和密碼。密碼存成看不出原字的形式。不需要真名、電話、Email 或學校。',
+        '你存的題目、照片、答案、練習紀錄和遊戲進度。',
+        'AI 用了多少額度，以及你同意條款的時間。'].map(li).join('')}</ul>
+      <h2>存在哪裡，為了什麼</h2><p>存在 Supabase 位於日本東京的資料庫，只用來讓你複習、換裝置同步，以及給你同意的家人看。沒有廣告，不會賣資料。</p>
+      <h2>AI 會看到什麼</h2><p>按下「開始讀題」後，有紅圈的整張照片和補充說明會傳給美國的 OpenAI，寫解析和出新題時會再傳題目。
+        依 OpenAI 的說明，這些內容不會拿去訓練 AI，最多保留 30 天用來防止濫用。所以拍照後請先裁掉<strong>姓名、班級、座號和學校</strong>。</p>
+      <h2>誰看得到</h2><p>只有你自己。家長要經過你確認才能看，而且只看得到你勾選的部分，隨時可以收回。
+        網站管理者看得到暱稱、AI 用量和最後同步的時間，畫面上看不到題目。維修資料庫時技術上可能接觸到資料，只會用來處理故障。</p>
+      <h2>你可以做什麼</h2><p>隨時可以查看、修改、下載備份，或在「我的 → 帳號」刪除整個帳號。刪除後題目、照片和紀錄會從雲端移除，無法復原。
+        不想提供也可以用訪客練習，題目只留在自己的裝置，但沒有 AI 和同步。</p>
+      <h2>有問題找誰</h2><p>請聯絡給你邀請碼的人，他會轉給網站管理者。</p>
+      <p class="fine">版本 ${consentVersion}</p></section>`,back);
+  }
+  const syncLine=()=>{
+    const x=Sync.status(),at=x.done?new Date(x.done).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false}):'';
+    return e(x.state==='ok'&&at?'已同步 '+at:x.note?x.text+'：'+x.note:x.text);
+  };
+  const lost=()=>remote()&&!Cloud.ready();
+  let asked=0;
+  function refreshMe(){
+    if(!remote()||lost()||Date.now()-asked<60000)return;
+    asked=Date.now();
+    Cloud.me().then(m=>{who={...who,admin:m.admin,name:m.name};handlers.usage(m.ai);}).catch(()=>{});
   }
   function account(hasWork){
     canClaim=who.role==='guest'&&hasWork;
+    if(who.role!=='student')return `<section class="card profileCard"><div class="profileIcon">${icon('spark',25)}</div>
+      <div><h2>${who.old?e(who.name):'訪客練習'}</h2>
+      <p>${who.old?'這是只存在這台裝置的舊帳號。用邀請碼加入，就能把題目帶到每一台裝置。':'題目只存在這台裝置。用邀請碼加入，就能用 AI 讀題、跨裝置同步。'}</p></div>
+      <div class="actions">${button('register','用邀請碼加入','primary','add')}${button('login','登入','soft')}${who.old?button('logout','離開舊帳號','link'):''}</div></section>`;
+    return `<section class="card profileCard"><div class="profileIcon">${icon('book',25)}</div>
+      <div><h2>${e(who.name)}</h2><p>學生帳號 · <span id="accountSync">${syncLine()}</span></p></div>
+      <div class="actions">${lost()?button('login','重新登入','primary'):button('links','家庭連結','soft','parent')+button('settings','帳號','soft','person')+(who.admin?button('admin','邀請與用量','soft','spark'):'')}</div>
+    </section><div id="familyAlert"></div>`;
+  }
+  function accountPage(){
     const student=who.role==='student';
-    return `<section class="card profileCard"><div class="profileIcon">${icon(student?'book':'spark',25)}</div>
-      <div><h2>${student?e(who.name):'訪客練習'}</h2>
-      <p>${student?'學生帳號 · 本機保存':'不必綁定家長。註冊後，可把這份練習帶進自己的帳號。'}</p></div>
-      <div class="actions">${student?button('links','家庭連結','soft','parent')+signOut():button('register','自己註冊','primary','add')+button('login','登入','soft')}</div>
-    </section>${student?`<div id="familyAlert"></div>`:'<p class="familyPrivacy">共用電腦的訪客可以看到同一份訪客練習。請使用自己的帳號，離開前記得登出。</p>'}`;
+    layout('settings','帳號',e(who.name)+(student?' · 學生':' · 家長'),`
+      <section class="card familyLink"><h2>換新的救援碼</h2><p>原本那組不見了，就換一組。舊的會立刻失效。</p>
+        <form id="familyRecode">${field('recodePass','輸入密碼','type="password" required maxlength="72" autocomplete="current-password"')}
+        <button class="soft wide" type="submit">換一組救援碼</button></form></section>
+      <section class="card familyLink"><h2>登出</h2><p>${student?'在自己的裝置，題目會留在這裡，下次登入更快。在別人或學校的裝置，請清除題目再登出。':'下次要再輸入暱稱和密碼。'}</p>
+        <div class="actions">${button('logout','登出','soft')}${student?button('logoutClear','清除這台裝置的題目並登出','plain','trash'):''}</div></section>
+      <section class="card familyLink"><h2>${button('privacy','看隱私說明','link')}</h2>
+        <details><summary>刪除帳號</summary><p>${student?'雲端和這台裝置的題目、照片、練習紀錄和基地全部刪除，無法復原。需要的話，請先回「我的」下載備份。':'帳號和所有家庭連結會刪除。孩子的資料不受影響。'}</p>
+        <form id="familyLeave">${field('leavePass','輸入密碼','type="password" required maxlength="72" autocomplete="current-password"')}
+        <button class="danger wide" type="submit">永久刪除我的帳號</button></form></details></section>`,student?'close':'parent');
+  }
+  // ---- The site owner. Counts and nicknames only, never anyone's questions ----
+  const money=n=>'US$'+Number(n).toFixed(2);
+  const site=()=>location.origin+location.pathname.replace(/index\.html$/,'');
+  const message=code=>'來玩《星域創世紀》，拍下錯題，一起開墾荒星！\n'+site()+'#i='+code+'\n邀請碼：'+code;
+  async function adminPage(){
+    owner=await Cloud.rpc('admin_view');
+    const v=owner,open=v.invites.filter(i=>i.open);
+    layout('admin','邀請與用量','只看得到暱稱和用量，看不到任何人的題目。',`
+      <section class="card familyLink"><h2>本月 AI 費用</h2><p>全站約 ${money(v.used)}，上限 ${money(v.cap)}。到了上限，所有人的 AI 會暫停到下個月。</p>
+        <details><summary>調整全站上限</summary>${field('ownerCap','每月上限（美元）','type="number" min="0" max="500" step="1" inputmode="decimal" value="'+v.cap+'"')}
+        ${button('ownerCap','儲存','soft')}</details></section>
+      <section class="card familyLink"><h2>${icon('add')} 產生邀請碼</h2><div class="ownerForm">
+        ${field('inviteNote','給誰（只有你看得到）','type="text" maxlength="40" placeholder="例如：小美家"')}
+        <div class="familyFields">${field('inviteUses','可以加入幾人','type="number" min="1" max="50" value="4" inputmode="numeric"')}
+        ${field('inviteUsd','每人每月 AI 上限（美元）','type="number" min="0" max="50" step="0.5" value="3" inputmode="decimal"')}</div>
+        ${button('makeInvite','產生邀請碼','primary wide')}</div><p class="fine">30 天內有效。學生和家長各用掉一個名額。</p>
+        ${open.map(i=>`<div class="familyQuestion"><strong>${e(i.code)}</strong>　${e(i.note)}<p>已加入 ${i.uses} / ${i.max} 人，每人每月 ${money(i.usd)}</p>
+          <div class="actions">${button('shareInvite:'+i.code,'傳給對方','soft')}${button('stopInvite:'+i.code,'停用','plain')}</div></div>`).join('')}</section>
+      <section class="card familyLink"><h2>${icon('parent')} 會員 ${v.people.length} 人</h2>
+        ${v.people.map(p=>`<div class="familyQuestion"><strong>${e(p.name)}</strong>　${p.role==='student'?'學生':'家長'}${p.active?'':'（已停用）'}
+          ${p.role==='student'?`<p>本月 AI ${money(p.used)} / ${money(p.cap)}${p.last?'　最後同步 '+new Date(p.last).toLocaleDateString('zh-TW'):''}</p>`:''}
+          <details><summary>管理</summary>${p.role==='student'?field('cap-'+p.id,'每月 AI 上限（美元）','type="number" min="0" max="50" step="0.5" inputmode="decimal" value="'+p.cap+'"')+button('memberCap:'+p.id,'儲存上限','soft'):''}
+          ${p.id===who.id?'':button((p.active?'stopMember:':'startMember:')+p.id,p.active?'停用這個帳號':'恢復這個帳號','plain')}</details></div>`).join('')}</section>`,who.role==='parent'?'parent':'close');
   }
   async function alert(){
     const target=$('#familyAlert');
-    if(!target||who.role!=='student')return;
-    const [d,list]=await Promise.all([P.state(),P.inbox()]);
+    if(!target||who.role!=='student'||lost())return;
+    refreshMe();
+    const [d,list]=await Promise.all([P.state(),P.inbox()]).catch(()=>[]);
+    if(!d)return;
     const n=d.links.filter(l=>!l.accepted||l.review).length+list.length;
     if(target.isConnected)target.innerHTML=n?button('links','家庭連結有 '+n+' 件事等你確認','soft wide','parent'):'';
   }
@@ -150,9 +243,9 @@ const Family=(()=>{
     layout('links','家庭連結','連結完全自願。不邀請家人也能繼續存題、複習、建造文明。',
       `<section class="card familyLink"><h2>${icon('parent')} 邀請家人</h2>
         ${c?`<strong class="pairCode">${c.number.slice(0,4)} ${c.number.slice(4)}</strong>
-          <p>請在 ${when} 前讓家人使用一次。先記下配對碼，登出後請家人用同一瀏覽器登入或註冊家長帳號。之後再由你登入確認。</p>
-          <div class="actions">${signOut()}${button('cancelCode','取消配對碼','plain')}</div>`:
-        `<p>產生配對碼後，家人需要在同一台裝置、同一個瀏覽器輸入，再由你確認。</p>
+          <p>請在 ${when} 前，讓家人在自己的手機登入家長帳號並輸入。之後回到這一頁確認。</p>
+          <div class="actions">${button('links','更新','soft','undo')}${button('cancelCode','取消配對碼','plain')}</div>`:
+        `<p>產生配對碼，讓家人在自己的手機輸入，再由你確認要分享什麼。</p>
           <details id="inviteOptions"><summary>建立配對碼</summary>
             <p class="fine">滿 18 歲時，系統會暫停分享，等你重新同意。只在邀請家人時需要填寫。</p>
             ${check('alreadyAdult','我已滿 18 歲')}
@@ -172,10 +265,11 @@ const Family=(()=>{
       ${links.filter(l=>!l.accepted||l.review).map(l=>`<div class="sectionline familyPending"><span>${l.review?'等學生重新同意':'已申請，等待學生確認'}</span>${button('unlink:'+l.id,'取消連結','plain')}</div>`).join('')}
       ${links.length?button('parent','更新連結狀態','link','undo'):''}</section>
       <section class="card familyLink">
-        <h2>連結學生</h2><p>目前只支援同一台裝置、同一個瀏覽器。輸入後請登出，讓學生登入確認。</p>
+        <h2>連結學生</h2><p>請孩子在自己的手機打開「我的 → 家庭連結」，產生配對碼給你。</p>
         <form id="pairForm"><label class="field">一次性配對碼<input id="pairInput" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="8 位數字" required></label>
         <button type="submit" class="primary wide">送出連結申請</button></form>
-      </section>`);
+      </section>
+      <div class="actions">${button('settings','帳號','soft','person')}${who.admin?button('admin','邀請與用量','soft','spark'):''}</div>`);
   }
   function familyPlan(c){
     const g=c.link.grant,t=c.settings;
@@ -236,12 +330,63 @@ const Family=(()=>{
   }
   async function handle(a,id){
     if(a==='login'||a==='register'||a==='registerParent'){
-      auth(a==='login'?'login':'register',a==='registerParent'?'parent':'student');return;
+      if(screen==='register'&&$('#familyInvite'))invite=$('#familyInvite').value;
+      const back=screen==='privacy'&&formKept;
+      auth(a==='login'?'login':'register',a==='registerParent'?'parent':'student');
+      if(back)[...$('#familyLogin').elements].forEach((x,i)=>{const k=back.kept[i];if(k&&k[0]===x.type){x.value=k[1];x.checked=k[2];}});
+      formKept=null;return;
     }
     if(a==='close'){close();return;}
-    if(a==='logout'||a==='guest'){
-      if(a==='logout'&&!handlers.canLeave())throw Error('請先等這次讀題或存檔完成。');
-      await P.logout(a==='guest');changeSession();return;
+    if(a==='recover'){recoverForm();return;}
+    if(a==='privacy'){
+      if(screen!=='register')return privacy(remote()?'settings':'login');
+      const back=box.querySelector('#familyLogin');
+      const kept=[...back.elements].map(x=>[x.type,x.value,x.checked]),role=back.dataset.role;
+      invite=$('#familyInvite').value;privacy('register'+(role==='parent'?'Parent':''));
+      formKept={role,kept};return;
+    }
+    if(a==='settings'){accountPage();return;}
+    if(a==='leave'){accountPage();return;}
+    if(a==='enter'){changeSession();return;}
+    if(a==='copyCode'){
+      try{await navigator.clipboard.writeText($('#recoveryCode').textContent);feedback('已複製，貼到找得到的地方。',true);}
+      catch{feedback('這裡不能自動複製，請抄下來或截圖。');}
+      return;
+    }
+    if(a==='logout'||a==='logoutClear'||a==='guest'){
+      if(a!=='guest'&&!handlers.canLeave())throw Error('請先等這次讀題或存檔完成。');
+      if(a==='logoutClear'){
+        await Sync.run();
+        if(!await handlers.synced())throw Error('還有題目沒同步到雲端，現在清除會弄丟。請連上網路再試。');
+        if(!window.confirm('要清除這台裝置的題目並登出嗎？雲端的題目都會保留。'))return;
+      }
+      await P.logout(a==='guest',a==='logoutClear');changeSession();return;
+    }
+    if(a==='admin'){await adminPage();return;}
+    if(a==='ownerCap'||a==='memberCap'){
+      const el=$(a==='ownerCap'?'#ownerCap':'#cap-'+id),n=el.valueAsNumber;
+      if(!Number.isFinite(n)||!el.reportValidity())return;
+      await Cloud.rpc('admin_set',{what:a==='ownerCap'?'month':'usd',target:id||'',value:n});
+      await adminPage();feedback('已儲存。',true);return;
+    }
+    if(a==='makeInvite'){
+      const uses=$('#inviteUses'),usd=$('#inviteUsd');
+      if(!uses.reportValidity()||!usd.reportValidity())return;
+      const code=await Cloud.rpc('admin_invite',{note:$('#inviteNote').value.trim(),uses:uses.valueAsNumber,usd:usd.valueAsNumber});
+      await adminPage();feedback('邀請碼 '+code+' 已產生，按「傳給對方」。',true);return;
+    }
+    if(a==='shareInvite'){
+      const text=message(id);
+      if(navigator.share&&navigator.maxTouchPoints)try{await navigator.share({text});return;}catch(err){if(err.name==='AbortError')return;}
+      try{await navigator.clipboard.writeText(text);feedback('邀請訊息已複製，可以貼到 LINE 或 Messenger。',true);}
+      catch{feedback(text);}
+      return;
+    }
+    if(a==='stopInvite'||a==='stopMember'||a==='startMember'){
+      const stop=a!=='startMember';
+      if(stop&&!window.confirm(a==='stopInvite'?'停用後，這組碼不能再加入新的人。已加入的人不受影響。':'停用後，這個人不能再同步或使用 AI。資料會保留，可以恢復。'))return;
+      await Cloud.rpc('admin_set',{what:a==='stopInvite'?'invite':'member',target:id,value:stop?0:1});
+      await adminPage();return;
     }
     if(a==='links'){await links();return;}
     if(a==='invite'||a==='cancelCode'){
@@ -309,14 +454,16 @@ const Family=(()=>{
     if(status){status.hidden=true;status.textContent='';status.classList.remove('successText');}
     box.setAttribute('aria-busy','true');
     try{await task();}catch(err){
+      if(err.recovery){recoveryCard(err.recovery,'login');feedback('帳號已經建立，但剛才沒有登入成功。抄好後請直接登入。');return;}
+      if(err.kind==='lost'&&remote()){auth();feedback(err.message);return;}
       const text=err.name==='Error'?err.message:'這次沒能完成，請確認瀏覽器可以儲存資料。';
       if(box.hidden)handlers.message(text);else feedback(text);
     }finally{busy=false;box.removeAttribute('aria-busy');}
   }
   async function refreshAccess(){
-    if(!who||who.role==='login')return;
+    if(!who||who.role==='login'||['code','privacy','register','login','recover'].includes(screen))return;
+    try{await P.check();}catch{changeSession();return;}
     try{
-      await P.check();
       if(who.role==='parent'&&screen==='visit'){
         const id=child.link.id;
         const latest=(await P.state()).links.find(l=>l.id===id);
@@ -327,10 +474,20 @@ const Family=(()=>{
         const changed=JSON.stringify((await P.state()).links)!==JSON.stringify(state.links);
         if(changed)await parentHome();
       }else if(who.role==='student'&&!screen)await alert();
-    }catch{changeSession();}
+    }catch(err){
+      if(err.kind==='lost'&&who.role==='parent'){auth();feedback(err.message);}
+    }
   }
   async function init(d,callbacks){
     day=d;handlers=callbacks;who=await Vault.connect();
+    // An invitation link carries its code after the #, which is never sent to a server.
+    const code=/^#i=([0-9A-Za-z]{6,24})$/.exec(location.hash)?.[1];
+    if(code){
+      try{sessionStorage.setItem('star-invite',code);}catch{/* private window */}
+      history.replaceState(null,'',location.pathname+location.search);
+    }
+    invite=code||sessionStorage.getItem('star-invite')||'';
+    refreshMe();
     document.addEventListener('click',ev=>{
       const b=ev.target.closest('[data-family]');
       if(!b||b.disabled)return;
@@ -344,25 +501,44 @@ const Family=(()=>{
     box.addEventListener('submit',ev=>{
       ev.preventDefault();
       run(async()=>{
-        if(ev.target.id==='familyLogin'){
-          const role=ev.target.dataset.role,pass=$('#familyPass').value;
-          if(role&&pass!==$('#familyConfirm').value)throw Error('兩次密碼不一樣，請再確認。');
-          const submit=ev.target.querySelector('[type="submit"]');
-          submit.disabled=true;
-          try{await P.login($('#familyName').value,pass,role,!!$('#familyClaim')?.checked);changeSession();}
-          finally{submit.disabled=false;}
-        }else if(ev.target.id==='pairForm'){
-          await P.request($('#pairInput').value);await parentHome();feedback('申請已送出。請登出，讓學生登入確認連結。',true);
-        }
+        const form=ev.target,submit=form.querySelector('[type="submit"]'),value=x=>$(x)?.value??'';
+        const label=submit.textContent;
+        submit.disabled=true;submit.textContent='請稍等…';
+        try{
+          if($('#familyConfirm')&&value('#familyPass')!==value('#familyConfirm'))throw Error('兩次密碼不一樣，請再確認。');
+          if(form.id==='familyLogin'){
+            const role=form.dataset.role,name=value('#familyName'),pass=value('#familyPass'),claim=!!$('#familyClaim')?.checked;
+            if(!role){
+              if(!await P.login(name,pass,claim))sessionStorage.setItem('star-notice','這台裝置已經有這個帳號的題目，訪客的題目仍留在訪客裡。');
+              changeSession();return;
+            }
+            const age=form.querySelector('input[name="familyAge"]:checked')?.value||'adult';
+            const code=await P.join({name,pass,role,claim,invite:value('#familyInvite'),consent:{ok:true,who:age,v:consentVersion}});
+            sessionStorage.removeItem('star-invite');recoveryCard(code);
+          }else if(form.id==='familyRecover')recoveryCard(await P.recover(value('#familyName'),value('#familyCode'),value('#familyPass')));
+          else if(form.id==='familyRecode')recoveryCard(await P.newCode(value('#recodePass')),who.role==='parent'?'parent':'close');
+          else if(form.id==='familyLeave'){
+            if(!window.confirm('真的要永久刪除帳號嗎？刪除後無法復原。'))return;
+            await P.leave(value('#leavePass'));changeSession();
+          }else if(form.id==='pairForm'){
+            await P.request(value('#pairInput'));await parentHome();feedback('申請已送出。請孩子到「我的 → 家庭連結」確認。',true);
+          }
+        }finally{if(submit.isConnected){submit.disabled=false;submit.textContent=label;}}
       });
     });
     P.listen(refreshAccess);
     window.addEventListener('pageshow',refreshAccess);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAccess();});
     if(who.role==='parent')setInterval(()=>{if(!document.hidden)refreshAccess();},30000);
-    if(who.role==='login'){auth();return false;}
-    if(who.role==='parent'){await parentHome();return false;}
+    if(who.role==='login'){auth(invite?'register':'login');return false;}
+    if(who.role==='parent'){
+      if(lost())auth();
+      else await run(parentHome);
+      if(!screen){layout('parent','家長中心',e(who.name),`<section class="card"><p>現在連不上網路。</p>${button('parent','再試一次','primary')}</section>`);}
+      return false;
+    }
+    if(code&&who.role==='guest'){canClaim=await P.guestWork(day);auth('register');}
     return true;
   }
-  return {init,account,alert,weights,readWeights,report,showing:()=>!!screen,guest:()=>who?.role==='guest'};
+  return {init,account,alert,weights,readWeights,report,showing:()=>!!screen,guest:()=>who?.role==='guest',syncLine,lost};
 })();

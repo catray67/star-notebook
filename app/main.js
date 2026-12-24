@@ -96,11 +96,49 @@
   function heading(title,detail='',aside=''){
     return `<div class="heading"><div><h1>${title}</h1>${detail?`<p>${detail}</p>`:''}</div>${aside}</div>`;
   }
+  // ---- Members: the same notebook on every device ----
+  const member=()=>!Family.guest();
+  let booted=false,touched=false;
+  const renames=[];
+  // Work that started before a question was renumbered still finds it.
+  const nowId=(id,from)=>renames.slice(from).reduce((x,m)=>m.get(x)??x,id);
+  const free=()=>!booted||!panel.open&&!Opening.active&&!draft&&!reading&&['home','book','city','mine','scan'].includes(page);
+  async function takeCloud(make,notes){
+    if(!free())return false;
+    return quiet(async()=>{
+      if(!free())return false;
+      const {next,ids}=make(s);
+      C.refresh(next,day);
+      Vault.validate(C.copy(next));
+      const keep=new Set(Vault.photos(next));
+      await Vault.commit(next,new Map(),Vault.photos(s).filter(k=>!keep.has(k)),false,false,notes,ids);
+      s=next;
+      if(ids.size)renames.push(ids);
+      if(booted&&!Family.showing()&&page!=='scan'&&!touched)render(page,true);
+      return true;
+    });
+  }
+  function showSync(){
+    all('[data-sync],#accountSync').forEach(el=>{el.innerHTML=Family.syncLine();});
+    if(booted&&Family.lost()&&page==='home'&&!$('.signAgain')&&!panel.open)render('home',true);
+  }
+  const startSync=()=>Sync.start({book:()=>s,apply:takeCloud,show:showSync});
+  async function synced(){
+    const base=await Vault.note('cloudBase');
+    return !!base&&Merge.equal(Merge.thaw(base),Merge.split(s));
+  }
+  let ration=null;
+  function setUsage(ai){
+    ration=ai;
+    if(ai.used<ai.cap)AI.resume();
+    const card=$('.minePage .aicard');
+    if(card)card.outerHTML=aiCard();
+  }
   function nav(){
     const tab=page==='detail'?'book':page==='scan'?'add':page;
     const link=(p,t,i)=>btn('go:'+p,`<span>${t}</span>`,'navitem '+(tab===p?'current ':'')+p,i,tab===p?'aria-current="page"':'');
     const brand=`<div class="brand">${Art.logo}星域創世紀</div>`;
-    const local=`<span class="local">${icon('lock',15)}題目存本機</span>`;
+    const local=member()?`<span class="local">${icon(Family.lost()?'lock':'check',15)}<span data-sync>${Family.syncLine()}</span></span>`:`<span class="local">${icon('lock',15)}題目存本機</span>`;
     if(page==='practice')return `<header class="practiceBar"><div class="bar">
       ${btn('returnHome','返回首頁','soft backHome','back')}${brand}${local}
     </div></header>`;
@@ -594,11 +632,13 @@
       ${!empty&&fix&&action!=='fixes'?btn('fixes',`<span>有 ${fix} 題待修理</span> <small>前往補照片或答案</small>${icon('right',16)}`,'repair','fix'):''}
       ${empty?`<section class="guide"><h2>第一次怎麼用？</h2><div class="tiles">${[
         ['拍下考卷','用紅筆圈住錯題的題號，拍進完整題目。也可以直接存照片。'],
-        ['收下錯題','有接上 AI 時，先裁掉個人資料，再讓 AI 讀題、排版。'],
+        ['收下錯題','先裁掉姓名等個人資料，AI 就會讀題、排版。訪客可以直接存照片。'],
         ['引導運輸艙降落','訂正第一題，運輸艙就會降落。改天換新題也會，路燈就會亮。']
       ].map(([title,text],i)=>`<div class="tile">${Art.guide(i)}<div><h3><b>${i+1}</b>${title}</h3><p>${text}</p></div></div>`).join('')}</div></section>`:
       `<div class="sectionline"><h2>最近存的題目</h2>${btn('go:book','全部錯題 '+icon('right',16),'link')}</div>${rows(recent)}`}
-      ${tip(apple&&!standalone()?'題目只存在這支手機的瀏覽器裡。超過 7 天沒打開，系統可能會清掉，請常用並到「我的」備份。':'照片和紀錄只在這台裝置的瀏覽器裡。可以到「我的」備份。')}`;
+      ${member()?Family.lost()?`<p class="note reminder signAgain">登入已經過期，新的進度先存在這台裝置。<button type="button" class="link" data-family="login">重新登入</button></p>`:
+        tip('題目會跟著你的帳號，換手機或電腦登入就看得到。<span data-sync>'+Family.syncLine()+'</span>'):
+        tip(apple&&!standalone()?'題目只存在這支手機的瀏覽器裡。超過 7 天沒打開，系統可能會清掉。用邀請碼加入，題目就會存進帳號。':'訪客的照片和紀錄只在這台裝置的瀏覽器裡。用邀請碼加入，題目就會存進帳號。')}`;
   }
   const chip=q=>`<span class="subject s${C.subjects.indexOf(q.sub)}">${q.sub}</span>`;
   const name=q=>`第 ${q.id} 題`;
@@ -674,7 +714,7 @@
     return `<section class="card scanInstructions">
       <label for="scanInstruction">給 AI 的補充說明 <span>（選填）</span></label>
       <textarea id="scanInstruction" maxlength="300" rows="2" aria-describedby="scanScope" placeholder="例如：第 8 題只收（1），保留附圖。">${esc(scan.instruction||'')}</textarea>
-      <p id="scanScope">只套用在這次的紅圈題。留空就照紅圈讀取，請勿填寫個資或金鑰。</p>
+      <p id="scanScope">只套用在這次的紅圈題。留空就照紅圈讀取，請勿填寫個資。</p>
     </section>`;
   }
   function scanPage(){
@@ -781,18 +821,18 @@
   async function solveAll(){
     if(solving||!AI.ready())return;
     solving=true;aiTrouble='';
-    const tried=new Set();
+    const tried=new Set(),here=q=>!tried.has(q.id)&&!Sync.elsewhere(q.id);
     // After the answers come the hints and the new questions for later days.
     const hungry=q=>q.doc?.ai&&!q.issue&&q.track!=='done'&&q.track!=='retired'&&C.unseen(q).length<Math.min(2,C.ladder(q).length-Math.max(1,q.step));
     const lessons=async()=>{
       for(;;){
-        const q=s.qs.find(x=>hungry(x)&&!tried.has('L'+x.id));
+        const q=s.qs.find(x=>hungry(x)&&!tried.has('L'+x.id)&&!Sync.elsewhere(x.id)),era=renames.length;
         if(!q||aiTrouble)return;
         tried.add('L'+q.id);
         try{
           const figures=(await Promise.all(q.imgs.map(id=>Vault.photo(id)))).filter(Boolean);
           const made=await AI.lesson({...q.doc,sub:q.sub,text:q.text},figures,q.more?.vs||[]);
-          await quiet(()=>change(t=>{const z=C.byId(t,q.id);if(z&&z.track!=='retired')z.more={concept:made.concept,hints:made.hints,other:made.other,vs:[...(z.more?.vs||[]),...made.vs]};}));
+          await quiet(()=>change(t=>{const z=C.byId(t,nowId(q.id,era));if(z&&z.track!=='retired')z.more={concept:made.concept,hints:made.hints,other:made.other,vs:[...(z.more?.vs||[]),...made.vs]};}));
           if(page==='practice'&&s.run?.ids[0]===q.id&&!panel.open&&phase==='try'&&!picked.length)render('practice',true);
           else if(page==='home'&&!panel.open)render('home',true);
         }catch(e){if(e.kind)aiTrouble=e.message;else console.error(e);}
@@ -800,14 +840,14 @@
     };
     const worker=async()=>{
       for(;;){
-        const q=s.qs.find(x=>x.issue==='AI 解題中'&&!tried.has(x.id));
+        const q=s.qs.find(x=>x.issue==='AI 解題中'&&here(x)),era=renames.length;
         if(!q||aiTrouble)return;
         tried.add(q.id);
         try{
           const figures=(await Promise.all(q.imgs.map(id=>Vault.photo(id)))).filter(Boolean);
           const r=await AI.solve({...q.doc,sub:q.sub},figures);
           const text='答案：'+(r.answer||'不確定').replace(/\n+/g,' ')+'\n'+r.explanation+(r.problem?'\n\n題目可能有問題：'+r.problem:'');
-          await quiet(()=>change(t=>C.answered(t,q.id,day,text,r.sure)));
+          await quiet(()=>change(t=>C.answered(t,nowId(q.id,era),day,text,r.sure)));
           if(!panel.open&&['home','book','city','detail'].includes(page))render(page,true);
         }catch(e){if(e.kind)aiTrouble=e.message;else console.error(e);}
       }
@@ -835,25 +875,23 @@
     return {...d,passage:v('#fPassage')??d.passage,stem:v('#fStem'),options:d.options.map((o,i)=>({...o,text:panel.querySelector(`[data-opt="${i}"]`).value.trim()}))};
   }
 
-  const keyForm=()=>`<ol class="steps"><li>用你 ChatGPT Pro 的帳號打開 <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI 金鑰頁面</a></li>
-      <li>按「Create new secret key」，複製那串 sk- 開頭的字</li><li>貼在下面</li></ol>
-      <div class="keyrow"><input id="aiKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-…" aria-label="OpenAI 金鑰">${btn('saveKey','接上','primary')}</div>
-      <p class="fine">金鑰只存在這台裝置，不會放進備份，也不會傳給別人。</p>`;
   function aiCard(){
-    if(!AI.ready())return Family.guest()?`<details class="card aicard"><summary>本機測試設定 · AI 讀題</summary>${keyForm()}</details>`:'';
+    if(!AI.ready())return `<section class="card aicard"><h2>${icon('spark')} AI 讀題</h2>
+      <p>用邀請碼加入，AI 就會把紅圈的錯題讀成文字、寫解析，隔天再出新題。</p>
+      <div class="actions"><button type="button" class="primary" data-family="register">${icon('add')}用邀請碼加入</button></div></section>`;
     const wait=s.qs.filter(q=>q.issue==='AI 解題中').length;
-    const models=AI.models(),paused=AI.paused();
+    const models=AI.models(),paused=AI.paused(),share=ration?.cap?Math.min(100,Math.round(ration.used/ration.cap*100)):0;
     return `<section class="card aicard">
       <div class="sectionline"><h2>${icon('spark')} AI 讀題</h2>
         <span class="aiStatus${paused?' paused':''}">${icon(paused?'pause':'check',16)}${paused?'暫時停用':'已啟用'}</span></div>
       ${paused?'<p class="fine">仍可直接存照片、複習錯題。</p>':wait?`<p class="fine">有 ${wait} 題正在等解析。</p>${btn('solveNow','現在寫解析','soft','spark')}`:''}
-      ${Family.guest()?`<details class="aiManage"><summary>本機測試設定</summary>
+      ${member()?ration?`<p class="fine">這個月的額度用了 ${share}%，每月 1 日重新計算。</p>`:'':`<details class="aiManage"><summary>本機測試設定</summary>
       <div class="modelInfo"><strong>這台裝置選用的模型</strong>
         <dl><dt>讀題、提示、出新題</dt><dd>${esc(models.read)}</dd>
         <dt>解題、驗算新題</dt><dd>${esc(models.solve)}</dd>
         <dt>核對答案</dt><dd>${esc(models.check)}</dd></dl></div>
       <div class="actions">${btn('editCap','調整費用保護','soft','lock')}${btn('forgetKey','移除金鑰','plain','trash')}</div>
-      </details>`:btn('forgetKey','中斷本機 AI 連線','link')}</section>`;
+      </details>`}</section>`;
   }
   function rows(qs){
     if(!qs.length)return `<div class="card blank">${icon('book',34)}<p>這裡還沒有題目</p>${btn('go:add','存新題','soft','add')}</div>`;
@@ -1257,7 +1295,7 @@
     const max=Math.max(...hits.map(x=>x[1]));
     const most=max?hits.filter(x=>x[1]===max).map(x=>x[0]).join('、'):'目前沒有';
     const {mins,off,dates,exam}=s.settings;
-    const due=C.plus(s.backup||s.born,7)<day;
+    const due=!member()&&C.plus(s.backup||s.born,7)<day;
     return heading('我的','帳號、學習紀錄與設定')+
       Family.account(!!(s.qs.length||s.history.length||scan.pages.length||AI.ready()||s.world?.trial||recovered||s.backup))+
       `<div class="stats">
@@ -1279,12 +1317,12 @@
       <div id="days">${dates.filter(x=>x>=day).map(dayBtn).join('')}</div>
       ${btn('settings','儲存設定','primary','check')}</section>
       <section class="card backup"><h2>備份與還原</h2>
-      <p>題目、照片和進度都在這個瀏覽器裡。換裝置、清除瀏覽資料或空間不足，都可能讓資料消失。</p>
+      <p>${member()?'題目、照片和進度已經跟著帳號同步。想自己多留一份時，再下載備份。':'題目、照片和進度都在這個瀏覽器裡。換裝置、清除瀏覽資料或空間不足，都可能讓資料消失。'}</p>
       <div class="note ${due?'reminder':''}">${due?'超過 7 天沒有備份了，記得留一份。<br>':''}${s.backup?'上次產生備份檔　'+s.backup:'還沒有備份檔'}</div>
-      <p>存好後，再複製一份到另一台電腦。這台裝置如果壞了，存在裡面的備份也可能一起消失。</p>
+      ${member()?'':'<p>存好後，再複製一份到另一台電腦。這台裝置如果壞了，存在裡面的備份也可能一起消失。</p>'}
       <div class="actions">${btn('backup','備份到檔案','primary','download')}${btn('restore','從檔案還原','soft','restore')}</div>
       <input hidden type="file" id="restoreFile">
-      ${tip(protectedStore?'瀏覽器已同意盡量保留資料，仍請定期備份。':'系統可能清除本機資料，定期備份最安心。')}
+      ${member()?'':tip(protectedStore?'瀏覽器已同意盡量保留資料，仍請定期備份。':'系統可能清除本機資料，定期備份最安心。')}
       </section>${aiCard()}</div><p class="hint" id="appVersion">版本 ${APP_VERSION}</p>`;
   }
   const dayBtn=d=>btn('removeDay',d+icon('close',15),'soft','',`data-day="${d}"`);
@@ -1375,7 +1413,7 @@
   async function restore(file){
     if(!file)return;
     pendingRestore=await Vault.unpack(file);
-    confirm('確定要還原嗎？','這份備份有 '+pendingRestore.s.qs.length+' 題。還原會蓋掉目前的 '+s.qs.length+' 題、照片和全部進度，無法復原。','replaceAll','確定覆蓋還原','danger');
+    confirm('確定要還原嗎？','這份備份有 '+pendingRestore.s.qs.length+' 題。還原會蓋掉'+(member()?'帳號裡的 ':'目前的 ')+s.qs.length+' 題、照片和全部進度，'+(member()?'其他裝置也會一起換掉，':'')+'無法復原。','replaceAll','確定覆蓋還原','danger');
   }
 
   const parkCar=()=>{const d=drive;drive=null;if(d){d.world?.stop();const spent=d.used-d.saved;if(spent>1||d.trial&&d.used>8)quiet(()=>change(t=>C.played(t,day,spent,d.trial)));}};
@@ -1388,6 +1426,8 @@
     else if(!started && !document.hidden){started=performance.now();lastTick=started;}
     if(to!=='drive')parkCar();
     if(view)view.world.pause(true);
+    touched=false;
+    if(booted&&member()&&!Family.lost())Sync.kick(1200);
     const pages={home,book,add,scan:scanPage,drive:driving,practice,city,mine,detail,finish};
     const pos=scrollY;
     root.innerHTML=page==='drive'?driving():nav()+`<main class="${page}Page">${pages[page]()}</main>`;
@@ -1429,7 +1469,7 @@
   }
   async function act(b){
     const [a,x,y]=b.dataset.a.split(':');
-    if(!Family.guest()&&['saveCap','saveKey','editCap'].includes(a))return;
+    if(!Family.guest()&&['saveCap','editCap'].includes(a))return;
     if(a==='dismiss'){pendingRestore=null;panel.close();return;}
     if(a==='saveCap'){
       const field=$('#aiCap'),n=field.valueAsNumber;
@@ -1508,17 +1548,12 @@
       }
       case 'noFigure':scan.items[x].figs=[];await keepScan();render('scan',true);break;
       case 'keep':await keepItems();break;
-      case 'solveNow':msg('AI 開始寫解析。');solveAll().then(()=>{if(page==='detail'||page==='mine')render(page,true);});if(page==='detail')render('detail',true);break;
+      case 'solveNow':if(member()&&Family.lost()){msg('請先重新登入，再使用 AI。',true);break;}s.qs.forEach(q=>Sync.mine(q.id));msg('AI 開始寫解析。');solveAll().then(()=>{if(page==='detail'||page==='mine')render(page,true);});if(page==='detail')render('detail',true);break;
       case 'pickOption':{
         const {doc}=facing(),k=doc.options[x].key;
         picked=doc.kind==='multi'?picked.includes(k)?picked.filter(t=>t!==k):[...picked,k]:[k];
         all('#question .option').forEach((el,i)=>{const on=picked.includes(doc.options[i].key);el.classList.toggle('on',on);el.setAttribute('aria-pressed',on);});
         break;
-      }
-      case 'saveKey':{
-        b.disabled=true;b.textContent='確認中…';
-        try{await AI.setKey($('#aiKey').value);}catch(e){b.disabled=false;b.textContent='接上';throw e;}
-        render(page);msg('AI 接上了，可以開始拍考卷。',true);solveAll();break;
       }
       case 'editCap':
         popup('調整費用保護',
@@ -1645,7 +1680,10 @@
         C.refresh(next,day);
         if(next.run)next.run.paused=true;
         await Vault.commit(next,pendingRestore.images,[],true);s=next;pendingRestore=null;
-        render('mine');msg('已還原 '+s.qs.length+' 題。');break;
+        render('mine');msg('已還原 '+s.qs.length+' 題。');
+        // Suggested edits point at the old numbers.
+        if(member())Vault.profiles.inbox().then(async list=>{for(const p of list)if(p.kind==='edit')await Vault.profiles.inbox(p.nonce);}).catch(()=>{});
+        break;
       }
     }
   }
@@ -1671,6 +1709,7 @@
     document.addEventListener('contextmenu',e=>{if(e.target.closest?.('.cockpit'))e.preventDefault();});
     root.onfocusin=e=>{const box=e.target.closest('.drop');if(box)target(box.dataset.side);};
     root.oninput=e=>{
+      if(page==='mine')touched=true;
       if(e.target.id==='scanInstruction'){scan.instruction=e.target.value;keepScan();}
       if(e.target.id==='typed'){draft.text=e.target.value;remember();pending();}
       if(e.target.id==='scope'){draft.exam=e.target.checked;remember();}
@@ -1730,9 +1769,9 @@
     },5000);
   }
   function leaveChatApp(){
-    const here=location.origin+location.pathname;
+    const here=location.origin+location.pathname,hash=location.hash;
     const line=/\bLine\//i.test(navigator.userAgent);
-    const href=line?here+'?openExternalBrowser=1':apple?here.replace(/^https/,'x-safari-https'):'';
+    const href=line?here+'?openExternalBrowser=1'+hash:apple?here.replace(/^https/,'x-safari-https')+hash:'';
     root.innerHTML=`<main class="blocked"><section class="card">${Art.logo}<h1>換到瀏覽器打開</h1>
       <p>現在是在聊天 App 裡面，存的題目可能會不見。</p>
       ${href?`<p><a class="primary openout" href="${href}">用瀏覽器打開</a></p>`:''}
@@ -1772,7 +1811,7 @@
     if(chatApp)return leaveChatApp();
     try{
       day=today();
-      if(!await Family.init(day,{today,mine:()=>render('mine'),message:msg,canLeave:()=>!reading&&!busy,accept:acceptFamily}))return;
+      if(!await Family.init(day,{today,mine:()=>render('mine'),message:msg,canLeave:()=>!reading&&!busy,accept:acceptFamily,synced,usage:setUsage}))return;
       s=await Vault.open(day);
       await AI.load();
       scan=await Vault.note('scan')||scan;
@@ -1780,7 +1819,14 @@
       const prev=JSON.stringify(s);
       C.refresh(s,day);
       if(s.rev===0 || prev!==JSON.stringify(s))await Vault.commit(s);
-      const seen=await Vault.note('prologueSeen').catch(()=>true);
+      let first=null;
+      // The first visit on a new device: fetch the notebook before showing an empty one.
+      if(member()&&!Family.lost()&&!s.qs.length&&!s.history.length&&!await Vault.note('cloudBase')){
+        gate('正在拿回你的題目…','第一次在這台裝置登入，請稍等一下。');
+        first=startSync();
+        await Promise.race([first,new Promise(done=>setTimeout(done,15000))]);
+      }
+      const seen=s.qs.length&&member()||await Vault.note('prologueSeen').catch(()=>true);
       if(s.run && !s.run.paused && !C.isRest(s,day)){
         if(s.run.day!==day)await change(t=>C.start(t,day));
         render(s.run?'practice':'home');
@@ -1788,10 +1834,14 @@
       events();
       await offerDraft();
       initialized=true;
-      if(!seen&&page==='home'&&!panel.open){
+      if(!seen&&page==='home'&&!panel.open&&!Family.showing()){
         try{showOpening();}catch{showStreet();}
       }else if(page==='home')showStreet();
-      solveAll();
+      booted=true;
+      if(member())Promise.race([first||startSync(),new Promise(done=>setTimeout(done,9000))]).then(()=>solveAll());
+      else solveAll();
+      const notice=sessionStorage.getItem('star-notice');
+      if(notice){sessionStorage.removeItem('star-notice');msg(notice,true);}
       navigator.storage?.persisted?.().then(v=>protectedStore=v).catch(()=>{});
     }catch(e){
       console.error(e);

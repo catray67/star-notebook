@@ -1,21 +1,38 @@
 'use strict';
 const Vault=(()=>{
   let db;
-  const profiles=createProfiles(()=>db,readBook,readImage,packBook);
+  const profiles=createProfiles(()=>db,readBook,packBook);
   const conflict='另一個視窗已有新進度。請關閉這一頁，再重新開啟錯題本。';
   const invalid='這個備份不完整或格式不對，原本的資料沒有被覆蓋。';
   const photos=s=>[...new Set(s.qs.flatMap(q=>q.imgs.concat(q.answers||[],q.doc?.page||[])))];
-  const get=(store,key,guard=true)=>new Promise((ok,no)=>{
+  const get=(store,key)=>new Promise((ok,no)=>{
     const tx=db.transaction(store==='book'?['book']:['book',store]);
-    if(guard)profiles.guard(tx);
+    profiles.guard(tx);
     const req=tx.objectStore(store).get(key);
     tx.oncomplete=()=>ok(req.result);
     tx.onabort=()=>no(tx.error||Error(conflict));
   });
-  function readImage(prefix,id){
-    if(typeof id!=='string'||id.includes('/'))throw Error(invalid);
-    return get('images',prefix+id,false);
-  };
+  const imageName=id=>{if(typeof id!=='string'||id.includes('/'))throw Error(invalid);return profiles.scope()+id;};
+  const localPhoto=id=>get('images',imageName(id));
+  // A photo added on another device is fetched once, then kept here.
+  async function photo(id){
+    const here=await localPhoto(id),who=profiles.current();
+    if(here||who.role!=='student')return here;
+    const blob=await Cloud.getPhoto(who.id,id);
+    if(blob)await new Promise((ok,no)=>{
+      const tx=db.transaction(['book','images'],'readwrite');
+      profiles.guard(tx);
+      tx.objectStore('images').put(blob,imageName(id));
+      tx.oncomplete=()=>ok();tx.onabort=()=>no(tx.error||Error('裝置空間不足，照片沒有存下來。'));
+    });
+    return blob||undefined;
+  }
+  const missing=ids=>new Promise((ok,no)=>{
+    const tx=db.transaction(['book','images']),store=tx.objectStore('images'),out=[];
+    profiles.guard(tx);
+    for(const id of ids){const req=store.getKey(imageName(id));req.onsuccess=()=>{if(req.result===undefined)out.push(id);};}
+    tx.oncomplete=()=>ok(out);tx.onabort=()=>no(tx.error);
+  });
   // Small records beside the question book: the AI settings and a page being read.
   const note=(key,value)=>value===undefined?get('book',profiles.scope()+'note:'+key):new Promise((ok,no)=>{
     const prefix=profiles.scope();
@@ -101,14 +118,15 @@ const Vault=(()=>{
     return {...q,text:a.text,imgs:q.imgs.map(photo),answers:a.answers.map(photo)};
   }
   // Only a successful save or restore clears the draft in the same transaction.
-  function commit(s,add=new Map(),remove=[],replace=false,clearDraft=false){
+  // notes are written in the same step, so the shared copy and the book always agree.
+  function commit(s,add=new Map(),remove=[],replace=false,clearDraft=false,notes={},renamed=new Map()){
     return new Promise((ok,no)=>{
       const prefix=profiles.scope();
       const tx=db.transaction(['book','images'],'readwrite');
       profiles.guard(tx);
       const head=tx.objectStore('book'), store=tx.objectStore('images');
       let failure;
-      tx.oncomplete=()=>{s.rev++;ok();};
+      tx.oncomplete=()=>{s.rev++;ok();if(!Object.keys(notes).length)Sync.kick();};
       tx.onabort=()=>no(failure||tx.error||Error('未能存檔，請確認裝置空間。'));
       const oldAnswers=replace?head.get(prefix+'answerKey'):null;
       const req=head.get(prefix+'current');
@@ -116,8 +134,13 @@ const Vault=(()=>{
         try{
           if((req.result?.rev??0)!==s.rev)throw Error(conflict);
           if(replace||clearDraft)dropDraft(head,prefix);
-          // Only question edits refer to old numeric IDs. Keep incoming photos and plans.
-          if(replace)profiles.dropSuggestions(head,prefix,p=>p.kind==='edit');
+          for(const [key,value] of Object.entries(notes))
+            if(value===null)head.delete(prefix+'note:'+key);else head.put(value,prefix+'note:'+key);
+          // An unfinished edit follows its question to the new number.
+          if(renamed.size){
+            const d=head.get(prefix+draftKeys[0]);
+            d.onsuccess=()=>{if(renamed.has(d.result?.id))head.put({...d.result,id:renamed.get(d.result.id)},prefix+draftKeys[0]);};
+          }
           // Never clear the entire shared object store on restore.
           const imageKey=k=>{if(typeof k!=='string'||k.includes('/'))throw Error(invalid);return prefix+k;};
           const obsolete=replace&&req.result?photos(req.result):remove;
@@ -143,10 +166,10 @@ const Vault=(()=>{
     }catch{return false;}
   }
   // A small JSON index followed by each JPEG, without base64 copies.
-  async function packBook(s,prefix){
+  async function packBook(s,read){
     const index=[],parts=[];
     for(const id of photos(s)){
-      const blob=await readImage(prefix,id);
+      const blob=await read(id);
       if(!blob?.size)throw Error('有照片無法讀取，請先檢查錯題本。');
       parts.push(blob);
       index.push([id,blob.size]);
@@ -246,13 +269,9 @@ const Vault=(()=>{
   }
   async function pack(s){
     await profiles.check();
-    const file=await packBook(s,profiles.scope());
+    const file=await packBook(s,photo);
     await profiles.check();
     return file;
   }
-  function photo(id){
-    if(typeof id!=='string'||id.includes('/'))throw Error(invalid);
-    return get('images',profiles.scope()+id);
-  }
-  return {connect,profiles,note,open,commit,writeDraft,readDraft,persist,pack,asText,unpack,photo,photos};
+  return {connect,profiles,note,open,commit,writeDraft,readDraft,persist,pack,asText,unpack,validate,photo,localPhoto,missing,photos};
 })();

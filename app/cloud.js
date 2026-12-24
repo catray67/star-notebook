@@ -1,0 +1,242 @@
+'use strict';
+// The account server: sign-in, the shared copy of the notebook, photos and the AI relay.
+// The notebook on this device stays the one in use, so practice works without a network.
+// The key below is public by design. The database rules decide who may read what.
+const Cloud=(()=>{
+  const trial=navigator.webdriver&&window.__WQ_TEST__||{};
+  const base=trial.cloud||'https://qekrgybmpeyochwnpftu.supabase.co';
+  const apikey='sb_publishable_V8ffcbWS9rUnwSbT2hfn2A_Z4JdVLxI';
+  const spot='star-cloud';
+  const problem=(text,kind='')=>Object.assign(Error(text),{kind});
+  const offline=()=>problem('現在連不上網路，請稍後再試。','offline');
+  const signedOut=()=>problem('請重新登入，題目都還在。','lost');
+  const later=()=>problem('雲端現在有點忙，請稍後再試。','later');
+  const session=()=>{try{return JSON.parse(localStorage.getItem(spot));}catch{return null;}};
+  function keep(v){
+    if(v)localStorage.setItem(spot,JSON.stringify(v));else localStorage.removeItem(spot);
+  }
+  async function send(path,opt={},wait=25000){
+    const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),wait);
+    try{return await fetch(base+path,{...opt,signal:stop.signal,headers:{apikey,...opt.headers}});}
+    catch{throw offline();}
+    finally{clearTimeout(timer);}
+  }
+  const json=body=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const passes=t=>({access:t.access_token,refresh:t.refresh_token,until:Date.now()+t.expires_in*1000});
+  // Two open tabs must not use the same refresh token at the same time.
+  let turn=Promise.resolve();
+  const alone=fn=>navigator.locks?navigator.locks.request(spot,fn):(turn=turn.then(fn,fn));
+  function lose(){const s=session();if(s&&!s.lost)keep({...s,lost:true});}
+  async function token(old=''){
+    const s=session();
+    if(!s||s.lost)throw signedOut();
+    if(s.access!==old&&s.until>Date.now()+60000)return s.access;
+    return alone(async()=>{
+      const now=session();
+      if(!now||now.lost)throw signedOut();
+      if(now.access!==s.access)return now.access;
+      const r=await send('/auth/v1/token?grant_type=refresh_token',json({refresh_token:now.refresh}));
+      if(r.ok){
+        const next=passes(await r.json());
+        // Signing out in another tab wins over a refresh that was on its way.
+        if(session()?.id===now.id)keep({...session(),...next});
+        return next.access;
+      }
+      if([400,401,403].includes(r.status)){lose();throw signedOut();}
+      throw later();
+    });
+  }
+  async function call(path,opt={},wait){
+    let pass=await token();
+    const go=()=>send(path,{...opt,headers:{...opt.headers,Authorization:'Bearer '+pass}},wait);
+    let r=await go();
+    if(r.status===401){await r.body?.cancel();pass=await token(pass);r=await go();}
+    return r;
+  }
+  async function rpc(name,args={}){
+    const r=await call('/rest/v1/rpc/'+name,json(args),60000);
+    const text=await r.text();
+    if(r.ok)return text?JSON.parse(text):null;
+    let what='';try{what=JSON.parse(text).message||'';}catch{/* not JSON */}
+    if(r.status===401||what==='signed_out'){lose();throw signedOut();}
+    if(what==='denied')throw problem('這項權限尚未開啟，或連結已更新。請重新查看。','denied');
+    if(what==='bad_month')throw problem('請選擇未來滿 18 歲的月份，或勾選已成年。');
+    if(what==='too_many')throw problem('數量已經到上限了。','full');
+    if(what==='bad_data')throw problem('這份資料雲端收不下，先留在這台裝置。','full');
+    throw later();
+  }
+  // ---- Accounts. A nickname and a password, never an email address ----
+  const norm=v=>String(v).normalize('NFKC').trim().toLowerCase();
+  async function mail(name){
+    const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('star:'+norm(name)));
+    return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('').slice(0,40)+'@star-notebook.invalid';
+  }
+  const refusals={invite:'邀請碼不對，或已經用完、過期。請再問邀請你的人。',name:'這個暱稱已經有人用了，請換一個。',
+    weak:'這個密碼太容易被猜到，請換一個長一點的。',slow:'試太多次了，請一小時後再試。',
+    recovery:'暱稱或救援碼不對，請再看一次抄下來的那組。',password:'密碼不對。',bad:'有欄位沒填對，請檢查暱稱和密碼。'};
+  async function account(body){
+    const r=await send('/functions/v1/account',json(body),45000);
+    const d=await r.json().catch(()=>({}));
+    if(r.ok)return d;
+    throw refusals[d.error]?problem(refusals[d.error],d.error):later();
+  }
+  async function enter(name,pass){
+    const r=await send('/auth/v1/token?grant_type=password',json({email:await mail(name),password:pass}));
+    if(!r.ok){
+      if(r.status===429)throw problem(refusals.slow);
+      if(r.status>=500)throw later();
+      throw problem('暱稱或密碼不對。','password');
+    }
+    const t=await r.json(),now=passes(t);
+    const m=await send('/rest/v1/rpc/me',{...json({}),headers:{'Content-Type':'application/json',Authorization:'Bearer '+now.access}});
+    if(!m.ok)throw /signed_out/.test(await m.text())?problem('這個帳號目前停用，請聯絡邀請你的人。'):later();
+    const {id,name:shown,role,admin}=await m.json();
+    return {...now,id,name:shown,role,admin};
+  }
+  async function leave(){
+    const s=session();
+    keep(null);
+    if(s&&!s.lost)await send('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+s.access}},4000).catch(()=>{});
+  }
+  let usage=null;
+  async function me(){
+    const m=await rpc('me'),s=session();
+    usage=m.ai;
+    if(s?.id===m.id&&(s.admin!==m.admin||s.name!==m.name))keep({...s,admin:m.admin,name:m.name});
+    return m;
+  }
+  // ---- Photos ----
+  const file=(owner,id)=>'/storage/v1/object/photos/'+owner+'/'+id+'.jpg';
+  async function putPhoto(id,blob){
+    const r=await call(file(session().id,id),{method:'POST',headers:{'Content-Type':'image/jpeg'},body:blob},90000);
+    if(r.ok)return;
+    const why=await r.text();
+    if(r.status===409||/Duplicate|already exists/i.test(why))return;
+    if(r.status===413||/size|mime/i.test(why))throw problem('有一張照片太大，沒辦法同步。','full');
+    if(r.status===400||r.status===403)throw problem('雲端的照片放滿了，新照片先留在這台裝置。','full');
+    throw later();
+  }
+  async function getPhoto(owner,id){
+    const r=await call(file(owner,id).replace('/object/','/object/authenticated/'),{},90000);
+    if(r.ok)return new Blob([await r.arrayBuffer()],{type:'image/jpeg'});
+    if(r.status===400||r.status===404)return null;
+    throw later();
+  }
+  async function dropPhotos(ids){
+    const owner=session().id;
+    for(let i=0;i<ids.length;i+=200)await call('/storage/v1/object/photos',{...json({prefixes:ids.slice(i,i+200).map(id=>owner+'/'+id+'.jpg')}),method:'DELETE'});
+  }
+  // The answer is streamed, so only the wait for the first byte is limited here.
+  const ai=body=>call('/functions/v1/ai',json(body),160000);
+  return {session,keep,lose,rpc,account,enter,leave,me,mail,norm,putPhoto,getPhoto,dropPhotos,ai,problem,
+    usage:()=>usage,ready:()=>{const s=session();return !!s&&!s.lost;}};
+})();
+
+// Keeps the open notebook and the shared copy equal. It never blocks practice:
+// a newer copy from another device is taken in when the page is not in use.
+const Sync=(()=>{
+  let host=null,state='idle',note='',timer=0,due=0,working=null,again=false,fails=0,done=0;
+  const arrived=new Map();
+  const texts={idle:'同步中…',busy:'同步中…',ok:'已同步',wait:'離線，稍後同步',lost:'請重新登入',stuck:'有資料還沒同步'};
+  function say(next,why=''){
+    state=next;note=why;
+    host?.show();
+  }
+  const hex=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+  async function round(){
+    for(let n=0;n<6;n++){
+      const saved=await Vault.note('cloudBase'),sent=await Vault.note('cloudPush')||[];
+      let rev=saved?.rev||0,base=Merge.thaw(saved),lost=false;
+      let got=await Cloud.rpc('pull',{since:rev});
+      if(got.rev<rev){lost=true;base=Merge.none();rev=0;got=await Cloud.rpc('pull',{since:0});}
+      const theirs=got.rev?Merge.overlay(base,got.head,got.items):Merge.none();
+      // An earlier push arrived, but its answer did not reach this device.
+      const landed=lost?null:[...sent].reverse().find(p=>got.pushes.includes(p.id));
+      if(landed)base=Merge.thaw(landed);
+      // One that is still on its way can only land if nothing else has landed since.
+      const alive=got.rev===(saved?.rev||0)?sent.slice(-2):[];
+      if(theirs.head&&!Merge.equal(base,theirs)){
+        const fresh=Merge.diff(base,theirs).items.map(x=>x.id);
+        const taken=await host.apply(local=>{
+          const joined=Merge.merge(base,Merge.split(local),theirs,lost);
+          return {next:Merge.compose(local,joined),ids:joined.ids};
+        },{cloudBase:Merge.freeze(theirs,got.rev),cloudPush:null});
+        if(!taken)return false;
+        fresh.forEach(id=>arrived.set(id,Date.now()));
+        base=theirs;
+      }else if(landed||got.rev!==(saved?.rev||0))await Vault.note('cloudBase',Merge.freeze(theirs.head?theirs:base,got.rev));
+      const mine=Merge.split(host.book()),change=Merge.diff(base,mine);
+      if(!change.head&&!change.items.length){if(sent.length)await Vault.note('cloudPush',null);return true;}
+      const there=Merge.allPictures(base);
+      for(const id of new Set(change.items.flatMap(x=>x.data?Merge.pictures(x.data):[])))if(!there.has(id)){
+        const blob=await Vault.localPhoto(id);
+        if(blob)await Cloud.putPhoto(id,blob);
+      }
+      const push=hex();
+      await Vault.note('cloudPush',[...alive,{id:push,...Merge.freeze(mine,got.rev+1)}]);
+      const r=await Cloud.rpc('push',{expected:got.rev,push_id:push,head:mine.head,items:change.items});
+      if(!r.ok)continue;
+      await Vault.note('cloudBase',Merge.freeze(mine,r.rev));
+      await Vault.note('cloudPush',null);
+      const left=Merge.allPictures(mine),gone=[...there].filter(id=>!left.has(id));
+      if(gone.length)Cloud.dropPhotos(gone).catch(()=>{});
+      return true;
+    }
+    throw Cloud.problem('','later');
+  }
+  // Photos that another device added are fetched quietly, for practice without a network.
+  let fetching=false;
+  const absent=new Set();
+  async function fill(){
+    if(fetching)return;
+    fetching=true;
+    try{
+      const want=[...new Set(host.book().qs.flatMap(q=>q.imgs.concat(q.answers||[])))];
+      for(const id of await Vault.missing(want.filter(id=>!absent.has(id)))){if(document.hidden)break;if(!await Vault.photo(id))absent.add(id);}
+    }catch{/* They are fetched again when opened. */}
+    finally{fetching=false;}
+  }
+  async function run(){
+    if(!host||!Cloud.session())return;
+    if(Cloud.session().lost)return say('lost');
+    if(working){again=true;return working;}
+    clearTimeout(timer);due=0;
+    working=(async()=>{
+      if(state!=='ok')say('busy');
+      try{
+        const all=await round();
+        fails=0;
+        if(all){done=Date.now();say('ok');fill();}
+        else say('busy');
+      }catch(e){
+        if(e.kind==='lost')return say('lost');
+        if(e.kind==='full')return say('stuck',e.message);
+        if(!['offline','later'].includes(e.kind)){console.error(e);say('stuck','這台裝置的資料都在，只是還沒同步。');}
+        else say('wait');
+        fails++;
+        kick(Math.min(300000,4000*2**fails));
+      }
+    })();
+    try{await working;}finally{working=null;}
+    if(again){again=false;kick(600);}
+  }
+  function kick(wait=1500){
+    if(!host)return;
+    const at=Date.now()+wait;
+    if(due&&due<=at)return;
+    clearTimeout(timer);due=at;
+    timer=setTimeout(()=>{due=0;run();},wait);
+  }
+  function start(h){
+    host=h;
+    window.addEventListener('online',()=>{fails=0;kick(0);});
+    window.addEventListener('pageshow',()=>kick(0));
+    document.addEventListener('visibilitychange',()=>kick(0));
+    setInterval(()=>{if(!document.hidden&&state!=='lost')kick(0);},45000);
+    return run();
+  }
+  // Another device is probably still writing this answer. Do not pay for it twice.
+  const elsewhere=id=>Date.now()-(arrived.get(id)||0)<8*60000;
+  return {start,kick,run,elsewhere,mine:id=>arrived.delete(id),on:()=>!!host,
+    status:()=>({state,text:texts[state],note,done})};
+})();

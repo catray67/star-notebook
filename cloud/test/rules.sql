@@ -1,0 +1,125 @@
+\set ON_ERROR_STOP 1
+\pset tuples_only on
+-- helpers
+create schema t; grant usage on schema t to authenticated, anon, service_role;
+create function t.as_user(u uuid) returns void language plpgsql as $$ begin perform set_config('request.jwt.claims',json_build_object('sub',u)::text,false); end $$;
+create function t.ok(b boolean, what text) returns void language plpgsql as $$ begin if b is not true then raise exception 'FAILED: %',what; end if; end $$;
+create function t.fails(q text, like_msg text, what text) returns void language plpgsql as $$ begin
+  begin execute q; exception when others then if sqlerrm like like_msg then return; end if; raise exception 'FAILED: % -> %',what,sqlerrm; end; raise exception 'FAILED: % (was allowed)',what; end $$;
+grant execute on all functions in schema t to authenticated, anon, service_role;
+insert into auth.users(id,email) values('00000000-0000-4000-8000-00000000000a','a'),('00000000-0000-4000-8000-00000000000b','b'),('00000000-0000-4000-8000-0000000000c1','p'),('00000000-0000-4000-8000-0000000000d1','q'),('00000000-0000-4000-8000-0000000000ee','stranger');
+insert into private.invites(code,max_uses) values('FAMILYCODE',3);
+set role service_role;
+select t.ok(public.account_free('a','NOPE')='invite','bad invite refused');
+select t.ok(public.account_create('00000000-0000-4000-8000-00000000000a','小星','小星','student','FAMILYCODE','h1','{}')='ok','create a');
+select t.ok(public.account_create('00000000-0000-4000-8000-00000000000b','遠航','小星','student','FAMILYCODE','h2','{}')='name','same name');
+select t.ok(public.account_create('00000000-0000-4000-8000-00000000000b','遠航','遠航','student','FAMILYCODE','h2','{}')='ok','create b');
+select t.ok(public.account_create('00000000-0000-4000-8000-0000000000c1','媽媽','媽媽','parent','FAMILYCODE','h3','{}')='ok','create p');
+select t.ok(public.account_create('00000000-0000-4000-8000-0000000000d1','別人','別人','parent','FAMILYCODE','h4','{}')='invite','invite used up');
+select t.ok(public.account_recover('小星','wrong','x') is null,'wrong recovery');
+select t.ok(public.account_recover('小星','h1','h9')='00000000-0000-4000-8000-00000000000a','right recovery');
+select t.ok(public.account_recover('小星','h1','h9') is null,'recovery is single use');
+reset role; update private.invites set max_uses=9;
+set role service_role; select t.ok(public.account_create('00000000-0000-4000-8000-0000000000d1','別人','別人','parent','FAMILYCODE','h4','{}')='ok','create q'); reset role;
+-- nobody signed in
+set role anon;
+select t.fails($$select * from public.members$$,'permission denied%','anon reads members');
+select t.fails($$select public.me()$$,'permission denied%','anon calls me');
+select t.fails($$select public.account_free('a','b')$$,'permission denied%','anon calls account_free');
+reset role;
+-- signed in, but without an invitation
+set role authenticated; select t.as_user('00000000-0000-4000-8000-0000000000ee');
+select t.fails($$select public.me()$$,'signed_out%','no membership');
+select t.fails($$select public.pull(0)$$,'signed_out%','no membership pull');
+select t.fails($$select public.ai_begin('x')$$,'signed_out%','no membership ai');
+select t.fails($$select * from public.items$$,'permission denied%','table closed');
+select t.fails($$select * from public.books$$,'permission denied%','table closed');
+select t.fails($$select * from private.links$$,'permission denied%','private closed');
+select t.fails($$select private.me()$$,'permission denied%','private fn closed');
+select t.fails($$select public.ai_end(gen_random_uuid(),0)$$,'permission denied%','ai_end closed');
+select t.fails($$select public.account_photos('00000000-0000-4000-8000-00000000000a')$$,'permission denied%','account_photos closed');
+-- student a saves
+select t.as_user('00000000-0000-4000-8000-00000000000a');
+select t.ok((public.pull(0)->>'rev')='0','empty notebook');
+select t.ok(public.push(0,repeat('1',32),'{"settings":{"mins":5},"world":{"mat":2,"own":{"garage":"2026-12-24"}},"history":[{"day":"2026-12-24","id":1,"sub":"數學","rate":"自己會","stage":0,"fresh":false,"secret":"x"}]}',
+ '[{"id":1,"data":{"id":1,"sub":"數學","why":"不會","created":"2026-12-24","lit":"","track":"live","step":1,"imgs":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"answers":["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],"text":"答案：B","doc":{"stem":"題幹","page":"cccccccccccccccccccccccccccccccc"}}},{"id":2,"data":{"id":2,"sub":"英文","imgs":[],"answers":[],"text":"y","doc":null}}]')->>'rev'='1','first push');
+select t.ok(public.push(0,repeat('1',32),'{}','[]')->>'again'='true','repeat of the same push is harmless');
+select t.ok(public.push(0,repeat('2',32),'{}','[]')->>'ok'='false','second device must pull first');
+select t.ok(public.push(1,repeat('3',32),'{"settings":{"mins":7}}'::jsonb||(public.pull(0)->'head'),'[{"id":2,"data":null}]')->>'rev'='2','delete');
+select t.ok(jsonb_array_length(public.pull(1)->'items')=1 and public.pull(1)->'items'->0->'data'='null','deletion travels');
+select t.fails($$select public.push(2,repeat('4',32),'{}','[{"id":5,"data":{"id":6}}]')$$,'bad_data%','id mismatch');
+select t.fails($$select public.push(2,'zz','{}','[]')$$,'bad_data%','bad push id');
+select t.fails($$select public.admin_view()$$,'denied%','not admin');
+select t.fails($$select public.family_visit(gen_random_uuid())$$,'denied%','student cannot visit');
+insert into storage.objects(bucket_id,name) select 'photos','00000000-0000-4000-8000-00000000000a/'||repeat(c,32)||'.jpg' from unnest(array['a','b','c','d']) c;
+select t.ok((select count(*) from storage.objects)=4,'own photos');
+select t.fails($$insert into storage.objects(bucket_id,name) values('photos','00000000-0000-4000-8000-00000000000b/'||repeat('a',32)||'.jpg')$$,'%row-level security%','write into another folder');
+select t.fails($$insert into storage.objects(bucket_id,name) values('photos','00000000-0000-4000-8000-00000000000a/../x.jpg')$$,'%row-level security%','odd path');
+-- student b sees nothing of a
+select t.as_user('00000000-0000-4000-8000-00000000000b');
+select t.ok(public.pull(0)->>'rev'='0' and (select count(*) from storage.objects)=0,'b sees nothing');
+delete from storage.objects; 
+-- pairing
+select t.as_user('00000000-0000-4000-8000-00000000000a');
+select t.fails($$select public.family_invite('2020-01')$$,'bad_month%','past month');
+select public.family_invite('2032-05'); select public.family_state()->'code'->>'number' as code \gset
+select t.ok(length(:'code')=8,'pair code');
+select t.as_user('00000000-0000-4000-8000-0000000000c1');
+select t.ok((select count(*) from storage.objects)=0,'parent sees no photo before link');
+select t.ok(public.family_request('12')->>'error'='code','wrong code');
+select t.ok(public.family_request(:'code')->>'ok'='true','request');
+select t.as_user('00000000-0000-4000-8000-0000000000d1');
+select t.ok(public.family_request(:'code')->>'error'='code','code is single use');
+select t.as_user('00000000-0000-4000-8000-0000000000c1');
+select public.family_state()->'links'->0->>'id' as link \gset
+select t.ok(public.family_state()->'links'->0->>'name'='等待授權','name hidden until accepted');
+select t.fails(format('select public.family_visit(%L)',:'link'),'denied%','no view before accept');
+select t.as_user('00000000-0000-4000-8000-00000000000a');
+select public.family_allow(:'link','watch','{}');
+select t.as_user('00000000-0000-4000-8000-0000000000c1');
+select t.ok(public.family_visit(:'link')->>'name'='小星' and not (public.family_visit(:'link')->'qs'->0 ? 'stem') and public.family_visit(:'link')::text not like '%答案%' and public.family_visit(:'link')::text not like '%secret%' and public.family_visit(:'link')::text not like '%題幹%','summary only');
+select t.ok((select count(*) from storage.objects)=0,'watching shows no photos');
+select t.fails(format('select public.family_book(%L)',:'link'),'denied%','no export');
+select t.fails(format('select public.family_send(%L,''plan'',''{}'')',:'link'),'denied%','no plan');
+select t.as_user('00000000-0000-4000-8000-0000000000d1');
+select t.fails(format('select public.family_visit(%L)',:'link'),'denied%','another parent');
+select t.fails(format('select public.family_unlink(%L)',:'link'),'denied%','another parent unlink');
+select t.as_user('00000000-0000-4000-8000-00000000000b');
+select t.fails(format('select public.family_allow(%L,''joint'',''{"view":true}'')',:'link'),'denied%','another student');
+select t.as_user('00000000-0000-4000-8000-00000000000a');
+select public.family_allow(:'link','joint','{"view":true,"edit":true}');
+select t.as_user('00000000-0000-4000-8000-0000000000c1');
+select t.ok((select string_agg(substr(name,38,1),'' order by name) from storage.objects)='ac','shared: question and page photo, never the answer photo or an unlisted one');
+select t.ok(public.family_visit(:'link')->'qs'->0->>'stem'='題幹' and public.family_visit(:'link')::text not like '%bbbbbbbb%','question text, no answers');
+delete from storage.objects; select t.ok((select count(*) from storage.objects)=2,'parent cannot delete photos');
+select public.family_send(:'link','plan','{"mins":10}'); select public.family_send(:'link','photo','{"jpeg":"x"}');
+select t.as_user('00000000-0000-4000-8000-00000000000a');
+select t.ok(jsonb_array_length(public.family_inbox())=2,'two suggestions');
+select public.family_allow(:'link','watch','{"send":true}');
+select t.ok(jsonb_array_length(public.family_inbox())=1 and public.family_inbox()->0->>'kind'='photo','withdrawn right drops its suggestions');
+select t.ok(jsonb_array_length(public.family_inbox((public.family_inbox()->0->>'nonce')::uuid))=0,'handled');
+reset role; update private.links set review='2020-01'; set role authenticated;
+select t.as_user('00000000-0000-4000-8000-0000000000c1'); select t.fails(format('select public.family_visit(%L)',:'link'),'denied%','18: must agree again');
+select t.ok((select count(*) from storage.objects)=0,'18: photos closed');
+-- ai allowance
+select t.as_user('00000000-0000-4000-8000-00000000000a');
+select public.ai_begin('read')->>'ticket' as tick \gset
+select t.fails(format('select public.ai_end(%L,0)',:'tick'),'permission denied%','cannot settle own bill');
+reset role; set role service_role; select public.ai_end(:'tick',2.99); reset role; set role authenticated;
+select t.ok(public.ai_begin('read') ? 'ticket','still a little left');
+select t.ok(public.ai_begin('read')->>'error'='mine','own limit reached');
+select t.ok((public.me()->'ai'->>'used')::numeric>=3,'usage shown');
+select t.as_user('00000000-0000-4000-8000-0000000000c1'); select t.fails($$select public.ai_begin('x')$$,'denied%','parents have no ai');
+reset role; update private.settings set ai_month_usd=1; set role authenticated; select t.as_user('00000000-0000-4000-8000-00000000000b');
+select t.ok(public.ai_begin('read')->>'error'='all','site limit reached');
+-- owner
+reset role; update public.members set admin=true where name='媽媽'; set role authenticated; select t.as_user('00000000-0000-4000-8000-0000000000c1');
+select t.ok(length(public.admin_invite('表姊家',4,3))=10,'new invite');
+select t.ok(jsonb_array_length(public.admin_view()->'people')=4 and public.admin_view()::text not like '%題幹%','owner sees usage, not questions');
+select public.admin_set('member','00000000-0000-4000-8000-00000000000b',0);
+select t.as_user('00000000-0000-4000-8000-00000000000b'); select t.fails($$select public.pull(0)$$,'signed_out%','stopped member');
+reset role;
+-- leaving takes everything along
+delete from auth.users where id='00000000-0000-4000-8000-00000000000a';
+select t.ok(not exists(select 1 from public.items where student='00000000-0000-4000-8000-00000000000a') and not exists(select 1 from public.books where student='00000000-0000-4000-8000-00000000000a') and not exists(select 1 from private.links),'account removal removes all');
+\echo ALL RULES PASS

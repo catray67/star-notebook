@@ -1,5 +1,6 @@
 'use strict';
-// Offline test with a disposable browser and synthetic questions only.
+// Test with a disposable browser and synthetic questions only.
+// SITE=http://localhost:8000/index.html node tests/retire.cjs
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url');
 const C=require('../app/core.js');
 const d='2026-12-24',tomorrow=C.plus(d,1);
@@ -49,10 +50,10 @@ function testSchedule(){
 testSchedule();
 (async()=>{
  const b=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-networking','--disable-component-update','--disable-sync']});
- const c=await b.newContext({offline:true,serviceWorkers:'block',viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+ const c=await b.newContext({offline:!process.env.SITE,serviceWorkers:'block',viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
  const p=await c.newPage(),errors=[];
  p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(5500);
- await c.route(/^https?:/,r=>{errors.push('unexpected network request');return r.abort()});
+ await c.route(/^https?:/,r=>{if(process.env.SITE&&r.request().url().startsWith(new URL('.',process.env.SITE).href))return r.continue();errors.push('unexpected network request');return r.abort()});
  const click=a=>p.locator('[data-a="'+a+'"]:visible').first().click(),wait=a=>p.locator('[data-a="'+a+'"]:visible').first().waitFor();
  const manual=async id=>{await click('go:book');await click('detail:'+id);await click('manual');};
  const snapshot=async name=>{if(process.argv.includes('--screenshots'))await p.screenshot({path:path.resolve('驗收截圖',name+'.png'),animations:'disabled'});};
@@ -68,7 +69,7 @@ testSchedule();
  };
  try{
   await p.addInitScript(day=>window.__WQ_TEST__={day},d);
-  await p.goto(pathToFileURL(path.resolve('index.html')).href);
+  await p.goto(process.env.SITE||pathToFileURL(path.resolve('index.html')).href);
   await p.locator('.skip').click();await wait('go:book');
   await p.evaluate(async({d,data,doc})=>{
    const s=await Vault.open(d),img='1'.repeat(32);

@@ -619,3 +619,13 @@ dialog.chapter{position:fixed;inset:0;overflow:hidden;width:100%;max-width:none;
  .familyLink .sectionline h2{max-width:100%}
  .grantChoice label{gap:6px;font-size:15px}
 }
+/* Members */
+#recoveryCode{font-size:clamp(17px,5.2vw,23px);letter-spacing:.06em;white-space:nowrap}
+.familyChoice .grantChoice{flex-direction:column;align-items:stretch}
+.familyChoice .grantChoice label{padding:10px 14px;text-align:left;justify-content:flex-start}
+.ownerForm{display:grid;gap:16px;margin:14px 0}
+.privacyText ul{margin:8px 0 0;padding-left:22px;color:var(--muted)}
+.privacyText li{margin:6px 0;line-height:1.7}
+.privacyText h2:not(:first-child){margin-top:22px}
+.familyPage form>.danger{width:100%}
+.signAgain{margin-top:var(--gap)}
