@@ -11,13 +11,13 @@ const Photo=(()=>{
     ctx.fillRect(0,0,w,h);
     return c;
   }
-  async function decode(blob){
+  async function decode(blob,limit=2200){
     const img=new Image(),url=URL.createObjectURL(blob);
     try{
       img.src=url;await img.decode();
       const w=img.naturalWidth,h=img.naturalHeight;
       if(!w||!h)throw Error();
-      const scale=Math.min(1,2200/Math.max(w,h));
+      const scale=Math.min(1,limit/Math.max(w,h));
       const c=canvas(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
       const ctx=c.getContext('2d');
       ctx.imageSmoothingQuality='high';
@@ -30,6 +30,69 @@ const Photo=(()=>{
   async function add(file){
     if(file.type==='image/svg+xml'||/\.svgz?$/i.test(file.name))throw Error('請選一般照片或螢幕截圖。');
     return {id:key(),blob:await jpeg(await decode(file))};
+  }
+  // Find pen loops locally before requesting any transcription. Positions use
+  // the same whole-page coordinates as figures, including after a user crop.
+  async function redCircles(blob){
+    const c=await decode(blob,1600);
+    const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height);
+    c.width=c.height=1;
+    return findCircles(pixels);
+  }
+  function findCircles({width:w,height:h,data}){
+    const mask=new Uint8Array(w*h);
+    let count=0;
+    // A desk lamp turns white paper yellow. Use the paper itself as white.
+    const tone=[0,1,2].map(k=>{
+      const list=[];
+      for(let j=k;j<data.length;j+=4*97)list.push(data[j]);
+      list.sort((x,y)=>x-y);
+      return list[Math.floor(list.length*.7)]||1;
+    });
+    const gg=Math.min(2.5,Math.max(1,tone[0]/tone[1])),gb=Math.min(2.5,Math.max(1,tone[0]/tone[2]));
+    for(let i=0,j=0;i<mask.length;i++,j+=4){
+      const r=data[j],g=data[j+1]*gg,b=data[j+2]*gb;
+      if(r>=32 && r-g>=Math.max(16,r*.21) && r-b>=Math.max(12,r*.14)){
+        mask[i]=1;count++;
+      }
+    }
+    const size=Math.max(w,h),min=Math.max(9,size/135),gap=size>=1300?3:2;
+    const queue=new Int32Array(count),rings=[];
+    for(let start=0;start<mask.length;start++){
+      if(!mask[start])continue;
+      // Bridge small gaps left by compression or a thin ballpoint.
+      queue[0]=start;mask[start]=0;
+      let n=1,left=w,right=0,top=h,bottom=0;
+      for(let i=0;i<n;i++){
+        const pos=queue[i],x=pos%w,y=Math.floor(pos/w);
+        left=Math.min(x,left);right=Math.max(x,right);
+        top=Math.min(y,top);bottom=Math.max(y,bottom);
+        for(let v=Math.max(0,y-gap);v<=Math.min(h-1,y+gap);v++){
+          const end=v*w+Math.min(w-1,x+gap);
+          for(let k=v*w+Math.max(0,x-gap);k<=end;k++){
+            if(mask[k]){mask[k]=0;queue[n++]=k;}
+          }
+        }
+      }
+      const dx=right-left,dy=bottom-top;
+      if(Math.min(dx,dy)<min||Math.max(dx,dy)>size*.45||dx/dy>2.6||dy/dx>2.1||n<dx+dy)continue;
+      // A ring has ink around a mostly clear centre. Reject ticks, scores,
+      // solid dots, crosses and underlines, even if drawn in red.
+      const cx=(right+left)/2,cy=(bottom+top)/2,sectors=new Uint8Array(24);
+      let inner=0;
+      for(let i=0;i<n;i++){
+        const x=(queue[i]%w-cx)*2/dx,y=(Math.floor(queue[i]/w)-cy)*2/dy;
+        const d=x*x+y*y;
+        if(d<.20)inner++;
+        if(d>.30 && d<1.85)sectors[Math.floor((Math.atan2(y,x)/Math.PI+1)*12)%24]=1;
+      }
+      if(inner>n*.12||sectors.reduce((a,b)=>a+b,0)<20)continue;
+      if(rings.some(r=>Math.abs(cx-r.cx)<dx*.32&&Math.abs(cy-r.cy)<dy*.32))continue;
+      rings.push({cx,cy});
+    }
+    return rings.sort((a,b)=>a.cy-b.cy||a.cx-b.cx).map(({cx,cy},i)=>({
+      id:i+1,x:Math.round(cx*1000/w),y:Math.round(cy*1000/h)
+    }));
   }
   // Cut a figure out of a page. The box is given in thousandths of the page.
   async function cut(blob,b){
@@ -151,5 +214,5 @@ const Photo=(()=>{
     };
     rebuild();tool(mode);panel.showModal();
   }
-  return {add,edit,cut,shrink};
+  return {add,edit,cut,shrink,redCircles};
 })();

@@ -1,21 +1,31 @@
 'use strict';
 const Vault=(()=>{
   let db;
+  const profiles=createProfiles(()=>db,readBook,readImage,packBook);
   const conflict='另一個視窗已有新進度。請關閉這一頁，再重新開啟錯題本。';
   const invalid='這個備份不完整或格式不對，原本的資料沒有被覆蓋。';
-  const photos=s=>[...new Set(s.qs.flatMap(q=>q.imgs.concat(q.answers,q.doc?.page||[])))];
-  const get=(store,key)=>new Promise((ok,no)=>{
-    const req=db.transaction(store).objectStore(store).get(key);
-    req.onsuccess=()=>ok(req.result);
-    req.onerror=()=>no(req.error);
+  const photos=s=>[...new Set(s.qs.flatMap(q=>q.imgs.concat(q.answers||[],q.doc?.page||[])))];
+  const get=(store,key,guard=true)=>new Promise((ok,no)=>{
+    const tx=db.transaction(store==='book'?['book']:['book',store]);
+    if(guard)profiles.guard(tx);
+    const req=tx.objectStore(store).get(key);
+    tx.oncomplete=()=>ok(req.result);
+    tx.onabort=()=>no(tx.error||Error(conflict));
   });
+  function readImage(prefix,id){
+    if(typeof id!=='string'||id.includes('/'))throw Error(invalid);
+    return get('images',prefix+id,false);
+  };
   // Small records beside the question book: the AI settings and a page being read.
-  const note=(key,value)=>value===undefined?get('book','note:'+key):new Promise((ok,no)=>{
+  const note=(key,value)=>value===undefined?get('book',profiles.scope()+'note:'+key):new Promise((ok,no)=>{
+    const prefix=profiles.scope();
     const tx=db.transaction('book','readwrite'),store=tx.objectStore('book');
-    if(value===null)store.delete('note:'+key);else store.put(value,'note:'+key);
+    profiles.guard(tx);
+    if(value===null)store.delete(prefix+'note:'+key);else store.put(value,prefix+'note:'+key);
     tx.oncomplete=()=>ok();tx.onabort=()=>no(tx.error);
   });
-  async function open(day) {
+  async function connect() {
+    if(db)return profiles.restore();
     db=await new Promise((ok,no)=>{
       const testing=navigator.webdriver && window.__WQ_TEST__;
       const req=indexedDB.open(testing?'star-practice-test':'star-practice-local-v1',1);
@@ -28,10 +38,18 @@ const Vault=(()=>{
       req.onblocked=()=>no(Error(conflict));
     });
     db.onversionchange=()=>db.close();
+    return profiles.restore();
+  }
+  async function open(day){
+    await connect();
+    return readBook(day,profiles.scope(),true);
+  }
+  async function readBook(day,prefix,guard=false){
     // Read both records at the same revision, even if two windows are open.
     const [book,answerKey]=await new Promise((ok,no)=>{
       const tx=db.transaction('book'),store=tx.objectStore('book');
-      const main=store.get('current'),answers=store.get('answerKey');
+      if(guard)profiles.guard(tx);
+      const main=store.get(prefix+'current'),answers=store.get(prefix+'answerKey');
       tx.oncomplete=()=>ok([main.result,answers.result]);
       tx.onabort=()=>no(tx.error);
     });
@@ -51,27 +69,29 @@ const Vault=(()=>{
   // Reuse the local store, without changing the database version or touching
   // the saved question. Unchanged originals stay referenced by photo ID.
   const draftKeys=['draftQuestion','draftAnswer','draftImages'];
-  const dropDraft=store=>draftKeys.forEach(k=>store.delete(k));
+  const dropDraft=(store,prefix)=>draftKeys.forEach(k=>store.delete(prefix+k));
   function writeDraft(d,mediaChanged=false){
     return new Promise((ok,no)=>{
+      const prefix=profiles.scope();
       const tx=db.transaction('book','readwrite'),store=tx.objectStore('book');
+      profiles.guard(tx);
       tx.oncomplete=()=>ok();
       tx.onabort=()=>no(tx.error||Error('暫存未完成，請先不要關閉。'));
-      if(!d){dropDraft(store);tx.commit?.();return;}
+      if(!d){dropDraft(store,prefix);return;}
       const {id,sub,why,exam,imgs,text,answers}=d;
       const ids=list=>list.map(p=>p.id);
-      store.put({id,sub,why,exam,imgs:ids(imgs)},draftKeys[0]);
-      store.put({text,answers:ids(answers)},draftKeys[1]);
+      store.put({id,sub,why,exam,imgs:ids(imgs)},prefix+draftKeys[0]);
+      store.put({text,answers:ids(answers)},prefix+draftKeys[1]);
       // Do not copy the JPEGs again for every keystroke.
-      if(mediaChanged)store.put(imgs.concat(answers).filter(p=>p.blob),draftKeys[2]);
-      // Hand the complete transaction to the browser now, even if the tab closes.
-      tx.commit?.();
+      if(mediaChanged)store.put(imgs.concat(answers).filter(p=>p.blob),prefix+draftKeys[2]);
     });
   }
   async function readDraft(){
     const [q,a,images]=await new Promise((ok,no)=>{
       const tx=db.transaction('book'),store=tx.objectStore('book');
-      const requests=draftKeys.map(key=>store.get(key));
+      const prefix=profiles.scope();
+      profiles.guard(tx);
+      const requests=draftKeys.map(key=>store.get(prefix+key));
       tx.oncomplete=()=>ok(requests.map(r=>r.result));
       tx.onabort=()=>no(tx.error);
     });
@@ -83,26 +103,34 @@ const Vault=(()=>{
   // Only a successful save or restore clears the draft in the same transaction.
   function commit(s,add=new Map(),remove=[],replace=false,clearDraft=false){
     return new Promise((ok,no)=>{
+      const prefix=profiles.scope();
       const tx=db.transaction(['book','images'],'readwrite');
+      profiles.guard(tx);
       const head=tx.objectStore('book'), store=tx.objectStore('images');
       let failure;
       tx.oncomplete=()=>{s.rev++;ok();};
       tx.onabort=()=>no(failure||tx.error||Error('未能存檔，請確認裝置空間。'));
-      const req=head.get('current');
+      const oldAnswers=replace?head.get(prefix+'answerKey'):null;
+      const req=head.get(prefix+'current');
       req.onsuccess=()=>{
         try{
           if((req.result?.rev??0)!==s.rev)throw Error(conflict);
-          if(replace||clearDraft)dropDraft(head);
-          if(replace)store.clear();
-          else for(const key of remove)store.delete(key);
-          for(const [key,value] of add)store.put(value,key);
+          if(replace||clearDraft)dropDraft(head,prefix);
+          // Only question edits refer to old numeric IDs. Keep incoming photos and plans.
+          if(replace)profiles.dropSuggestions(head,prefix,p=>p.kind==='edit');
+          // Never clear the entire shared object store on restore.
+          const imageKey=k=>{if(typeof k!=='string'||k.includes('/'))throw Error(invalid);return prefix+k;};
+          const obsolete=replace&&req.result?photos(req.result):remove;
+          for(const key of obsolete)store.delete(imageKey(key));
+          for(const q of oldAnswers?.result?.items||[])for(const key of q.answers||[])store.delete(imageKey(key));
+          for(const [key,value] of add)store.put(value,imageKey(key));
           // Keep typed answers and the answer photo IDs out of the question record.
           const rev=s.rev+1;
           const omitAnswers=({text,answers,more,...question})=>question;
           const undo=s.undo?{...s.undo,q:omitAnswers(s.undo.q)}:null;
           const items=s.qs.map(({id,text,answers,more})=>({id,text,answers,more}));
-          head.put({...s,rev,separate:true,qs:s.qs.map(omitAnswers),undo},'current');
-          head.put({rev,items},'answerKey');
+          head.put({...s,rev,separate:true,qs:s.qs.map(omitAnswers),undo},prefix+'current');
+          head.put({rev,items},prefix+'answerKey');
         }catch(e){failure=e;tx.abort();}
       };
     });
@@ -115,10 +143,10 @@ const Vault=(()=>{
     }catch{return false;}
   }
   // A small JSON index followed by each JPEG, without base64 copies.
-  async function pack(s){
+  async function packBook(s,prefix){
     const index=[],parts=[];
     for(const id of photos(s)){
-      const blob=await get('images',id);
+      const blob=await readImage(prefix,id);
       if(!blob?.size)throw Error('有照片無法讀取，請先檢查錯題本。');
       parts.push(blob);
       index.push([id,blob.size]);
@@ -148,12 +176,13 @@ const Vault=(()=>{
     const w=s.world;
     if(w&&(![w.mat,w.xp,w.rp,w.bank,w.used,w.runs].every(n=>Number.isSafeInteger(n)&&n>=0)||!w.own||!Object.entries(w.own).every(([k,d])=>Core.goods[k]&&date(d))||!/^#[0-9a-f]{6}$/.test(w.color)||!Number.isFinite(w.best)||!opt(w.playDay)))throw Error(invalid);
     if(s.settings.play!==undefined&&!(Number.isInteger(s.settings.play)&&s.settings.play>=0&&s.settings.play<=120))throw Error(invalid);
+    if(s.settings.weights!==undefined&&!Core.validWeights(s.settings.weights))throw Error(invalid);
     const ids=new Set();
     for(const q of s.qs){
       if(!id(q.id)||q.id>s.serial||ids.has(q.id)||!sub(q.sub)||!Core.reasons.includes(q.why)||
         !date(q.created)||!opt(q.last)||!opt(q.lit)||!(q.track==='done'?q.due==='':date(q.due))||
         !Number.isInteger(q.step)||q.step<0||q.step>Core.ladder(q).length||
-        !Number.isInteger(q.misses)||q.misses<0||!['live','wait','archive','done'].includes(q.track)||
+        !Number.isInteger(q.misses)||q.misses<0||!['live','wait','archive','done','retired'].includes(q.track)||
         typeof q.text!=='string'||typeof q.exam!=='boolean'||!['','缺少答案','照片不清楚','答案不對','其他','AI 解題中','答案要確認'].includes(q.issue)||
         !list(q.imgs,imageID)||(q.doc?!goodDoc(q.doc)||!goodMore(q.more):!q.imgs.length)||!list(q.answers,imageID)||(!q.issue&&!Core.hasAnswer(q)))throw Error(invalid);
       ids.add(q.id);
@@ -215,5 +244,15 @@ const Vault=(()=>{
       return {s,images};
     }catch{throw Error(invalid);}
   }
-  return {note,open,commit,writeDraft,readDraft,persist,pack,asText,unpack,photo:id=>get('images',id),photos};
+  async function pack(s){
+    await profiles.check();
+    const file=await packBook(s,profiles.scope());
+    await profiles.check();
+    return file;
+  }
+  function photo(id){
+    if(typeof id!=='string'||id.includes('/'))throw Error(invalid);
+    return get('images',profiles.scope()+id);
+  }
+  return {connect,profiles,note,open,commit,writeDraft,readDraft,persist,pack,asText,unpack,photo,photos};
 })();

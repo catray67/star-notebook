@@ -101,9 +101,11 @@
     const link=(p,t,i)=>btn('go:'+p,`<span>${t}</span>`,'navitem '+(tab===p?'current ':'')+p,i,tab===p?'aria-current="page"':'');
     const brand=`<div class="brand">${Art.logo}星域創世紀</div>`;
     const local=`<span class="local">${icon('lock',15)}題目存本機</span>`;
-    if(page==='practice')return `<header><div class="bar">${brand}${local}</div></header>`;
+    if(page==='practice')return `<header class="practiceBar"><div class="bar">
+      ${btn('returnHome','返回首頁','soft backHome','back')}${brand}${local}
+    </div></header>`;
     return `<header><div class="bar">${brand}
-      <nav aria-label="主選單">${link('home','今天','home')}${link('book','錯題本','book')}${link('add','存題','add')}${link('city','我的世界','city')}${link('parent','家長','parent')}</nav>
+      <nav aria-label="主選單">${link('home','今天','home')}${link('book','錯題本','book')}${link('add','存題','add')}${link('city','我的世界','city')}${link('mine','我的','person')}</nav>
       <div class="barend">${local}${btn('go:add','存題','primary compact desktop','add')}</div></div></header>`;
   }
   const messages=[
@@ -591,12 +593,12 @@
       ${waiting?`<p class="note">${icon('spark',16)} ${aiTrouble?esc(aiTrouble):'AI 正在寫 '+waiting+' 題的解析，寫好就會排進練習。'}</p>`:''}
       ${!empty&&fix&&action!=='fixes'?btn('fixes',`<span>有 ${fix} 題待修理</span> <small>前往補照片或答案</small>${icon('right',16)}`,'repair','fix'):''}
       ${empty?`<section class="guide"><h2>第一次怎麼用？</h2><div class="tiles">${[
-        ['拍下考卷','圈起錯題題號，拍進完整題目。也可以直接存照片。'],
+        ['拍下考卷','用紅筆圈住錯題的題號，拍進完整題目。也可以直接存照片。'],
         ['收下錯題','有接上 AI 時，先裁掉個人資料，再讓 AI 讀題、排版。'],
         ['引導運輸艙降落','訂正第一題，運輸艙就會降落。改天換新題也會，路燈就會亮。']
       ].map(([title,text],i)=>`<div class="tile">${Art.guide(i)}<div><h3><b>${i+1}</b>${title}</h3><p>${text}</p></div></div>`).join('')}</div></section>`:
       `<div class="sectionline"><h2>最近存的題目</h2>${btn('go:book','全部錯題 '+icon('right',16),'link')}</div>${rows(recent)}`}
-      ${tip(apple&&!standalone()?'題目只存在這支手機的瀏覽器裡。超過 7 天沒打開，系統可能會清掉，請常用並到「家長」備份。':'照片和紀錄只在這台裝置的瀏覽器裡。可以到「家長」備份。')}`;
+      ${tip(apple&&!standalone()?'題目只存在這支手機的瀏覽器裡。超過 7 天沒打開，系統可能會清掉，請常用並到「我的」備份。':'照片和紀錄只在這台裝置的瀏覽器裡。可以到「我的」備份。')}`;
   }
   const chip=q=>`<span class="subject s${C.subjects.indexOf(q.sub)}">${q.sub}</span>`;
   const name=q=>`第 ${q.id} 題`;
@@ -651,73 +653,108 @@
       ${q.doc.ai&&q.text?tip(q.issue?'AI 自己核對時有不同答案，請先問老師或家長。':'解析是 AI 寫的，已由另一個 AI 核對過。覺得不對，按「這題怪怪的」。','spark'):''}</div>`;
   }
 
-  // ---- Scan: photograph a page, let the AI type it out, choose what to keep ----
-  let scan={pages:[],items:null},reading=null,picked=[],aiTrouble='';
-  const keepScan=()=>Vault.note('scan',scan.pages.length?scan:null).catch(()=>msg('這次無法暫存，請先不要關閉。',true));
+  // ---- Scan: detect red circles, transcribe those questions, confirm once ----
+  const scanMode='red-circles';
+  let scan={pages:[],items:null},reading=null,scanHint='',picked=[],aiTrouble='';
+  const keepScan=()=>Vault.note('scan',scan.pages.length||scan.instruction?.trim()?scan:null).catch(()=>msg('這次無法暫存，請先不要關閉。',true));
+  function circleGuide(){
+    return `<section class="card circleGuide" aria-label="怎麼圈錯題">
+      <h2>怎麼圈錯題？</h2>
+      <ol>
+        <li><div><strong>用<span>紅筆</span>圈住錯題的題號</strong><p>繞一整圈，別圈答案或選項。</p></div>
+          <div class="markSample" aria-hidden="true"><b>4.</b> ＿＿</div></li>
+        <li><div><strong>只想練一小題？</strong><p>只圈小題號，例如（1）。</p></div>
+          <div class="markSample" aria-hidden="true">8. <b>(1)</b> (2)</div></li>
+        <li><div><strong>拍下完整題目</strong><p>選項和圖表也要拍清楚。</p></div>${icon('camera',26)}</li>
+      </ol>
+      ${!scan.pages.length&&AI.ready()?`<div class="actions">${btn('snapPage','拍考卷','primary','camera')}${btn('pickPage','選照片','soft','photo')}</div>`:''}
+    </section>`;
+  }
+  function scanInstructions(){
+    return `<section class="card scanInstructions">
+      <label for="scanInstruction">給 AI 的補充說明 <span>（選填）</span></label>
+      <textarea id="scanInstruction" maxlength="300" rows="2" aria-describedby="scanScope" placeholder="例如：第 8 題只收（1），保留附圖。">${esc(scan.instruction||'')}</textarea>
+      <p id="scanScope">只套用在這次的紅圈題。留空就照紅圈讀取，請勿填寫個資或金鑰。</p>
+    </section>`;
+  }
   function scanPage(){
-    if(!AI.ready())return heading('存錯題','拍下考卷，AI 會把題目讀出來，重新排好。')+
-      `<section class="card aicard"><h2>${icon('spark')} 先接上 AI</h2>${keyForm()}</section>
-      <p class="other">${btn('manualAdd','不用 AI，直接存照片','link')}</p>`;
-    if(reading)return heading('AI 正在讀題目','大約需要 30 秒到 2 分鐘，請不要關掉這一頁。')+
+    if(!AI.ready())return heading('存錯題','不用 AI 也能存題和複習。')+
+      `<section class="card">${btn('manualAdd','拍照或選照片存題','primary','camera')}
+      <p class="fine">先拍題目，再另外拍答案或輸入文字。</p></section>`+
+      (Family.guest()?circleGuide()+aiCard():'');
+    if(reading)return heading('只讀紅圈題','大約需要 30 秒到 2 分鐘，請不要關掉這一頁。')+
       `<section class="card reading"><div class="pulse">${icon('spark',44)}</div><strong id="readCount">${esc(reading)}</strong></section>`;
-    if(scan.items)return review();
-    return heading('存錯題','拍下整頁考卷，AI 會把題目讀出來，重新排好。')+
+    if(scan.items?.length&&scan.mode===scanMode)return review();
+    return heading('存錯題',scan.pages.length?'':'AI 只讀紅筆圈起來的題目。')+
       `<input hidden id="pages" type="file" accept="image/*" multiple>
-      ${scan.pages.length?`<section class="card"><h2>已加入 ${scan.pages.length} 張</h2>
-        <p>照片會傳給 OpenAI 讀題。請先裁掉或塗掉<strong>姓名、班級、座號</strong>。</p>
+      ${scanHint?`<p class="note reminder" role="status">${esc(scanHint)}</p>`:''}
+      ${scan.items&&scan.mode!==scanMode?'<p class="note">上次的照片還在。重新讀取成功後，紅圈題會取代上次未存的整頁清單。</p>':''}
+      ${scan.pages.length?`${scanInstructions()}<section class="card"><h2>已加入 ${scan.pages.length} 張</h2>
+        <p>請確認已用<strong class="redPen">紅筆圈住題號</strong>，並裁掉或塗掉<strong>姓名、班級、座號</strong>。有紅圈的整張照片和補充說明會一起傳給 OpenAI。</p>
         <div class="pagesrow">${scan.pages.map((p,i)=>`<div class="pagebox">${image('scan'+i,'考卷第 '+(i+1)+' 張')}<div class="mini">
           ${btn('cropPage:'+i,'裁掉姓名','soft','crop')}${ib('dropPage:'+i,'移除這張','trash')}</div></div>`).join('')}</div>
         <div class="actions">${btn('snapPage','再拍一張','soft','camera')}${btn('pickPage','再選照片','soft','photo')}</div></section>
         <div class="savebar"><span>姓名都去掉了嗎？</span>${btn('read','去掉了，開始讀題','primary','spark')}</div>`:
-      `<section class="card shoot">${Art.guide(0)}<h2>拍整頁就好，不用一題一題拍</h2><p>拍正、拍亮，整頁都要拍到。</p>
-        <div class="actions">${btn('snapPage','拍考卷','primary','camera')}${btn('pickPage','選照片','soft','photo')}</div></section>
-      <p class="other">${btn('manualAdd','不用 AI，直接存照片','link')}</p>`}`;
+      `${circleGuide()}${scanInstructions()}<p class="other">${btn('manualAdd','不用 AI，直接存照片','link')}</p>`}`;
   }
   function review(){
-    const list=scan.items,n=list.filter(x=>x.on).length,marked=list.some(x=>x.marked);
-    return heading('選要存的題目',marked?'看得出寫錯的，已經先幫你勾好了。':'看不出哪幾題寫錯，請自己勾。',btn('dropScan','全部不要','link','trash'))+
-      list.map((x,i)=>`<section class="card item ${x.on?'on':''}">
-        <div class="itemhead"><label class="check"><input type="checkbox" data-item="${i}" ${x.on?'checked':''}>${x.doc.no?'第 '+esc(x.doc.no)+' 題':'第 '+(i+1)+' 題'}</label>
+    const list=scan.items,selected=list.filter(x=>x.on),n=selected.length;
+    const numbers=selected.map(x=>x.doc.no).join('、');
+    const summary=!n?'已略過所有題目。':scan.pages.length===1&&numbers.length<=26?
+      '第 '+esc(numbers)+' 題':'共 '+n+' 題，確認內容後就能一起存。';
+    return heading('紅圈題',summary,btn('dropScan','全部不要','link','trash'))+
+      (scan.skipped?.length?`<p class="note reminder">第 ${esc(scan.skipped.join('、'))} 張沒讀到紅圈題，已略過。</p>`:'')+
+      list.map((x,i)=>!x.on?`<section class="card item"><div class="itemhead">已略過第 ${esc(x.doc.no)} 題${btn('toggleItem:'+i,'放回這題','soft')}</div></section>`:
+      `<section class="card item on">
+        <div class="itemhead"><strong class="check">第 ${esc(x.doc.no)} 題</strong>
           <select data-sub="${i}" aria-label="科目">${C.subjects.map(t=>`<option ${t===x.sub?'selected':''}>${t}</option>`).join('')}</select></div>
         ${x.complete?'':`<p class="note reminder">這題好像沒拍完整，存之前請先看一下。</p>`}
         ${typed(x.doc,x.figs.map((_,k)=>'fig'+i+'-'+k))}
-        <div class="actions small">${btn('fixText:'+i,'改文字','plain','edit')}${btn('addFigure:'+i,x.figs.length?'重新選圖':'加上圖','plain','crop')}${x.figs.length?btn('noFigure:'+i,'拿掉圖','plain','trash'):''}</div>
-        ${x.on?`<div class="why"><span>為什麼錯？</span><div class="choices">${C.reasons.map(r=>btn('itemWhy:'+i+':'+r,r,x.why===r?'chosen':'','',`aria-pressed="${x.why===r}"`)).join('')}</div></div>`:''}
+        <div class="actions small">${btn('fixText:'+i,'改文字','plain','edit')}${btn('addFigure:'+i,x.figs.length?'重新選圖':'加上圖','plain','crop')}${x.figs.length?btn('noFigure:'+i,'拿掉圖','plain','trash'):''}${btn('toggleItem:'+i,'略過這題','plain')}</div>
+        <div class="why"><span>為什麼錯？</span><div class="choices">${C.reasons.map(r=>btn('itemWhy:'+i+':'+r,r,x.why===r?'chosen':'','',`aria-pressed="${x.why===r}"`)).join('')}</div></div>
       </section>`).join('')+
-      `<div class="savebar"><span>共讀到 ${list.length} 題</span>${btn('keep',n?'存 '+n+' 題':'先勾要存的題目','primary','check')}</div>`;
+      `<div class="savebar"><span>紅圈題共 ${n} 題</span>${btn('keep','存 '+n+' 題','primary','check',n?'':'disabled')}</div>`;
   }
   async function takePages(files){
+    scanHint='';
     for(const f of files)scan.pages.push(await Photo.add(f));
     await keepScan();render('scan',true);
   }
   async function readPages(){
-    aiTrouble='';
+    aiTrouble='';scanHint='';
     const counts=scan.pages.map(()=>0);
     const show=()=>{
       const n=counts.reduce((a,b)=>a+b,0);
-      reading=n?'已經讀到 '+n+' 題':'正在看照片…';
+      reading=n?'已經讀到 '+n+' 題':'正在核對紅圈和題號…';
       if($('#readCount'))$('#readCount').textContent=reading;
     };
     show();render('scan');
     try{
       const items=[];
-      const got=await Promise.all(scan.pages.map((p,i)=>AI.readPage(p.blob,n=>{counts[i]=n;show();})));
-      for(const [i,list] of got.entries())for(const q of list){
+      const note=scan.instruction?.trim()||'';
+      const got=await Promise.all(scan.pages.map((p,i)=>AI.readPage(p.blob,n=>{counts[i]=n;show();},note,i,scan.pages.length)));
+      for(const [i,result] of got.entries())for(const q of result.questions){
         const figs=(await Promise.all(q.figures.slice(0,6).map(b=>Photo.cut(scan.pages[i].blob,b)))).filter(Boolean);
-        items.push({on:q.marked_wrong,marked:q.marked_wrong,complete:q.complete,sub:q.subject,why:'不會',page:i,figs,
+        items.push({on:true,complete:q.complete,sub:q.subject,why:'不會',page:i,figs,
           doc:{ai:true,no:q.no.trim().slice(0,12),kind:q.kind,passage:q.passage.trim(),stem:q.stem.trim(),options:q.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()})),told:q.corrected_answer.trim(),page:''}});
       }
-      if(!items.length)throw Error('這張照片沒有讀到題目。請拍正、拍亮一點再試。');
-      scan.items=items;await keepScan();
+      if(items.length){
+        scan.skipped=got.flatMap((r,i)=>r.questions.length?[]:[i+1]);
+        scan.mode=scanMode;scan.items=items;await keepScan();
+      }else{
+        scanHint=!got.some(r=>r.circles)?'沒找到紅圈，照片沒有送出。請用紅筆圈住題號，再拍一次。':
+          note?'沒讀到符合條件的紅圈題。請檢查紅圈和補充說明。':'看到了紅圈，但沒讀清楚題號。請圈住印刷的題號，拍清楚再試。';
+      }
     }catch(e){aiTrouble=e.message;}
     reading=null;
     if(page==='scan')render('scan');
-    else if(!aiTrouble)msg('題目讀好了，到「存題」選要存的。',true);
+    else if(!aiTrouble)msg(scanHint||'紅圈題讀好了，到「存題」確認。',true);
     if(aiTrouble)msg(aiTrouble,true);
   }
   async function keepItems(){
+    if(scan.mode!==scanMode||!scan.items)return;
     const list=scan.items.filter(x=>x.on);
-    if(!list.length)return msg('先勾要存的題目。');
+    if(!list.length)return;
     const protect=Vault.persist(),blobs=new Map(),pageIds={};
     for(const x of list){
       if(!pageIds[x.page]){
@@ -746,7 +783,7 @@
     solving=true;aiTrouble='';
     const tried=new Set();
     // After the answers come the hints and the new questions for later days.
-    const hungry=q=>q.doc?.ai&&!q.issue&&q.track!=='done'&&C.unseen(q).length<Math.min(2,C.ladder(q).length-Math.max(1,q.step));
+    const hungry=q=>q.doc?.ai&&!q.issue&&q.track!=='done'&&q.track!=='retired'&&C.unseen(q).length<Math.min(2,C.ladder(q).length-Math.max(1,q.step));
     const lessons=async()=>{
       for(;;){
         const q=s.qs.find(x=>hungry(x)&&!tried.has('L'+x.id));
@@ -755,7 +792,7 @@
         try{
           const figures=(await Promise.all(q.imgs.map(id=>Vault.photo(id)))).filter(Boolean);
           const made=await AI.lesson({...q.doc,sub:q.sub,text:q.text},figures,q.more?.vs||[]);
-          await quiet(()=>change(t=>{const z=C.byId(t,q.id);if(z)z.more={concept:made.concept,hints:made.hints,other:made.other,vs:[...(z.more?.vs||[]),...made.vs]};}));
+          await quiet(()=>change(t=>{const z=C.byId(t,q.id);if(z&&z.track!=='retired')z.more={concept:made.concept,hints:made.hints,other:made.other,vs:[...(z.more?.vs||[]),...made.vs]};}));
           if(page==='practice'&&s.run?.ids[0]===q.id&&!panel.open&&phase==='try'&&!picked.length)render('practice',true);
           else if(page==='home'&&!panel.open)render('home',true);
         }catch(e){if(e.kind)aiTrouble=e.message;else console.error(e);}
@@ -803,11 +840,20 @@
       <div class="keyrow"><input id="aiKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-…" aria-label="OpenAI 金鑰">${btn('saveKey','接上','primary')}</div>
       <p class="fine">金鑰只存在這台裝置，不會放進備份，也不會傳給別人。</p>`;
   function aiCard(){
-    if(!AI.ready())return `<section class="card aicard"><h2>${icon('spark')} AI 讀題</h2>${keyForm()}</section>`;
+    if(!AI.ready())return Family.guest()?`<details class="card aicard"><summary>本機測試設定 · AI 讀題</summary>${keyForm()}</details>`:'';
     const wait=s.qs.filter(q=>q.issue==='AI 解題中').length;
-    return `<section class="card aicard"><h2>${icon('spark')} AI 讀題</h2><p class="note">已接上 OpenAI。這個月在這台裝置約用了 ${AI.spent().toFixed(2)} 美元。${wait?'<br>還有 '+wait+' 題等 AI 寫解析。':''}</p>
-      <label class="minutes">每月最多用 <input id="aiCap" type="number" min="1" max="500" inputmode="numeric" value="${AI.cap()}"> 美元</label>
-      <div class="actions">${btn('saveCap','儲存上限','soft')}${wait?btn('solveNow','現在寫解析','soft','spark'):''}${btn('forgetKey','移除金鑰','plain','trash')}</div></section>`;
+    const models=AI.models(),paused=AI.paused();
+    return `<section class="card aicard">
+      <div class="sectionline"><h2>${icon('spark')} AI 讀題</h2>
+        <span class="aiStatus${paused?' paused':''}">${icon(paused?'pause':'check',16)}${paused?'暫時停用':'已啟用'}</span></div>
+      ${paused?'<p class="fine">仍可直接存照片、複習錯題。</p>':wait?`<p class="fine">有 ${wait} 題正在等解析。</p>${btn('solveNow','現在寫解析','soft','spark')}`:''}
+      ${Family.guest()?`<details class="aiManage"><summary>本機測試設定</summary>
+      <div class="modelInfo"><strong>這台裝置選用的模型</strong>
+        <dl><dt>讀題、提示、出新題</dt><dd>${esc(models.read)}</dd>
+        <dt>解題、驗算新題</dt><dd>${esc(models.solve)}</dd>
+        <dt>核對答案</dt><dd>${esc(models.check)}</dd></dl></div>
+      <div class="actions">${btn('editCap','調整費用保護','soft','lock')}${btn('forgetKey','移除金鑰','plain','trash')}</div>
+      </details>`:btn('forgetKey','中斷本機 AI 連線','link')}</section>`;
   }
   function rows(qs){
     if(!qs.length)return `<div class="card blank">${icon('book',34)}<p>這裡還沒有題目</p>${btn('go:add','存新題','soft','add')}</div>`;
@@ -818,6 +864,7 @@
     const pool=s.qs.filter(q=>!subject||q.sub===subject);
     const list=pool.filter(q=>filter==='全部'||C.status(q)===filter).reverse();
     const options=['全部','正在練','排隊','待修理','已練會','會考倉庫'];
+    if(s.qs.some(q=>q.track==='retired')||filter==='不再出題')options.push('不再出題');
     return heading('錯題本','點一題可以看題目、修改或練習。',
       `<select id="subject" aria-label="篩選科目"><option value="">全部科目</option>${C.subjects.map(x=>`<option ${subject===x?'selected':''}>${x}</option>`).join('')}</select>`)+
       `<div class="filter">${options.map(x=>btn('filter:'+x,x+' '+(x==='全部'?pool.length:pool.filter(q=>C.status(q)===x).length),filter===x?'chosen':'')).join('')}</div>${rows(list.slice(0,batch+20))}
@@ -838,8 +885,8 @@
     return `<div class="trail">${btn('back','返回','link','back')}${ib('delete','刪除題目','trash')}</div>
       <section class="card"><div class="sectionline"><h2>${chip(q)} ${name(q)}</h2>${q.lit?`<span class="lit">${icon('bulb')}已亮燈</span>`:''}</div>
       <p class="meta">${q.why}　·　${md(q.created)} 存　·　${q.exam?'下次段考':'不在下次段考範圍'}</p>
-      <p class="note">${waiting?'AI 正在寫解析，寫好就會排進練習。'+(aiTrouble?'<br>'+esc(aiTrouble):''):q.issue?'待修理 · '+q.issue:C.status(q)+'　'+(q.track==='live'?nextLabel(q):'')}　·　${q.doc?['還沒訂正','已訂正，等新題','換新題也會了','兩次換題都會','長期記得'][q.step>=C.ladder(q).length?4:q.step]:'自己會 '+q.step+' / '+C.rules[q.why].length+' 次'}${q.more?.concept&&q.step>1?'　·　'+esc(q.more.concept):''}</p>
-      <div class="actions">${go}${!q.issue?btn('edit',q.doc?'修改':'修改或重拍','soft','edit'):''}${q.doc?.page?btn('zoom:'+q.doc.page,'看原卷','soft','zoom'):''}${q.track==='archive'?btn('recover','移回練習','soft'):''}</div>
+      <p class="note">${waiting?'AI 正在寫解析，寫好就會排進練習。'+(aiTrouble?'<br>'+esc(aiTrouble):''):q.issue?'待修理 · '+q.issue:C.status(q)+'　'+(q.track==='live'?nextLabel(q):'')}　·　${q.track==='retired'?'只在你自己挑選時練習':q.doc?['還沒訂正','已訂正，等新題','換新題也會了','兩次換題都會','長期記得'][q.step>=C.ladder(q).length?4:q.step]:'自己會 '+q.step+' / '+C.rules[q.why].length+' 次'}${q.more?.concept&&q.step>1?'　·　'+esc(q.more.concept):''}</p>
+      <div class="actions">${go}${!q.issue?btn('edit',q.doc?'修改':'修改或重拍','soft','edit'):''}${q.doc?.page?btn('zoom:'+q.doc.page,'看原卷','soft','zoom'):''}${q.track==='archive'||q.track==='retired'?btn('recover','移回練習','soft'):''}</div>
       ${q.doc?typed(q.doc,q.imgs):pictures(q)}${C.hasAnswer(q)?`<details><summary>查看答案</summary>${solution(q)}</details>`:''}</section>`;
   }
   let recovered=null;
@@ -959,6 +1006,8 @@
     }
   }
   const earlyNotice='提早練習，不算進度';
+  const retiredNotice='這題留在錯題本，不再自動出題。';
+  const retireOption=(q,action)=>q.track==='retired'||q.track==='done'?'':btn(action+':retire','已會，不再出題','rate retire');
   // ---- Working on a typed question: try, get a hint, try again, finish it yourself ----
   let phase='try',last=null;
   const run=()=>s.run,help=()=>(s.run.tip||0)>0||!!s.run.miss||!!s.run.shown;
@@ -967,6 +1016,7 @@
     return {q,v,doc:v||q.doc,imgs:v?[]:q.imgs,text:v?v.text:q.text};
   }
   function stageLine(q,v){
+    if(q.track==='retired')return '自主練習，不會重新排題。';
     if(q.track==='done')return '這題已經練會了，再練一次也很好。';
     if(q.due>day)return earlyNotice;
     if(q.step===0)return '今天先把這一題弄懂';
@@ -982,22 +1032,23 @@
       ${shown.length?`<div class="tips">${shown.map((t,i)=>`<div class="tipbox"><b>${i<tips.length?'提示 '+(i+1):'換個講法'}</b>${rich(t)}</div>`).join('')}</div>`:''}
       ${phase==='show'?typedAnswer({...q,text,doc}):''}</div>
       <div class="dock"><div>${deskButtons(q,pick,tips,n)}
-      <div class="smallbuttons">${btn('issue','這題怪怪的','plain','flag')}${btn('stop','今天先停','plain','pause')}</div></div></div>`;
+      <div class="smallbuttons">${btn('issue','這題怪怪的','plain','flag')}${btn('stop','今日先停止','plain','pause')}</div></div></div>`;
   }
   function deskButtons(q,pick,tips,n){
     const more=q.more&&n<tips.length+(q.more.other?1:0);
     const hint=more?btn('tip',n?n<tips.length?'再一個提示':'換個講法':'給我提示','soft','bulb'):'';
     if(phase==='try')return `<div class="duo">${hint}${btn('check',pick?'對答案':'寫好了，對答案','primary','check')}</div>`;
     if(phase==='wrong')return `<p class="ask">還不對，先別急。換個方向想想看。</p><div class="duo">${hint||btn('showAnswer','看解析','soft','eye')}${btn('again','再試一次','primary')}</div>${hint?`<p class="other">${btn('showAnswer','直接看解析','link')}</p>`:''}`;
-    if(pick&&s.run.right)return help()?`<p class="ask">你自己把它改對了！</p>${btn('finish:help','完成這一題','primary wide','check')}`:
-      `<p class="ask">答對了！是自己想出來的嗎？</p><div class="duo">${btn('finish:help','其實是猜的','soft')}${btn('finish:solo','是，我會','primary','check')}</div>`;
+    const retire=retireOption(q,'finish');
+    if(pick&&s.run.right)return help()?`<p class="ask">你自己把它改對了！</p><div class="duo">${btn('finish:help','完成這一題','primary wide','check')}${retire}</div>`:
+      `<p class="ask">答對了！是自己想出來的嗎？</p><div class="duo">${btn('finish:help','其實是猜的','soft')}${btn('finish:solo','是，我會','primary','check')}${retire}</div>`;
     if(pick)return `<p class="ask">看懂了嗎？把答案收起來，自己再做一次才算完成。</p><div class="duo">${btn('finish:no','明天再試','soft')}${btn('redo','我來做一次','primary')}</div>`;
-    return `<p class="ask">和自己寫的比一比</p><div class="${help()?'duo':'ratings'}">${btn('finish:no','還不會','soft')}${btn('finish:help',help()?'我自己改對了':'看了才會','soft')}${help()?'':btn('finish:solo','我寫對了','primary')}</div>`;
+    return `<p class="ask">和自己寫的比一比</p><div class="${help()?'duo':'ratings'}">${btn('finish:no','還不會','soft')}${btn('finish:help',help()?'我自己改對了':'看了才會','soft')}${help()?'':btn('finish:solo','我寫對了','primary')}${retire}</div>`;
   }
   function result(){
     const q=C.byId(s,last.id),{ok,solo,stage,early,mat,rp,fresh,lamp,long}=last,concept=q?.more?.concept;
-    const title=early?'多練了一次':!ok?'先收好，明天再試':long?'兩週後，你還記得！':stage>0&&solo&&fresh?'新題也自己解開了！':stage===0?'這一題訂正好了':'這一份完成了';
-    const text=early?'還沒到複習的日子，所以不算進度。':!ok?'什麼都沒有扣掉。明天再看一次會更清楚。':long?'這盞燈會變成金色，一直亮著。':stage>0&&solo&&fresh?(concept?'你學會了「'+esc(concept)+'」。':'')+(lamp?'城市裡有一盞路燈亮了。':'再隔一段時間，還會再考你一次。'):'過幾天會換一題新的，看看自己還會不會。';
+    const title=q.track==='retired'?'已停止自動出題':q.track==='done'&&!long?'這題已經練會了':early?'多練了一次':!ok?'先收好，明天再試':long?'兩週後，你還記得！':stage>0&&solo&&fresh?'新題也自己解開了！':stage===0?'這一題訂正好了':'這一份完成了';
+    const text=q.track==='retired'?(early?earlyNotice+'。':'')+'錯題本仍保留這題。想再複習，按「移回練習」就好。':q.track==='done'?(long?'這盞燈會變成金色，一直亮著。':'')+'這題已練會，不再出題。':early?'還沒到複習的日子，所以不算進度。':!ok?'什麼都沒有扣掉。明天再看一次會更清楚。':stage>0&&solo&&fresh?(concept?'你學會了「'+esc(concept)+'」。':'')+(lamp?'城市裡有一盞路燈亮了。':'再隔一段時間，還會再考你一次。'):'過幾天會換一題新的，看看自己還會不會。';
     return `<section class="card finished"><div class="success ${lamp||long?'on':''}">${icon(lamp||long?'bulb':ok?'check':'calendar',48)}</div><h1>${title}</h1><p>${text}</p>
       ${mat?`<div class="gains"><span>＋${mat} 建材</span><span>＋10 經驗</span>${last.play?`<span>＋${Math.round(last.play/60)} 分鐘開車</span>`:''}${rp?`<span class="rp">＋${rp} 研究點</span>`:''}</div>`:''}
       <div class="actions">${s.run?btn('next','下一題','primary','right'):C.plan(s,day,true).length?btn('extra','再練一題','primary','add'):''}${driveButton('soft')||btn('go:city','去我的世界','soft','city')}${btn(s.run?'stop':'go:home','今天到這裡',s.run||C.plan(s,day,true).length?'plain':'soft')}</div></section>`;
@@ -1006,25 +1057,25 @@
     const q=C.byId(s,s.run.ids[0]);
     if(q.doc)return desk();
     return `<div class="practiceHead"><h2>${chip(q)} ${name(q)}</h2>${s.undo?btn('undo','復原上次自評','link','undo'):''}</div>
-      <div class="sheet">${C.early(q,day)?'<p class="instruction">'+earlyNotice+'</p>':''}<p class="instruction">${icon('edit')}寫在紙上，寫完再按</p>
+      <div class="sheet">${q.track==='retired'?'<p class="instruction">自主練習，不會重新排題。</p>':C.early(q,day)?'<p class="instruction">'+earlyNotice+'</p>':''}<p class="instruction">${icon('edit')}寫在紙上，寫完再按</p>
       ${pictures(q)}${answer?solution(q):''}</div>
       <div class="dock">${controls()}</div>`;
   }
   function controls(){
     return `<div>${answer?asking():
         btn('reveal','看答案','primary reveal','eye')}
-      <div class="smallbuttons">${btn('issue','這題怪怪的','plain','flag')}${btn('stop','今天先停','plain','pause')}</div></div>`;
+      <div class="smallbuttons">${btn('issue','這題怪怪的','plain','flag')}${btn('stop','今日先停止','plain','pause')}</div></div>`;
   }
-  const asking=()=>`<p class="ask">這次做得怎麼樣？</p><div class="ratings">${C.rates.map((r,i)=>btn('rate:'+i,r,'rate')).join('')}</div>`;
+  const asking=()=>`<p class="ask">這次做得怎麼樣？</p><div class="ratings">${C.rates.map((r,i)=>btn('rate:'+i,r,'rate')).join('')}${retireOption(C.byId(s,s.run.ids[0]),'rate')}</div>`;
   function finish(){
     if(last)return (landing?arrival():'')+result();
     if(landing&&s.run)return arrival()+`<section class="card finished"><h1>第一題訂正好了</h1>
-      <div class="actions">${btn('next','下一題','primary','right')}${btn('stop','今天先停','soft','pause')}</div>
+      <div class="actions">${btn('next','下一題','primary','right')}${btn('stop','今日先停止','soft','pause')}</div>
       ${btn('undo','復原上次自評','link','undo')}</section>`;
     const q=s.undo && C.byId(s,s.undo.q.id);
     const newLight=q?.lit && !s.undo.q.lit;
     const text=s.undo?.early?earlyNotice:newLight?'一扇窗亮起來了！':q?'這次練好了':'已放進待修理';
-    const desc=newLight?'這一題已經練會了。':q?(q.due?'下次在 '+md(q.due)+' 再試一次。':'已記下這次練習。'):'修好後，會從原來的進度繼續。';
+    const desc=q?.track==='retired'?retiredNotice:q?.track==='done'?'這題已練會，不再出題。':q?(q.due?'下次在 '+md(q.due)+' 再試一次。':'已記下這次練習。'):'修好後，會從原來的進度繼續。';
     return (landing?arrival():'')+`<section class="card finished"><div class="success ${newLight?'on':''}">${icon(newLight?'bulb':q?'check':'fix',48)}</div>
       <h1>${text}</h1><p>${desc}</p><div class="actions">${btn('go:home','回到今天','primary','home')}
       ${newLight?btn('go:city','去看亮燈','soft','city'):''}${C.plan(s,day,true).length?btn('extra','再一題','soft','add'):''}</div>
@@ -1200,22 +1251,24 @@
     return `<section class="card learned"><h2>近兩週，有沒有真的學會？</h2><p>${h.length?`換成新題，第一次就自己做對 <strong>${solo} / ${h.length}</strong> 題。`:'還沒有換新題的紀錄，訂正後隔天才會開始。'}　訂正好 <strong>${fixed}</strong> 題。</p>
       <p class="fine">先看過提示或答錯後才改對的，不算在「自己做對」裡。</p></section>`;
   }
-  function parent(){
+  function mine(){
     const week=C.monday(day), inWeek=t=>t>=week && t<=day;
     const hits=C.subjects.map(sub=>[sub,s.history.filter(h=>h.day>=C.plus(day,-13)&&h.day<=day&&h.sub===sub&&h.rate===C.rates[2]).length]);
     const max=Math.max(...hits.map(x=>x[1]));
     const most=max?hits.filter(x=>x[1]===max).map(x=>x[0]).join('、'):'目前沒有';
     const {mins,off,dates,exam}=s.settings;
     const due=C.plus(s.backup||s.born,7)<day;
-    return heading('家長','這台裝置的練習紀錄')+
+    return heading('我的','帳號、學習紀錄與設定')+
+      Family.account(!!(s.qs.length||s.history.length||scan.pages.length||AI.ready()||s.world?.trial||recovered||s.backup))+
       `<div class="stats">
       <section class="card"><p>這週的錯題</p><strong>存了 ${s.qs.filter(q=>inWeek(q.created)).length} 題　練會 ${s.qs.filter(q=>inWeek(q.lit)).length} 題</strong></section>
       <section class="card"><p>近兩週「還不會」最多</p><strong>${most}</strong></section>
       <section class="card"><p>待修理</p>${btn('fixes',s.qs.filter(q=>q.issue).length+' 題 '+icon('right',16),'link')}</section></div>
-      ${learned()}<div class="parentgrid"><section class="card setting"><h2>練習設定</h2>
+      ${Family.report(learningSummary(s,day))}${learned()}<div class="parentgrid"><section class="card setting"><h2>練習設定</h2>
       <label class="minutes">每天 <input id="mins" type="number" min="1" max="120" inputmode="numeric" value="${mins}"> 分鐘</label>
       <label class="minutes">每天開車最多 <input id="play" type="number" min="0" max="120" inputmode="numeric" value="${s.settings.play??30}"> 分鐘</label>
       <p class="fine">要先完成當天的一題，完成一題得到 3 分鐘。填 0 就關掉遊戲。</p>
+      ${Family.weights(s.settings)}
       <h3>段考日期</h3>
       <div class="dates"><label>第一天<input id="start" type="date" value="${exam.start}"></label><label>最後一天<input id="end" type="date" value="${exam.end}"></label></div>
       <p>只有一天時填第一天即可。考前兩週只排範圍內的題目，考完隔天休息。</p>
@@ -1235,7 +1288,33 @@
       </section>${aiCard()}</div><p class="hint" id="appVersion">版本 ${APP_VERSION}</p>`;
   }
   const dayBtn=d=>btn('removeDay',d+icon('close',15),'soft','',`data-day="${d}"`);
+  // Only a student can apply a suggestion, and a photo/edit still needs review.
+  async function acceptFamily(x){
+    if(x.kind==='plan'||x.kind==='exam'){
+      if(x.kind==='exam'&&x.end<today())throw Error('這次段考已經結束了。');
+      await change(t=>{
+        if(x.kind==='plan')Object.assign(t.settings,{mins:x.mins,play:x.play,weights:x.weights});
+        else t.settings.exam={start:x.start,end:x.end,subs:x.subs};
+        t.undo=null;C.refresh(t,day);
+      });
+      return;
+    }
+    if(x.kind==='photo'){
+      if(await Vault.readDraft())throw Error('還有未完成的草稿。請先完成後再收這張照片。');
+      const item={imgs:[x.file],answers:[],text:'',sub:'',why:'',exam:true};
+      await Vault.writeDraft(item,true);
+      return ()=>{draft=item;dirty=true;side='imgs';editFrom='mine';render('add');};
+    }
+    const q=C.byId(s,x.question);
+    if(x.kind!=='edit'||!q?.doc)throw Error('找不到原來的題目，請略過這則建議。');
+    return ()=>{
+      activeId=q.id;backPage='mine';fixing={id:q.id,doc:q.doc};
+      render('detail');textForm({...q.doc,stem:x.text},q.text);
+    };
+  }
   async function settings(){
+    const weights=Family.readWeights($('.setting'));
+    if(!C.validWeights(weights))return msg('每科請選 1 到 4。');
     const play=Number($('#play').value);
     if(!Number.isInteger(play)||play<0||play>120)return msg('開車時間請填 0 到 120 分鐘。');
     const mins=Number($('#mins').value),start=$('#start').value,end=$('#end').value||start;
@@ -1246,11 +1325,11 @@
     if(!subs.length)return msg('請選至少一科考試科目。');
     const dates=[...new Set([...all('#days button').map(x=>x.dataset.day),$('#holiday').value].filter(x=>x>=day))].sort();
     await change(t=>{
-      t.settings={mins,play,exam:{start,end,subs},off,dates};
+      t.settings={mins,play,exam:{start,end,subs},off,dates,weights};
       t.undo=null;
       C.refresh(t,day);
     });
-    render('parent',true);msg('設定已存好');
+    render('mine',true);msg('設定已存好');
   }
 
   let readyBackup=null;
@@ -1291,7 +1370,7 @@
     }
     readyBackup=null;
     await change(t=>t.backup=day);
-    render('parent',true);msg('請確認檔案已存好，再複製一份到另一台電腦。',true);
+    render('mine',true);msg('請確認檔案已存好，再複製一份到另一台電腦。',true);
   }
   async function restore(file){
     if(!file)return;
@@ -1309,9 +1388,10 @@
     else if(!started && !document.hidden){started=performance.now();lastTick=started;}
     if(to!=='drive')parkCar();
     if(view)view.world.pause(true);
-    const pages={home,book,add,scan:scanPage,drive:driving,practice,city,parent,detail,finish};
+    const pages={home,book,add,scan:scanPage,drive:driving,practice,city,mine,detail,finish};
     const pos=scrollY;
     root.innerHTML=page==='drive'?driving():nav()+`<main class="${page}Page">${pages[page]()}</main>`;
+    if(page==='mine')Family.alert().catch(error);
     document.body.classList.toggle('driving',page==='drive');
     if(page==='home'||page==='city'||(page==='finish'&&landing))showStreet();
     document.body.classList.toggle('practicing',page==='practice');
@@ -1326,6 +1406,7 @@
     }
   }
   function go(to){
+    if(to==='add'&&!AI.ready()&&!Family.guest())return beginAdd();
     if(to==='add')to='scan';
     if(to==='book'){filter='全部';subject='';batch=0;}
     if(to==='city'&&!shine)cityPage=Math.max(0,Math.ceil(s.qs.length/24)-1);
@@ -1348,7 +1429,19 @@
   }
   async function act(b){
     const [a,x,y]=b.dataset.a.split(':');
+    if(!Family.guest()&&['saveCap','saveKey','editCap'].includes(a))return;
     if(a==='dismiss'){pendingRestore=null;panel.close();return;}
+    if(a==='saveCap'){
+      const field=$('#aiCap'),n=field.valueAsNumber;
+      if(!field.reportValidity())return;
+      await AI.setCap(n);
+      panel.close();
+      // Refresh this card only. Keep any unsaved practice settings intact.
+      const card=$('.minePage .aicard');
+      if(card)card.outerHTML=aiCard();
+      msg('已更新費用保護。');
+      solveAll();return;
+    }
     if(a==='saveText'){
       if(!panel.querySelector('#fStem').value.trim()){msg('題目不能空白。');return;}
       const d=readForm(fixing.doc);
@@ -1401,11 +1494,12 @@
         if(a==='snapPage')f.setAttribute('capture','environment');else f.removeAttribute('capture');
         f.click();break;
       }
-      case 'cropPage':await Photo.edit(scan.pages[x].blob,p=>{scan.pages[x]=p;keepScan();render('scan',true);},'crop');break;
-      case 'dropPage':scan.pages.splice(Number(x),1);await keepScan();render('scan',true);break;
+      case 'cropPage':await Photo.edit(scan.pages[x].blob,p=>{scanHint='';scan.pages[x]=p;keepScan();render('scan',true);},'crop');break;
+      case 'dropPage':scanHint='';scan.pages.splice(Number(x),1);if(!scan.pages.length)scan={pages:[],items:null};await keepScan();render('scan',true);break;
       case 'read':if(!reading)readPages();break;
       case 'dropScan':confirm('全部不要？','這次讀出來的題目會消失，要重新拍。','dropScanYes','全部不要','danger');break;
       case 'dropScanYes':scan={pages:[],items:null};await Vault.note('scan',null);render('scan');break;
+      case 'toggleItem':scan.items[x].on=!scan.items[x].on;await keepScan();render('scan',true);break;
       case 'itemWhy':scan.items[x].why=y;await keepScan();render('scan',true);break;
       case 'fixText':fixing={item:Number(x),doc:scan.items[x].doc};textForm(fixing.doc);break;
       case 'addFigure':{
@@ -1414,7 +1508,7 @@
       }
       case 'noFigure':scan.items[x].figs=[];await keepScan();render('scan',true);break;
       case 'keep':await keepItems();break;
-      case 'solveNow':msg('AI 開始寫解析。');solveAll().then(()=>{if(page==='detail'||page==='parent')render(page,true);});if(page==='detail')render('detail',true);break;
+      case 'solveNow':msg('AI 開始寫解析。');solveAll().then(()=>{if(page==='detail'||page==='mine')render(page,true);});if(page==='detail')render('detail',true);break;
       case 'pickOption':{
         const {doc}=facing(),k=doc.options[x].key;
         picked=doc.kind==='multi'?picked.includes(k)?picked.filter(t=>t!==k):[...picked,k]:[k];
@@ -1426,18 +1520,20 @@
         try{await AI.setKey($('#aiKey').value);}catch(e){b.disabled=false;b.textContent='接上';throw e;}
         render(page);msg('AI 接上了，可以開始拍考卷。',true);solveAll();break;
       }
-      case 'saveCap':{
-        const n=Number($('#aiCap').value);
-        if(!(n>=1&&n<=500)){msg('請填 1 到 500。');break;}
-        await AI.setCap(n);msg('已存好每月上限。');solveAll();break;
-      }
+      case 'editCap':
+        popup('調整費用保護',
+          `<p>這台裝置估算的當月費用達到設定值後，會暫停新的 AI 請求。取消會保留原設定。</p>
+          <label class="field newCap">新的每月費用上限（美元）
+            <input id="aiCap" type="number" min="1" max="500" step="any" inputmode="decimal" autocomplete="off" required placeholder="輸入新金額">
+          </label>`,btn('dismiss','取消','soft')+btn('saveCap','儲存設定','primary'));
+        break;
       case 'forgetKey':confirm('移除金鑰？','移除後就不能用 AI 讀題，已存的題目不受影響。','forgetYes','移除','danger');break;
-      case 'forgetYes':await AI.forget();render('parent',true);break;
+      case 'forgetYes':await AI.forget();render('mine',true);break;
       case 'delete':confirm('刪除這道題目？','這一題的照片、答案、練習紀錄和窗格都會移除。','deleteYes','確定刪除','danger');break;
       case 'deleteYes':await change(t=>C.remove(t,activeId,day));render(backPage);msg('已刪除這一題');break;
       case 'recover':
-        await change(t=>{const q=C.byId(t,activeId);q.track='wait';q.exam=true;t.undo=null;C.fill(t);});
-        render('detail');msg(C.byId(s,activeId).track==='wait'?'已移回排隊區':'已移回練習');break;
+        await change(t=>{const q=C.byId(t,activeId);if(q.track==='archive')q.exam=true;q.track='wait';t.undo=null;C.fill(t);});
+        render('detail');msg(C.byId(s,activeId).track==='wait'?'已移回排隊區':'已移回練習');solveAll();break;
       case 'pick':select(x);break;
       case 'snap':select(x,true);break;
       case 'replace':select(x,!!apple,Number(y));break;
@@ -1471,8 +1567,8 @@
       case 'redo':phase='try';picked=[];render('practice');break;
       case 'finish':{
         tally();
-        const ok=x!=='no',solo=x==='solo'&&!help(),wasLanded=hasLanding();
-        last=await change(t=>{const r=C.done(t,day,{ok,solo});if(t.run){for(const k of ['tip','miss','shown','right','seen'])delete t.run[k];}return r;});
+        const retire=x==='retire',ok=x!=='no',solo=(x==='solo'||retire)&&!help(),wasLanded=hasLanding();
+        last=await change(t=>{const r=C.done(t,day,{ok,solo,retire});if(t.run){for(const k of ['tip','miss','shown','right','seen'])delete t.run[k];}return r;});
         landing=!wasLanded&&last.ok&&!last.early&&last.stage===0&&last.mat>0&&hasLanding();
         if(last.lamp){shine=last.id;cityPage=Math.floor(s.qs.findIndex(z=>z.id===last.id)/24);}
         picked=[];phase='try';render('finish');solveAll();break;
@@ -1508,13 +1604,16 @@
       case 'rate':{
         if(!answer||page!=='practice')return;
         const wasLanded=hasLanding();
-        tally();const q=await change(t=>C.mark(t,day,C.rates[Number(x)]));
-        landing=!wasLanded&&!s.undo.early&&x==='0'&&hasLanding();
+        const retire=x==='retire',rate=retire?C.rates[0]:C.rates[Number(x)];
+        tally();const q=await change(t=>C.mark(t,day,rate,retire));
+        landing=!wasLanded&&!s.undo.early&&rate===C.rates[0]&&hasLanding();
         if(q.lit&&!s.undo.q.lit){
           shine=q.id;cityPage=Math.floor(s.qs.findIndex(z=>z.id===q.id)/24);
           if(s.run)msg('練會了，城市多亮了一盞燈！');
         }
-        if(landing){last=null;render('finish');}else continueRun();break;
+        if(landing){last=null;render('finish');}else continueRun();
+        if(retire&&s.run&&q.track==='retired')msg((s.undo.early?earlyNotice+'。':'')+retiredNotice);
+        break;
       }
       case 'undo':
         await change(t=>C.undo(t));answer=false;picked=[];
@@ -1525,7 +1624,7 @@
       case 'flag':
         tally();await change(t=>C.flag(t,day,x));continueRun();
         if(s.run)msg('已放進待修理，這次不算對錯。');break;
-      case 'stop':
+      case 'returnHome':case 'stop':
         tally();await change(t=>{t.run.paused=true;});render('home');msg('已存好，下次接著練。');break;
       case 'addDay':{
         const d=$('#holiday').value;
@@ -1546,13 +1645,14 @@
         C.refresh(next,day);
         if(next.run)next.run.paused=true;
         await Vault.commit(next,pendingRestore.images,[],true);s=next;pendingRestore=null;
-        render('parent');msg('已還原 '+s.qs.length+' 題。');break;
+        render('mine');msg('已還原 '+s.qs.length+' 題。');break;
       }
     }
   }
 
   function events(){
     document.addEventListener('click',e=>{
+      if(Family.showing())return;
       const box=e.target.closest('.drop');
       if(box)target(box.dataset.side);
       const b=e.target.closest('[data-a]');
@@ -1571,13 +1671,13 @@
     document.addEventListener('contextmenu',e=>{if(e.target.closest?.('.cockpit'))e.preventDefault();});
     root.onfocusin=e=>{const box=e.target.closest('.drop');if(box)target(box.dataset.side);};
     root.oninput=e=>{
+      if(e.target.id==='scanInstruction'){scan.instruction=e.target.value;keepScan();}
       if(e.target.id==='typed'){draft.text=e.target.value;remember();pending();}
       if(e.target.id==='scope'){draft.exam=e.target.checked;remember();}
     };
     root.onchange=e=>{
       const el=e.target;
       if(el.id==='pages')safe(()=>takePages([...el.files]));
-      if(el.dataset.item!==undefined){scan.items[el.dataset.item].on=el.checked;keepScan();render('scan',true);}
       if(el.dataset.sub!==undefined){scan.items[el.dataset.sub].sub=el.value;keepScan();}
       if(el.id==='subject'){subject=el.value;batch=0;render('book');}
       if(el.id==='files')safe(()=>receive([...el.files],side,replaceAt));
@@ -1598,7 +1698,7 @@
       safe(()=>receive([...e.clipboardData.files],side));
     });
     function resumeDay(){
-      if(busy || document.hidden || page!=='home' || day===today())return;
+      if(Family.showing() || busy || document.hidden || page!=='home' || day===today())return;
       safe(async()=>{
         const now=today();
         await change(t=>C.refresh(t,now));
@@ -1672,6 +1772,7 @@
     if(chatApp)return leaveChatApp();
     try{
       day=today();
+      if(!await Family.init(day,{today,mine:()=>render('mine'),message:msg,canLeave:()=>!reading&&!busy,accept:acceptFamily}))return;
       s=await Vault.open(day);
       await AI.load();
       scan=await Vault.note('scan')||scan;

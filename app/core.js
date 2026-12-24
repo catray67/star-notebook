@@ -1,13 +1,14 @@
 'use strict';
 const Core = (() => {
   const subjects = ['國文','英文','數學','生物','理化','地科','歷史','地理','公民'];
+  const validWeights=w=>!!w&&typeof w==='object'&&subjects.every(k=>[1,2,3,4].includes(w[k]));
   const rules = {'看錯':[3], '猜對':[3], '沒背熟':[1,3,7], '不會':[1,7,30]};
   const reasons = Object.keys(rules);
   // Typed questions climb: correct it today, then new questions on later days, then one after two weeks.
   const ladder = q => !q.doc ? rules[q.why] : q.why==='看錯'||q.why==='猜對' ? [0,3,14] : [0,1,3,14];
   const unseen = q => (q.more?.vs||[]).filter(v=>!v.seen);
   // Early practice always uses the original, so a new question is never spent before its day.
-  const face = (q,d) => !q.doc||q.step===0||q.due>d||!unseen(q).length ? null : unseen(q)[0];
+  const face = (q,d) => !q.doc||q.track==='retired'||q.step===0||q.due>d||!unseen(q).length ? null : unseen(q)[0];
   const rates = ['自己會','翻書或問人才會','還不會'];
   const price = q => q.why === '沒背熟' ? 30 : q.why === '不會' ? 180 : 60;
   const copy = x => JSON.parse(JSON.stringify(x));
@@ -24,7 +25,7 @@ const Core = (() => {
   const examTime = (s,d) => !!s.settings.exam.start && d>=plus(s.settings.exam.start,-14) && d<=s.settings.exam.end;
   const isRest = (s,d) => s.restAfter===d || s.settings.off.includes(dow(d)) || s.settings.dates.includes(d);
   const hasAnswer = q => q.answers.length || q.text.trim().length;
-  const status = q => q.issue ? '待修理' : ({live:'正在練',wait:'排隊',done:'已練會',archive:'會考倉庫'})[q.track];
+  const status = q => q.issue ? '待修理' : ({live:'正在練',wait:'排隊',done:'已練會',archive:'會考倉庫',retired:'不再出題'})[q.track];
   function fill(s) {
     const slots=40-s.qs.filter(q=>q.track==='live').length;
     if(slots<=0)return;
@@ -111,6 +112,8 @@ const Core = (() => {
     if(returnDay && pool.some(q=>q.why!=='不會'))pool=pool.filter(q=>q.why!=='不會');
     let seconds=0;
     const multiple=new Set(pool.map(q=>q.sub)).size>1;
+    const weights=s.settings.weights;
+    const weighted=validWeights(weights)&&subjects.some(k=>weights[k]!==weights[subjects[0]]);
     while(pool.length && seconds<s.settings.mins*60) {
       const seen=q=>countBy(weekly,q.sub)+countBy(picked,q.sub);
       const today=q=>countBy(daily,q.sub)+countBy(picked,q.sub);
@@ -122,9 +125,10 @@ const Core = (() => {
       const unseen=q=>Number(!seen(q));
       const priority=q=>Number(inScope(s,q));
       const friday=[5,6,0].includes(dow(d));
+      const bias=q=>weighted?(seen(q)+1)/weights[q.sub]:0;
       eligible.sort((a,b)=>
         (friday && unseen(b)-unseen(a)) || priority(b)-priority(a) ||
-        unseen(b)-unseen(a) || a.due.localeCompare(b.due) || b.misses-a.misses || a.id-b.id);
+        unseen(b)-unseen(a) || bias(a)-bias(b) || a.due.localeCompare(b.due) || b.misses-a.misses || a.id-b.id);
       // When possible, keep the weekly ratio at or below 1/2 even for odd totals.
       const balanced=eligible.filter(q=>(seen(q)+1)*2<=weekly.length+picked.length+1);
       const q=(!exam && multiple && balanced.length?balanced:eligible)[0];
@@ -170,14 +174,24 @@ const Core = (() => {
       s.run=null;
     }
   }
+  // Preserve the earned stage and next date in case the student opts back in.
+  // Withdrawing from the queue is independent of passing a delayed recall.
+  function complete(s,d,q,retire,counts=true){
+    if(retire&&q.track!=='done')q.track='retired';
+    advance(s,d,counts);
+    fill(s);
+  }
   // One finished piece of work on a typed question.
   // solo means the first try was right, with no hint and no answer shown.
-  function done(s,d,{ok,solo}) {
+  function done(s,d,{ok,solo,retire=false}) {
     const q=byId(s,s.run.ids[0]),L=ladder(q),stage=q.step;
     if(!q||q.issue)throw Error('題目已變更，請重新開啟。');
     const out={id:q.id,ok,solo,stage,early:q.due>d&&q.track!=='done',mat:0,rp:0,play:0,fresh:false,lamp:false,long:false};
     s.undo=null;
-    if(out.early||q.track==='done'){advance(s,d,false);return out;}
+    if(out.early||q.track==='done'||q.track==='retired'){
+      complete(s,d,q,retire&&ok,false);
+      return out;
+    }
     const v=face(q,d);
     out.fresh=!!v;
     s.history.push({day:d,id:q.id,sub:q.sub,rate:solo?rates[0]:ok?rates[1]:rates[2],stage,fresh:out.fresh});
@@ -192,8 +206,7 @@ const Core = (() => {
     }
     if(q.step>=L.length){q.track='done';q.due='';}
     else q.due=plus(d,q.step>stage?L[q.step]:1);
-    advance(s,d);
-    fill(s);
+    complete(s,d,q,retire&&ok);
     return out;
   }
   // Effort buys things to build with. Only a new question solved alone buys the jet.
@@ -216,7 +229,7 @@ const Core = (() => {
   // Play time: finish one piece of work first, then use what was earned, up to the daily limit.
   function playTime(s,d) {
     const w=s.world,limit=(s.settings.play??30)*60,used=w.playDay===d?w.used:0;
-    if(!limit)return {left:0,why:'家長把遊戲時間關掉了'};
+    if(!limit)return {left:0,why:'目前未開放開車時間'};
     if(!w.trial)return {left:90,trial:true,why:'免費試駕'};
     const first=isRest(s,d)||s.history.some(h=>h.day===d&&h.rate!==rates[2]);
     if(used>=limit)return {left:0,why:'今天的遊戲時間用完了，明天再來'};
@@ -235,13 +248,14 @@ const Core = (() => {
     advance(s,d);
   }
   const early=(q,d)=>q.due>d;
-  function mark(s,d,rate) {
+  function mark(s,d,rate,retire=false) {
     const q=byId(s,s.run.ids[0]);
     if(!q||q.issue||!rates.includes(rate))throw Error('題目已變更，請重新開啟。');
     s.undo={day:d,q:copy(q),run:copy(s.run),daily:copy(s.daily??null),finished:s.finished,live:s.qs.filter(x=>x.track==='live').map(x=>x.id)};
-    if(early(q,d) && rate===rates[0]){
-      s.undo.early=true;
-      advance(s,d,false);
+    const stop=retire&&rate===rates[0];
+    if(q.track==='retired'||(early(q,d) && rate===rates[0])){
+      s.undo.early=q.track!=='retired';
+      complete(s,d,q,stop,false);
       return q;
     }
     s.history.push({day:d,id:q.id,sub:q.sub,rate});
@@ -267,14 +281,13 @@ const Core = (() => {
       }
     }
     if(q.track==='archive')q.track='wait';
-    advance(s,d);
-    fill(s);
+    complete(s,d,q,stop);
     return q;
   }
   function undo(s) {
     const u=s.undo;
     if(!u)return;
-    if(!u.early)s.history.pop();
+    if(!u.early&&u.q.track!=='retired')s.history.pop();
     s.qs.forEach(q=>{if(q.track==='live' && !u.live.includes(q.id))q.track='wait';});
     Object.assign(byId(s,u.q.id),u.q);
     s.run=u.run;
@@ -282,7 +295,7 @@ const Core = (() => {
     s.finished=u.finished;
     s.undo=null;
   }
-  return {subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,fresh,byId,inScope,examTime,isRest,
+  return {subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,inScope,examTime,isRest,
     ladder,unseen,face,done,goods,build,playTime,played,hasAnswer,status,fill,refresh,save,answered,remove,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;
