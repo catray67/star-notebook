@@ -201,7 +201,9 @@ const Vault=(()=>{
     const goodMore=m=>m===undefined||word(m.concept)&&word(m.other)&&list(m.hints,word)&&
       list(m.vs,v=>[v.passage,v.stem,v.text].every(word)&&opt(v.seen)&&list(v.options,o=>word(o.key)&&word(o.text)));
     const w=s.world;
-    if(w&&(![w.mat,w.xp,w.rp,w.bank,w.used,w.runs].every(n=>Number.isSafeInteger(n)&&n>=0)||!w.own||!Object.entries(w.own).every(([k,d])=>Core.goods[k]&&date(d))||!/^#[0-9a-f]{6}$/.test(w.color)||!Number.isFinite(w.best)||!opt(w.playDay)))throw Error(invalid);
+    if(w&&(![w.mat,w.xp,w.rp,w.bank,w.used,w.runs].every(n=>Number.isSafeInteger(n)&&n>=0)||!w.own||!Object.entries(w.own).every(([k,d])=>Core.goods[k]&&date(d))||!/^#[0-9a-f]{6}$/.test(w.color)||!Number.isFinite(w.best)||!opt(w.playDay)||
+      w.trips!==undefined&&!(w.trips&&Object.entries(w.trips).every(([k,n])=>/^[a-z]{1,12}$/.test(k)&&Number.isSafeInteger(n)&&n>=0))||
+      w.home!==undefined&&!(w.home&&Object.entries(w.home).every(([k,v])=>/^[a-z]{1,12}$/.test(k)&&typeof v==='string'&&v.length<=40))))throw Error(invalid);
     if(s.settings.play!==undefined&&!(Number.isInteger(s.settings.play)&&s.settings.play>=0&&s.settings.play<=120))throw Error(invalid);
     if(s.settings.weights!==undefined&&!Core.validWeights(s.settings.weights))throw Error(invalid);
     const ids=new Set();

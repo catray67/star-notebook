@@ -45,12 +45,13 @@ const AI=(()=>{
     return problem('AI 這次沒有成功，請再試一次。','later');
   }
   const refusals={signed_out:['請先重新登入，再使用 AI。','stop'],denied:['這個帳號不能使用 AI。','stop'],
+    feature:['這項 AI 功能目前暫停。仍可存照片和複習錯題。','stop'],
     no_key:['AI 還沒有開通。仍可直接存照片和複習。','stop'],mine:['這個月的 AI 額度用完了，下個月 1 日恢復。仍可存照片、複習錯題。','stop'],
     all:[pauseMessage,'stop'],busy:['AI 現在太忙，等一下再試。','later'],too_slow:['這一題 AI 想太久了，請再試一次。','later'],
     big:['照片太大了，請裁小一點再試。','stop'],bad:['這次的內容 AI 收不下，請重新拍一次。','later']};
   const refuse=code=>{if(code==='mine'||code==='all')empty=month();return problem(...refusals[code]||['AI 這次沒有成功，請再試一次。','later']);};
   // Streaming keeps a slow answer from looking like a dead connection on a phone.
-  async function ask({role,effort,name,schema,content,progress,detail}){
+  async function ask({role,effort,name,schema,content,progress,detail,tries=0}){
     if(!ready())throw problem('還沒設定 AI 金鑰。','stop');
     if(paused())throw problem(pauseMessage,'stop');
     const model=conf[role];
@@ -65,6 +66,11 @@ const AI=(()=>{
       if(res.status===400 && detail && /detail/i.test(err?.message||err||'')){
         const lower=content.map(c=>c.type==='input_image'?{...c,detail:'high'}:c);
         return ask({role,effort,name,schema,content:lower,progress});
+      }
+      // Several questions at once can fill the allowance for a moment. Wait instead of giving up.
+      if(conf.cloud&&err==='busy'&&tries<3){
+        await new Promise(r=>setTimeout(r,2500*2**tries));
+        return ask({role,effort,name,schema,content,progress,detail,tries:tries+1});
       }
       if(conf.cloud)throw refuse(err);
       throw explain(res.status,err);

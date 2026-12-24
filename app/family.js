@@ -49,8 +49,8 @@ const Family=(()=>{
   const signOut=()=>button('leave','登出','link');
   const remote=()=>!!who&&['student','parent'].includes(who.role);
   const tag=(label,kind='')=>`<span class="familyTag ${kind}">${e(label)}</span>`;
-  const places={login:'登入',register:'加入',recover:'重設密碼',code:'救援碼',privacy:'隱私說明',links:'家庭連結',parent:'家長中心',visit:'孩子的近況',settings:'帳號',admin:'邀請與用量',reports:'問題回報',reported:'我的回報'};
-  const screenOf=type=>['code','reports','reported'].includes(type)?'':Report.button('回報');
+  const places={login:'登入',register:'加入',recover:'重設密碼',code:'救援碼',privacy:'隱私說明',links:'家庭連結',parent:'家長中心',visit:'孩子的近況',settings:'帳號',admin:'邀請與用量',aiAdmin:'會員 AI 權限管理中心',reports:'問題回報',reported:'我的回報'};
+  const screenOf=type=>['code','reports','reported','aiAdmin'].includes(type)?'':Report.button('回報');
   // The on-screen keyboard can shrink the visible area without resizing the page.
   // Keep the active field and the submit bar inside that area, including in Safari.
   const viewport=window.visualViewport;
@@ -83,6 +83,7 @@ const Family=(()=>{
     });
   }
   function layout(type,title,detail,body,back=''){
+    if(screen==='aiAdmin'&&type!=='aiAdmin')aiAdmin.clear();
     screen=type;revoke();box.hidden=false;$('#app').hidden=true;
     const boarding=['register','login','recover','code'].includes(type);
     box.className=boarding?'boarding board-'+type:'';
@@ -267,11 +268,13 @@ const Family=(()=>{
     asked=0;refreshMe();
   }
   const answer=(id,done)=>Cloud.rpc('admin_answer',{report:id,reply:$('#reply-'+id)?.value||'',done});
+  const aiAdmin=createAIAdmin({box,layout,button,e,feedback,back:adminPage});
   async function adminPage(){
     owner=await Cloud.rpc('admin_view');
     const v=owner,open=v.invites.filter(i=>i.open);
     layout('admin','邀請與用量','只看得到暱稱和用量，看不到任何人的題目。',`
-      <section class="card familyLink"><h2>本月 AI 費用</h2><p>全站約 ${money(v.used)}，上限 ${money(v.cap)}。到了上限，所有人的 AI 會暫停到下個月。</p>
+      ${button('aiOpen','會員 AI 權限管理中心','primary wide','spark')}
+      <section class="card familyLink"><h2>本月 AI 用量（含預留）</h2><p>全站約 ${money(v.used)}，上限 ${money(v.cap)}。到了上限，所有人的 AI 會暫停到下個月。</p>
         <details><summary>調整全站上限</summary>${field('ownerCap','每月上限（美元）','type="number" min="0" max="500" step="1" inputmode="decimal" value="'+v.cap+'"')}
         ${button('ownerCap','儲存','soft')}</details></section>
       <section class="card familyLink"><h2>${icon('add')} 產生邀請碼</h2><div class="ownerForm">
@@ -283,8 +286,8 @@ const Family=(()=>{
           <div class="actions">${button('shareInvite:'+i.code,'傳給對方','soft')}${button('stopInvite:'+i.code,'停用','plain')}</div></div>`).join('')}</section>
       <section class="card familyLink"><h2>${icon('parent')} 會員 ${v.people.length} 人</h2>
         ${v.people.map(p=>`<div class="familyQuestion"><strong>${e(p.name)}</strong>　${p.role==='student'?'學生':'家長'}${p.active?'':'（已停用）'}
-          ${p.role==='student'?`<p>本月 AI ${money(p.used)} / ${money(p.cap)}${p.last?'　最後同步 '+new Date(p.last).toLocaleDateString('zh-TW'):''}</p>`:''}
-          <details><summary>管理</summary>${p.role==='student'?field('cap-'+p.id,'每月 AI 上限（美元）','type="number" min="0" max="50" step="0.5" inputmode="decimal" value="'+p.cap+'"')+button('memberCap:'+p.id,'儲存上限','soft'):''}
+          ${p.role==='student'?`<p>本月含預留 ${money(p.used)} / ${money(p.cap)}${p.last?'　最後同步 '+new Date(p.last).toLocaleDateString('zh-TW'):''}</p>${button('aiOpen:'+p.id,'管理 AI 與費用','soft','spark')}`:''}
+          <details><summary>管理</summary>${p.role==='student'?field('cap-'+p.id,'每月 AI 上限（美元）','type="number" min="0" max="50" step="0.01" inputmode="decimal" value="'+p.cap+'"')+button('memberCap:'+p.id,'儲存上限','soft'):''}
           ${p.id===who.id?'':button((p.active?'stopMember:':'startMember:')+p.id,p.active?'停用這個帳號':'恢復這個帳號','plain')}</details></div>`).join('')}</section>`,who.role==='parent'?'parent':'close');
   }
   async function alert(){
@@ -489,6 +492,8 @@ const Family=(()=>{
       return;
     }
     if(a==='admin'){await adminPage();return;}
+    if(a==='aiOpen'&&who.admin&&screen==='admin'){await aiAdmin.open(owner.people,id);return;}
+    if(a.startsWith('ai')&&who.admin&&screen==='aiAdmin'){await aiAdmin.act(a,id);return;}
     if(a==='ownerCap'||a==='memberCap'){
       const el=$(a==='ownerCap'?'#ownerCap':'#cap-'+id),n=el.valueAsNumber;
       if(!Number.isFinite(n)||!el.reportValidity())return;
@@ -620,7 +625,14 @@ const Family=(()=>{
       const [a,id]=b.dataset.family.split(':');
       run(()=>handle(a,id));
     });
+    box.addEventListener('input',aiAdmin.edit);
     box.addEventListener('change',ev=>{
+      if(ev.target.id==='aiMember'){
+        const id=ev.target.value;
+        // Keep selector and form in sync on a failed or cancelled switch.
+        ev.target.selectedIndex=[...ev.target.options].findIndex(o=>o.defaultSelected);
+        run(()=>handle('aiMember',id));return;
+      }
       if(ev.target.id==='alreadyAdult')$('#reviewMonth').hidden=ev.target.checked;
       const card=ev.target.closest('[data-pair]');if(card)selectGrant(card);
     });

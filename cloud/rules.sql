@@ -1,5 +1,7 @@
 -- 星域創世紀 cloud. Every table is closed to browsers. The site can only call the
 -- functions below, and each one works out who is asking from the sign-in itself.
+-- New installs: also apply ai-management.sql immediately after this base schema.
+-- Existing sites: apply only ai-management.sql, never replay this base schema.
 create schema if not exists private;
 revoke all on schema private from public, anon, authenticated;
 

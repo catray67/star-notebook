@@ -7,7 +7,7 @@ const url=file=>new URL(file,scope).href;
 const shell=url('./');
 const entries=new Set(['./','index','index.html','點兩下開始','點兩下開始.html'].map(url));
 const assets=new Set(['app/icon.png','app/style.css','app/offline.webmanifest','app/start.js','app/version.js',
-  'app/merge.js','app/cloud.js','app/demo.js','app/report.js','app/profiles.js','app/family.js',
+  'app/merge.js','app/cloud.js','app/demo.js','app/report.js','app/profiles.js','app/ai-admin.css','app/ai-admin.js','app/family.js',
   'app/boarding.css','app/first-steps.css','app/prologue/transport.svg',
   'app/scan.js','app/scan.css',
   'app/correction.js','app/correction.css','app/prologue/beacon.svg',

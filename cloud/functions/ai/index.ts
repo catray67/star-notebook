@@ -1,5 +1,5 @@
 // Passes a signed-in learner's request to the AI. The key stays here, on the server.
-// Prompts and photos are passed on and never stored or logged. Only the cost is kept.
+// Prompts and photos are passed on and never stored or logged. Only routing and metering data are kept.
 const env = (k: string) => Deno.env.get(k) ?? "";
 const base = env("SUPABASE_URL"), upstream = env("AI_BASE") || "https://api.openai.com/v1/";
 const secret = (() => {
@@ -12,20 +12,20 @@ const cors = (req: Request) => {
   const o = req.headers.get("origin") ?? "";
   return { "Access-Control-Allow-Origin": sites.includes(o) ? o : sites[0], "Access-Control-Allow-Headers": "authorization, apikey, content-type", "Access-Control-Max-Age": "86400", Vary: "Origin" };
 };
-const models: Record<string, string[]> = {
-  read: ["gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.3-astra", "gpt-6-sol"],
-  solve: ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6-astra", "gpt-6.2-sol"],
-  check: ["gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-sol", "gpt-6.3-astra"],
+const roles = new Map([["circled_questions", "read"], ["answer", "solve"], ["check", "check"],
+  ["same", "check"], ["lesson", "read"], ["review", "solve"]]);
+const fields: Record<string, string> = {
+  answer: "answer,explanation,problem,solvable", check: "my_answer,problem,same,solvable",
+  same: "same", lesson: "concept,hints,other_way,questions", review: "results",
 };
-// US dollars per million tokens, in and out.
-const price = (m: string) => /astra/.test(m) ? [8, 40] : /terra/.test(m) ? [1, 5] : /luna/.test(m) ? [.1, .5] : [2, 10];
-const jobs = ["circled_questions", "answer", "check", "same", "lesson", "review"];
-const at: Record<string, number> = { read: 0, solve: 0, check: 0 };
-// The free plan ends a request at 150 seconds. Stop a little earlier and say so.
 const limit = Number(env("AI_SECONDS") || 142) * 1000;
 
 function checked(b: any) {
-  if (!models[b?.role] || !["low", "medium", "high", "xhigh"].includes(b.effort) || !jobs.includes(b.name) || typeof b.schema !== "object") return null;
+  if (!roles.has(b?.name) || roles.get(b.name) !== b.role || !b.schema || b.schema.type !== "object") return null;
+  const keys = Object.keys(b.schema.properties || {}).sort();
+  if (b.name === "circled_questions") {
+    if (!keys.length || !keys.every(k => /^r[1-9]\d*$/.test(k)) || !b.schema.$defs?.question) return null;
+  } else if (fields[b.name] !== keys.join(",")) return null;
   if (!Array.isArray(b.content) || !b.content.length || b.content.length > 12) return null;
   const content = [];
   for (const c of b.content) {
@@ -33,36 +33,65 @@ function checked(b: any) {
     else if (c?.type === "input_image" && /^data:image\/jpeg;base64,/.test(c.image_url ?? "") && ["high", "original", "low", "auto"].includes(c.detail)) content.push({ type: "input_image", image_url: c.image_url, detail: c.detail });
     else return null;
   }
-  return { content, effort: b.effort === "xhigh" ? (env("AI_DEEP") || "high") : b.effort };
+  return content;
 }
-async function settle(ticket: string, usd: number) {
+
+async function internal(name: string, args: object) {
+  const r = await fetch(base + "/rest/v1/rpc/" + name, {
+    method: "POST", headers: own, body: JSON.stringify(args), signal: AbortSignal.timeout(10000),
+  });
+  if (!r.ok) { await r.body?.cancel(); throw Error("database"); }
+  return name === "ai_finish" ? r.body?.cancel() : r.json();
+}
+
+type Bill = { ticket: string; input: number; request: string | null };
+type InTime = <T>(p: Promise<T>) => Promise<T>;
+// Only sets money aside until the answer is measured, so a generous guess is enough.
+function roughly(content: any[], schema: unknown) {
+  return content.reduce((n, c) => n + (c.type === "input_image" ? 6000 : Math.ceil(c.text.length * 1.2)), Math.ceil(JSON.stringify(schema).length / 3) + 50);
+}
+function usage(u: any, counted: number) {
+  if (!u) return null;
+  const d = u.input_tokens_details ?? {}, writes = d.cache_write_tokens_details;
+  const value = { counted, input: u.input_tokens, output: u.output_tokens, cached: d.cached_tokens ?? 0,
+    write30: writes?.ttl_30m_tokens ?? (writes ? 0 : d.cache_write_tokens ?? 0),
+    write12: writes?.ttl_12h_tokens ?? 0, reasoning: u.output_tokens_details?.reasoning_tokens ?? 0 };
+  // An unfamiliar breakdown is charged at the ordinary cache-write rate instead of being left open.
+  if (d.cache_write_tokens != null && value.write30 + value.write12 !== d.cache_write_tokens) { value.write30 = d.cache_write_tokens; value.write12 = 0; }
+  if (value.cached + value.write30 + value.write12 > value.input) { value.cached = 0; value.write30 = value.input; value.write12 = 0; }
+  return Object.values(value).every(n => Number.isSafeInteger(n) && n >= 0 && n < 100000000) ? value : null;
+}
+async function settle(bill: Bill, result: string, reply?: any) {
+  const args = { p_ticket: bill.ticket, p_result: result, p_request: bill.request,
+    p_usage: !reply?.service_tier || reply.service_tier === "default" ? usage(reply?.usage, bill.input) : null,
+    p_served: reply?.model ?? null, p_response: reply?.id ?? null };
   for (let i = 0; i < 3; i++) {
-    const r = await fetch(base + "/rest/v1/rpc/ai_end", { method: "POST", headers: own, body: JSON.stringify({ ticket, usd: Math.round(usd * 1e5) / 1e5 }) }).catch(() => null);
-    if (r?.ok) { await r.body?.cancel(); return; }
+    try { await internal("ai_finish", args); return; } catch { /* idempotent */ }
   }
-  console.error("cost not saved");
+  console.error("AI settlement pending");
 }
-async function measure(body: ReadableStream<Uint8Array>, ticket: string, model: string, inTime: <T>(p: Promise<T>) => Promise<T>) {
+async function measure(body: ReadableStream<Uint8Array>, bill: Bill, inTime: InTime) {
   const reader = body.getReader(), dec = new TextDecoder();
-  let buf = "", usd = -1, seen = 0;
+  let buf = "", result = "interrupted", reply;
+  function consume(line: string) {
+    if (!line.startsWith("data:") || !/response\.(completed|incomplete|failed)/.test(line)) return;
+    try {
+      const event = JSON.parse(line.slice(5));
+      if (["response.completed", "response.incomplete", "response.failed"].includes(event.type)) {
+        result = event.type.slice(9); reply = event.response;
+      }
+    } catch { /* malformed frame, keep the hold if no usage follows */ }
+  }
   try {
     for (;;) {
       const { value, done } = await inTime(reader.read());
-      if (done) break;
-      seen += value.length;
-      buf += dec.decode(value, { stream: true });
-      const end = buf.lastIndexOf("\n");
-      if (end < 0) continue;
-      const part = buf.slice(0, end); buf = buf.slice(end + 1);
-      if (!/"type":\s*"response\.(completed|incomplete|failed)"/.test(part)) continue;
-      for (const line of part.split("\n")) {
-        if (!line.startsWith("data:") || !/"type":\s*"response\.(completed|incomplete|failed)"/.test(line)) continue;
-        const u = JSON.parse(line.slice(5)).response?.usage, [i, o] = price(model);
-        if (u) usd = (u.input_tokens * i + u.output_tokens * o) / 1e6;
-      }
+      buf += dec.decode(value, { stream: !done });
+      const lines = buf.split("\n"); buf = lines.pop() ?? "";
+      for (const line of lines) consume(line);
+      if (done) { consume(buf); break; }
     }
-  } catch { reader.cancel().catch(() => {}); /* cut off: charge the estimate below */ }
-  await settle(ticket, usd >= 0 ? usd : seen ? 0.2 : 0.05);
+  } catch { reader.cancel().catch(() => {}); /* cut off: the amount set aside is counted */ }
+  await settle(bill, result, reply);
 }
 
 Deno.serve(async (req) => {
@@ -77,51 +106,67 @@ Deno.serve(async (req) => {
   let raw: any, good: ReturnType<typeof checked>;
   try { raw = JSON.parse(text); good = checked(raw); } catch { return say(400, "bad"); }
   if (!good) return say(400, "bad");
-  // The database checks the sign-in and the allowance in one step.
-  const start = await fetch(base + "/rest/v1/rpc/ai_begin", { method: "POST", headers: { apikey: req.headers.get("apikey") || secret, Authorization: who, "Content-Type": "application/json" }, body: JSON.stringify({ kind: raw.name }) });
-  if (!start.ok) { const t = await start.text(); return say(start.status === 401 || /signed_out/.test(t) ? 401 : /denied/.test(t) ? 403 : 500, start.status === 401 || /signed_out/.test(t) ? "signed_out" : "denied"); }
-  const pass = await start.json();
-  if (pass.error) return say(pass.error === "busy" ? 429 : 402, pass.error);
-
+  // Authenticate the end user first. Browser fields never choose an account, price or cap.
+  const start = await fetch(base + "/rest/v1/rpc/me", { method: "POST",
+    headers: { apikey: req.headers.get("apikey") || "", Authorization: who, "Content-Type": "application/json" },
+    body: "{}" }).catch(() => null);
+  if (!start) return say(503, "busy");
+  if (!start.ok) return start.status === 401 || /signed_out/.test(await start.text()) ? say(401, "signed_out") : say(403, "denied");
+  const me = await start.json();
+  if (!me.id || me.role !== "student") return say(403, "denied");
   // Aborting does not always reach an answer that has started to arrive, so both readers also watch the clock.
   const stop = new AbortController();
   let ring = () => {};
   const late = new Promise<never>((_, no) => { ring = () => no(new Error("too_slow")); });
   late.catch(() => {});
-  const inTime = <T>(p: Promise<T>) => Promise.race([p, late]);
+  const inTime: InTime = (p) => Promise.race([p, late]);
   const timer = setTimeout(() => { ring(); stop.abort(); }, limit);
+  const post = (path: string, data: object) => fetch(upstream + path, { method: "POST", signal: stop.signal,
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + key }, body: JSON.stringify(data) });
+  const denied = (reason: string) => reason === "denied" ? say(403, reason) :
+    ["busy", "changed"].includes(reason) ? say(429, "busy") : say(402, reason);
+  let bill: Bill | null = null, streaming = false;
   try {
-    let res: Response | null = null, model = "";
-    for (; at[raw.role] < models[raw.role].length; at[raw.role]++) {
-      model = models[raw.role][at[raw.role]];
-      res = await fetch(upstream + "responses", { method: "POST", signal: stop.signal, headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
-        body: JSON.stringify({ model, store: false, stream: true, reasoning: { effort: good.effort }, max_output_tokens: 48000,
-          input: [{ role: "user", content: good.content }], text: { format: { type: "json_schema", name: raw.name, strict: true, schema: raw.schema } } }) });
-      if (res.ok) break;
-      const err = (await res.json().catch(() => ({}))).error ?? {}, note = String(err.code ?? err.type ?? "") + " " + String(err.message ?? "");
-      if (/model_not_found|does not have access to model|model .* does not exist/i.test(note) && at[raw.role] < models[raw.role].length - 1) continue;
-      clearTimeout(timer); await settle(pass.ticket, 0);
-      console.error("ai", res.status, String(err.code ?? err.type ?? "").slice(0, 60));
-      if (/quota|billing|insufficient|credits?|spending.limit|budget/i.test(note)) return say(402, "all");
-      if (res.status === 400 && /detail/i.test(note)) return say(400, "detail");
-      return say(res.status === 429 ? 429 : 502, res.status === 429 ? "busy" : "ai");
+    for (const fallback of [false, true]) {
+      const input = roughly(good, raw.schema);
+      const route = await internal("ai_plan", { p_member: me.id, p_kind: raw.name, p_deep: raw.effort === "xhigh", p_fallback: fallback, p_input: input });
+      if (route.error) return denied(route.error);
+      if (!route.ticket) return say(503, "busy");
+      bill = { ticket: route.ticket, input, request: null };
+      const payload = { model: route.model, reasoning: { effort: route.effort },
+        input: [{ role: "user", content: good }], text: { format: { type: "json_schema", name: raw.name, strict: true, schema: raw.schema } } };
+      const res = await post("responses", { ...payload, store: false, stream: true, service_tier: "default", max_output_tokens: 48000 });
+      bill.request = res.headers.get("x-request-id");
+      if (!res.ok) {
+        // Nothing was written, so nothing is charged.
+        await settle(bill, "rejected"); bill = null;
+        const err = (await res.json().catch(() => ({}))).error ?? {}, note = String(err.code ?? err.type ?? "") + " " + String(err.message ?? "");
+        if (route.fallback && /model_not_found|does not have access to model|model .* does not exist/i.test(note)) continue;
+        if (/quota|billing|insufficient|credits?|spending.limit|budget/i.test(note)) return say(402, "all");
+        if (res.status === 400 && /detail/i.test(note)) return say(400, "detail");
+        return res.status === 429 ? say(429, "busy") : say(502, "ai");
+      }
+      if (!res.body || !bill) throw Error("no stream");
+      const [out, count] = res.body.tee();
+      const job = measure(count, bill, inTime).finally(() => clearTimeout(timer));
+      streaming = true;
+      // deno-lint-ignore no-explicit-any
+      (globalThis as any).EdgeRuntime?.waitUntil?.(job);
+      const reader = out.getReader();
+      const relay = new ReadableStream<Uint8Array>({
+        async pull(c) {
+          try { const { value, done } = await inTime(reader.read()); if (done) c.close(); else c.enqueue(value); }
+          catch { reader.cancel().catch(() => {}); c.enqueue(new TextEncoder().encode('\n\ndata: {"type":"error","error":{"code":"too_slow"}}\n\n')); c.close(); }
+        },
+        cancel() { return reader.cancel(); },
+      });
+      return new Response(relay, { status: 200, headers: { ...head, "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store" } });
     }
-    if (!res?.ok || !res.body) { clearTimeout(timer); await settle(pass.ticket, 0); return say(502, "ai"); }
-    const [out, count] = res.body.tee();
-    const job = measure(count, pass.ticket, model, inTime).finally(() => clearTimeout(timer));
-    // deno-lint-ignore no-explicit-any
-    (globalThis as any).EdgeRuntime?.waitUntil?.(job);
-    const reader = out.getReader();
-    const relay = new ReadableStream<Uint8Array>({
-      async pull(c) {
-        try { const { value, done } = await inTime(reader.read()); if (done) c.close(); else c.enqueue(value); }
-        catch { reader.cancel().catch(() => {}); c.enqueue(new TextEncoder().encode('\n\ndata: {"type":"error","error":{"code":"too_slow"}}\n\n')); c.close(); }
-      },
-      cancel() { return reader.cancel(); },
-    });
-    return new Response(relay, { status: 200, headers: { ...head, "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store" } });
+    return say(502, "ai");
   } catch {
-    clearTimeout(timer); await settle(pass.ticket, 0.05);
-    return say(504, "too_slow");
+    if (bill && !streaming) await settle(bill, "interrupted");
+    return stop.signal.aborted ? say(504, "too_slow") : say(503, "busy");
+  } finally {
+    if (!streaming) clearTimeout(timer);
   }
 });

@@ -31,7 +31,7 @@ reset role;
 set role authenticated; select t.as_user('00000000-0000-4000-8000-0000000000ee');
 select t.fails($$select public.me()$$,'signed_out%','no membership');
 select t.fails($$select public.pull(0)$$,'signed_out%','no membership pull');
-select t.fails($$select public.ai_begin('x')$$,'signed_out%','no membership ai');
+select t.fails($$select public.ai_begin('x')$$,'permission denied%','no membership ai');
 select t.fails($$select * from public.items$$,'permission denied%','table closed');
 select t.fails($$select * from public.books$$,'permission denied%','table closed');
 select t.fails($$select * from private.links$$,'permission denied%','private closed');
@@ -103,19 +103,57 @@ select t.as_user('00000000-0000-4000-8000-0000000000c1'); select t.fails(format(
 select t.ok((select count(*) from storage.objects)=0,'18: photos closed');
 -- ai allowance
 select t.as_user('00000000-0000-4000-8000-00000000000a');
-select public.ai_begin('read')->>'ticket' as tick \gset
-select t.fails(format('select public.ai_end(%L,0)',:'tick'),'permission denied%','cannot settle own bill');
-reset role; set role service_role; select public.ai_end(:'tick',2.99); reset role; set role authenticated;
-select t.ok(public.ai_begin('read') ? 'ticket','still a little left');
-select t.ok(public.ai_begin('read')->>'error'='mine','own limit reached');
-select t.ok((public.me()->'ai'->>'used')::numeric>=3,'usage shown');
-select t.as_user('00000000-0000-4000-8000-0000000000c1'); select t.fails($$select public.ai_begin('x')$$,'denied%','parents have no ai');
-reset role; update private.settings set ai_month_usd=1; set role authenticated; select t.as_user('00000000-0000-4000-8000-00000000000b');
-select t.ok(public.ai_begin('read')->>'error'='all','site limit reached');
+select t.fails($$select public.ai_begin('read')$$,'permission denied%','old browser holds disabled');
+select t.fails($$select public.admin_ai_member('00000000-0000-4000-8000-00000000000a')$$,'denied%','cannot view admin ledger');
+select t.fails($$select public.ai_plan('00000000-0000-4000-8000-00000000000a','answer',false,false)$$,'permission denied%','cannot book own hold');
+reset role; set role service_role;
+-- Saving several questions at once must fit a US$3 allowance, and an answer that never arrives costs little.
+select t.ok((select count(*) filter(where p ? 'ticket')=12 from (select public.ai_plan('00000000-0000-4000-8000-00000000000a','answer',false,false,900) p from generate_series(1,12)) x),'twelve questions at once');
+select t.ok(public.ai_plan('00000000-0000-4000-8000-00000000000a','answer',false,false,900)->>'error'='busy','thirteenth waits');
+reset role; select public.ai_finish(ticket,'interrupted',null,null,null,null) from private.ai_use where member='00000000-0000-4000-8000-00000000000a' and state='pending';
+select t.ok((select max(usd)<0.2 and min(usd)>0 and bool_and(state='unknown') from private.ai_use where member='00000000-0000-4000-8000-00000000000a' and state<>'legacy'),'a lost answer counts a little');
+delete from private.ai_use where member='00000000-0000-4000-8000-00000000000a' and state<>'legacy';
+-- The last of the allowance: one request at a time, then it is used up.
+insert into private.ai_use(member,month,kind,usd,state,done) select '00000000-0000-4000-8000-00000000000a',private.month(),'answer',2.9-coalesce(sum(usd),0),'measured',true from private.ai_use where member='00000000-0000-4000-8000-00000000000a' and month=private.month();
+set role service_role;
+select public.ai_plan('00000000-0000-4000-8000-00000000000a','answer',false,false,900) as last \gset
+select t.ok(:'last'::jsonb ? 'ticket' and :'last'::jsonb->>'model'='gpt-6.3-astra','last one runs');
+select t.ok(public.ai_plan('00000000-0000-4000-8000-00000000000a','answer',false,false,900)->>'error'='busy','next one waits');
+select public.ai_finish((:'last'::jsonb->>'ticket')::uuid,'completed','{"input":900,"output":2000,"cached":0,"write30":0,"write12":0,"reasoning":1000,"counted":900}',null,null,null);
+select t.ok(public.ai_plan('00000000-0000-4000-8000-00000000000a','answer',false,false,900)->>'error'='mine','too little left');
+reset role; delete from private.ai_use where member='00000000-0000-4000-8000-00000000000a' and state<>'legacy'; set role service_role;
+select public.ai_plan('00000000-0000-4000-8000-00000000000a','answer',false,false,108000,'gpt-6.3-astra','medium')->>'ticket' as tick \gset
+reset role; set role authenticated;
+select t.fails(format('select public.ai_finish(%L,''rejected'',null,null,null,null)',:'tick'),'permission denied%','cannot settle own bill');
+reset role; set role service_role;
+select public.ai_finish(:'tick','completed','{"input":108000,"output":48000,"cached":0,"write30":108000,"write12":0,"reasoning":1000,"counted":108000}',null,null,null);
+select t.ok(public.ai_plan('00000000-0000-4000-8000-00000000000a','answer',false,false)->>'error'='mine','own limit reached');
+reset role; set role authenticated;
+select t.ok((public.me()->'ai'->>'used')::numeric=3,'usage shown');
+select t.as_user('00000000-0000-4000-8000-0000000000c1');
+select t.fails($$select public.admin_ai_member('00000000-0000-4000-8000-00000000000a')$$,'denied%','parent cannot view admin ledger');
+reset role; update private.settings set ai_month_usd=1; set role service_role;
+select t.ok(public.ai_plan('00000000-0000-4000-8000-00000000000b','answer',false,false)->>'error'='all','site limit reached');
 -- owner
 reset role; update public.members set admin=true where name='媽媽'; set role authenticated; select t.as_user('00000000-0000-4000-8000-0000000000c1');
 select t.ok(length(public.admin_invite('表姊家',4,3))=10,'new invite');
 select t.ok(jsonb_array_length(public.admin_view()->'people')=4 and public.admin_view()::text not like '%題幹%','owner sees usage, not questions');
+-- A member override is not a site default. Never let stale edits overwrite it.
+select t.ok(public.admin_ai_member('00000000-0000-4000-8000-00000000000a')#>>'{summary,total,measured}'='1','usage accounted once');
+select public.admin_set('month','',30);
+select t.ok(public.admin_ai_save('00000000-0000-4000-8000-00000000000b',0,3,4.50,
+  '{"circled_questions":{"model":"gpt-6.1-terra","effort":"high","cap":0.02},
+    "answer":{"model":null,"effort":null,"cap":null},"check":{"model":null,"effort":null,"cap":null},
+    "same":{"model":null,"effort":null,"cap":null},"lesson":{"model":null,"effort":null,"cap":0},
+    "review":{"model":null,"effort":null,"cap":null}}')->>'revision'='1','owner sets per-job controls');
+select t.ok(public.admin_ai_save('00000000-0000-4000-8000-00000000000b',0,3,5,'{}')->>'error'='changed','stale write blocked');
+select t.ok(public.admin_ai_member('00000000-0000-4000-8000-00000000000a')->'rules'='{}','other student unchanged');
+reset role; set role service_role;
+select t.ok(public.ai_plan('00000000-0000-4000-8000-00000000000b','lesson',false,false)->>'error'='feature','one feature off');
+select t.ok(public.ai_plan('00000000-0000-4000-8000-00000000000b','circled_questions',false,false)
+  @> '{"model":"gpt-6.1-terra","effort":"high","fallback":false}','pinned route');
+select t.ok(public.ai_plan('00000000-0000-4000-8000-00000000000b','circled_questions',false,false,4000) @> '{"model":"gpt-6.1-terra","effort":"high"}','small feature limit still works');
+reset role; set role authenticated;
 select public.admin_set('member','00000000-0000-4000-8000-00000000000b',0);
 select t.as_user('00000000-0000-4000-8000-00000000000b'); select t.fails($$select public.pull(0)$$,'signed_out%','stopped member');
 -- problem reports

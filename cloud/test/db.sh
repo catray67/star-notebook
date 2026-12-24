@@ -5,3 +5,4 @@ here=$(dirname "$0")
 dropdb --if-exists --force star && createdb star
 psql -q star -f "$here/stubs.sql" 2>&1 | grep -v "already exists" || true
 psql -q -v ON_ERROR_STOP=1 star -f "$here/../rules.sql"
+psql -q -v ON_ERROR_STOP=1 star -f "$here/../ai-management.sql"

@@ -119,7 +119,7 @@ await a.go('add');await a.see('.circleGuide');assert.equal(await a.l('#aiKey').c
 const [chooser]=await Promise.all([a.p.waitForEvent('filechooser'),a.click('[data-a="pickPage"]')]);
 await chooser.setFiles({name:'p.jpg',mimeType:'image/jpeg',buffer:Buffer.from(await sheet(a.p))});
 await a.see('[data-a="read"]');await a.click('[data-a="read"]');await a.see('[data-a="keep"]');await a.shot('07-AI讀好的題目');
-assert.equal(await a.l('section.item').count(),2);await a.click('[data-a="keep"]');await a.p.waitForFunction(()=>!document.querySelector('[data-a="keep"]'));await a.p.waitForTimeout(600);
+assert.equal(await a.l('section.item').count(),2);await a.click('[data-a="keep"]');await a.see('.receipt.ready');await a.go('home');
 await b.synced();
 await a.p.waitForFunction(async()=>{const s=await Vault.open('2026-12-24');return s.qs.filter(q=>q.doc?.ai&&q.id>4).every(q=>!q.issue&&q.more?.vs?.length===4);},null,{timeout:30000});
 await a.synced();await b.synced();await b.p.waitForTimeout(600);await a.synced();await b.synced();await alike(a,b,'answers arrive on the other device');
@@ -185,6 +185,29 @@ assert.equal(await c.p.evaluate(()=>Cloud.rpc('admin_view').then(()=>1,()=>0)),0
 assert.equal(await c.p.evaluate(id=>Cloud.getPhoto(id,'a'.repeat(32)).then(x=>x?1:0,()=>0),uid),0,'a friend cannot fetch another photo');
 await c.p.evaluate(()=>{});await m.click(m.f('parent'));await m.click(m.f('admin'));
 const friend=(await sql("select id from public.members where norm='遠航'"))[0].id;
+// Exercise the owner UI, the real relay and the per-member ledger together.
+assert.equal(await c.p.evaluate(id=>Cloud.rpc('admin_ai_member',{p_member:id}).then(()=>1,()=>0),friend),0);
+await m.click(m.f('aiOpen:'+friend));await m.see('#aiMember');await m.fits();
+assert.equal(await m.l('#model-lesson').isVisible(),false,'advanced settings are folded away');await m.click('.aiJobs>summary');await m.p.selectOption('#model-lesson','gpt-6.1-terra');await m.p.selectOption('#effort-lesson','high');
+await m.fill('#usd-lesson','0.20');await m.click(m.f('aiSave'));await m.see('#familyFeedback.successText');
+const askFriend=()=>c.p.evaluate(()=>AI.lesson({sub:'數學',passage:'',stem:'1+1',options:[],text:'答案：2'},[]).then(()=>'ok',e=>e.message));
+const startCalls=world.asks;
+assert.equal(await askFriend(),'ok');
+const writer=world.calls[startCalls];
+assert.equal(writer.name,'lesson');assert.equal(writer.model,'gpt-6.1-terra');assert.equal(writer.effort,'high');
+await m.click(m.f('aiCosts'));await m.see('.aiLine');await m.fits();
+await m.p.locator('.aiLine').filter({hasText:'提示與出新題'}).locator('summary').click();
+assert.match(await m.l('.aiCosts').innerText(),/US\$0\.013\b/);
+await m.click(m.f('aiRules'));await m.see('#aiMember');
+assert.equal(await m.l('#model-lesson').inputValue(),'gpt-6.1-terra');
+await m.fill('#usd-lesson','0');await m.click(m.f('aiSave'));await m.see('#familyFeedback.successText');
+const stopped=world.asks;
+assert.match(await askFriend(),/功能目前暫停/);assert.equal(world.asks,stopped);
+await m.p.selectOption('#aiMember',uid);
+await m.p.waitForFunction(id=>document.querySelector('#aiMember')?.value===id,uid);
+assert.equal(await m.l('#usd-lesson').inputValue(),'');
+await m.click(m.f('aiBack'));await m.see('#inviteNote');
+pass('owner: per-member controls, model, reasoning effort, ledger, feature stop and separation');
 await m.p.locator('.familyQuestion').filter({hasText:'遠航'}).locator('summary').click();await m.click('[data-family="stopMember:'+friend+'"]');await m.see('text=已停用');
 await c.p.evaluate(()=>Sync.run());await c.p.waitForFunction(()=>Sync.status().state==='lost');await c.see('.signAgain');await c.shot('16-需要重新登入');
 await c.click(c.f('login'));await c.fill('#familyPass','friend-pass-1');await c.click('#familyLogin [type=submit]');await c.see('#familyFeedback');assert.match(await c.l('#familyFeedback').innerText(),/停用/);
@@ -201,7 +224,7 @@ await a.go('book');await a.click('[data-a="detail:1"]');await a.click('header .r
 await a.click('[data-report="kind:1"]');await a.l('#reportQuestion').check();await a.click('[data-report=send]');await a.see('text=收到了');await a.click('#reportBox [data-report=close]');
 await a.c.setOffline(true);await a.click('header .reportBtn');await a.fill('#reportNote','沒網路時寫的');await a.click('[data-report=send]');await a.see('text=先幫你記下了');await a.click('#reportBox [data-report=close]');await a.c.setOffline(false);
 await a.p.waitForFunction(()=>!localStorage['star-outbox'],null,{timeout:15000});
-const g=await device('visitor');await g.open('#i=ABCDEFGH23');await g.see('#familyLogin');await g.p.locator('header .reportBtn:visible').first().click();await g.fill('#reportNote','邀請碼打不進去');await g.fill('#reportName','阿明');assert.equal(await g.l('#reportShot').count(),0);await g.shot('22-沒登入也能回報');await g.click('[data-report=send]');await g.see('text=收到了');
+const g=await device('visitor');await g.open('#i=ABCDEFGH23');await g.see('#familyLogin');await g.click('header .reportBtn');await g.fill('#reportNote','邀請碼打不進去');await g.fill('#reportName','阿明');assert.equal(await g.l('#reportShot').count(),0);await g.shot('22-沒登入也能回報');await g.click('[data-report=send]');await g.see('text=收到了');
 // A page without red circles is recorded by itself, with no content.
 await a.go('add');await a.see('.circleGuide');await a.l('#pages').setInputFiles({name:'b.jpg',mimeType:'image/jpeg',buffer:Buffer.from(await a.p.evaluate(async()=>{const c=document.createElement('canvas');c.width=600;c.height=800;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,600,800);const b=await new Promise(r=>c.toBlob(r,'image/jpeg'));return [...new Uint8Array(await b.arrayBuffer())];}))});
 await a.click('[data-a="read"]');await a.see('.scanPage [role=status]');await a.p.waitForTimeout(3000);await a.click('[data-a="dropPage:0"]');

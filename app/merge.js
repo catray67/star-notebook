@@ -104,6 +104,17 @@ const Merge=(()=>{
     out.color=three(b,m,t,'color');
     out.trial=!!(m.trial||t.trial);
     out.best=m.best&&t.best?Math.min(m.best,t.best):m.best||t.best||0;
+    // Finished drives are counted, the home keeps the latest choice of either device.
+    if(m.trips||t.trips){
+      const a=m.trips||{},z=t.trips||{},was=from.trips||{};out.trips={};
+      for(const k of new Set([...Object.keys(a),...Object.keys(z)]))
+        out.trips[k]=reset?Math.max(a[k]||0,z[k]||0):Math.max(0,(a[k]||0)+(z[k]||0)-(was[k]||0));
+    }
+    if(m.home||t.home){
+      const a=m.home||{},z=t.home||{},was=from.home;out.home={};
+      for(const k of new Set([...Object.keys(a),...Object.keys(z)]))
+        out.home[k]=was&&!reset?three(was,a,z,k)??'':z[k]||a[k]||'';
+    }
     return out;
   }
   // reset: the shared version cannot be trusted, so counters take the larger value.

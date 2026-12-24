@@ -106,6 +106,7 @@ const server=http.createServer(async(req,res)=>{
       }
       return say(404,{});
     }
+    if(p==='/openai/responses/input_tokens')return say(200,{input_tokens:world.cost.input_tokens});
     if(p==='/openai/responses'){
       const b=j();world.asks++;world.calls.push({model:b.model,name:b.text.format.name,effort:b.reasoning.effort,store:b.store,detail:b.input[0].content.filter(c=>c.type==='input_image').map(c=>c.detail).join(),text:b.input[0].content.map(c=>c.text||'').join('\n').slice(0,3000)});
       if(world.ai==='quota')return say(429,{error:{code:'insufficient_quota',message:'You exceeded your current quota, balance US$0.00'}});
