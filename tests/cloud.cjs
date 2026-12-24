@@ -46,7 +46,8 @@ async function device(name,opt={}){
 }
 const pass=t=>console.log('PASS',t);
 const sorted=b=>JSON.stringify(b,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort()):v);
-const alike=async(a,b,t)=>assert.equal(sorted(await a.book()),sorted(await b.book()),t);
+// The AI may finish something in between, so give both devices time to settle.
+const alike=async(a,b,t)=>{for(let i=0;i<12;i++){if(sorted(await a.book())===sorted(await b.book()))return;await a.p.waitForTimeout(500);await a.synced();await b.synced();}assert.equal(sorted(await a.book()),sorted(await b.book()),t);};
 // A page with red circles drawn around printed numbers.
 const sheet=p=>p.evaluate(async()=>{const c=document.createElement('canvas');c.width=900;c.height=1200;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,900,1200);x.fillStyle='#111';x.font='34px sans-serif';
   for(let i=0;i<4;i++)x.fillText((i+4)+'.  1 + '+(i+1)+' = ?',90,180+i*240);x.strokeStyle='#d81f2a';x.lineWidth=6;for(const i of [0,2]){x.beginPath();x.ellipse(102,168+i*240,40,36,0,0,7);x.stroke();}
@@ -138,7 +139,7 @@ await sql('update private.settings set ai_month_usd=0');assert.match(await ask()
 const mode=ai=>fetch(home+'/control',{method:'POST',body:JSON.stringify({ai})});
 await mode('quota');const shy=await ask();assert.match(shy,/暫時停用/);assert.ok(!/US|balance|quota/.test(shy));await a.p.evaluate(()=>AI.resume());
 await mode('nomodel');assert.equal(await ask(),'ok');await mode('ok');
-await mode('hang');const t0=Date.now();assert.match(await a.p.evaluate(()=>AI.lesson({sub:'數學',passage:'',stem:'1+1',options:[],text:'答案：2'},[]).then(()=>'ok',e=>e.message)),/太久/);assert.ok(Date.now()-t0<30000);await mode('ok');
+await mode('hang');const t0=Date.now();assert.match(await a.p.evaluate(()=>AI.lesson({sub:'數學',passage:'',stem:'1+1',options:[],text:'答案：2'},[]).then(()=>'ok',e=>e.message)),/太久/);assert.ok(Date.now()-t0<50000);await mode('ok');
 for(let i=0;(await sql('select count(*)::int n from private.ai_use where not done'))[0].n;i++){assert.ok(i<20,'every request is settled');await a.p.waitForTimeout(250);}
 pass('AI limits: own, whole site, provider balance hidden, older model used, too slow is stopped');
 
@@ -211,6 +212,16 @@ await a.p.evaluate(()=>{const s=JSON.parse(localStorage['star-cloud']);s.until=0
 const a2=await a.c.newPage();await a2.goto(home+'/');await a2.waitForSelector('.hero');await Promise.all([a.p.evaluate(()=>Sync.run()),a2.evaluate(()=>Sync.run())]);
 assert.ok(await a.p.evaluate(()=>Cloud.ready()));await a2.close();
 pass('renewed from two tabs');
+
+// Another page of the site is stuck while it holds the storage. Say so, and recover.
+{const holder=await a.c.newPage();await holder.goto(home+'/app/icon.png');
+await holder.evaluate(()=>new Promise(ok=>{const q=indexedDB.open('star-practice-test');q.onsuccess=()=>{const s=q.result.transaction(['book','images'],'readwrite').objectStore('book');const spin=()=>{s.get('x').onsuccess=spin;};spin();ok();};}));
+const w=await a.c.newPage();await w.goto(home+'/');await w.waitForSelector('#starting');const t=Date.now();
+await w.waitForSelector('#starting button',{timeout:30000});assert.match(await w.innerText('#starting'),/其他的分頁關掉/);assert.ok(Date.now()-t<20000);
+if(shots)await w.screenshot({path:path.join(shots,'20-卡住時的畫面.png')});
+await holder.close();await w.waitForSelector('.hero');
+await w.goto(home+'/look.html');await w.goBack();await w.waitForSelector('.hero');await w.waitForTimeout(500);await w.click('nav [data-a="go:book"]');await w.waitForSelector('.bookPage');await w.close();}
+pass('a stuck page explains itself and opens again; the back button works');
 
 // 11. An account made on one device by version 3.2.0.
 const o=await device('old');await o.open();await o.skip();

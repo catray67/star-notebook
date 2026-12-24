@@ -198,6 +198,8 @@ const Sync=(()=>{
   }
   async function run(){
     if(!host||!Cloud.session())return;
+    // A phone can freeze a hidden page halfway through a save, and then every other page waits for it.
+    if(document.hidden&&!working)return;
     if(Cloud.session().lost)return say('lost');
     if(working){again=true;return working;}
     clearTimeout(timer);due=0;
@@ -231,7 +233,7 @@ const Sync=(()=>{
     host=h;
     window.addEventListener('online',()=>{fails=0;kick(0);});
     window.addEventListener('pageshow',()=>kick(0));
-    document.addEventListener('visibilitychange',()=>kick(0));
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)kick(0);});
     setInterval(()=>{if(!document.hidden&&state!=='lost')kick(0);},45000);
     return run();
   }

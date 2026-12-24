@@ -41,9 +41,8 @@ const Vault=(()=>{
     if(value===null)store.delete(prefix+'note:'+key);else store.put(value,prefix+'note:'+key);
     tx.oncomplete=()=>ok();tx.onabort=()=>no(tx.error);
   });
-  async function connect() {
-    if(db)return profiles.restore();
-    db=await new Promise((ok,no)=>{
+  function request(){
+    return new Promise((ok,no)=>{
       const testing=navigator.webdriver && window.__WQ_TEST__;
       const req=indexedDB.open(testing?'star-practice-test':'star-practice-local-v1',1);
       req.onupgradeneeded=()=>{
@@ -54,6 +53,11 @@ const Vault=(()=>{
       req.onerror=()=>no(req.error);
       req.onblocked=()=>no(Error(conflict));
     });
+  }
+  async function connect() {
+    if(db)return profiles.restore();
+    // Safari sometimes never answers the first request. Ask again instead of waiting forever.
+    db=await Promise.race([request(),new Promise(r=>setTimeout(r,2500)).then(()=>db||request())]);
     db.onversionchange=()=>db.close();
     return profiles.restore();
   }
@@ -273,5 +277,5 @@ const Vault=(()=>{
     await profiles.check();
     return file;
   }
-  return {connect,profiles,note,open,commit,writeDraft,readDraft,persist,pack,asText,unpack,validate,photo,localPhoto,missing,photos};
+  return {connect,close:()=>db?.close(),profiles,note,open,commit,writeDraft,readDraft,persist,pack,asText,unpack,validate,photo,localPhoto,missing,photos};
 })();

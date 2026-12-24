@@ -367,14 +367,17 @@ dialog{padding:17px}.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:
 .circleGuide li::before{content:counter(mark);font-weight:700;font-size:14px;color:var(--accent);background:var(--light);border-radius:50%;line-height:26px;text-align:center;align-self:start}
 .circleGuide li>svg{justify-self:center;color:var(--accent)}
 .circleGuide strong span,.scanPage .redPen{color:#b62640}
-.circleGuide p,.scanInstructions p,.scanInstructions label span{font-size:14px;line-height:1.55;color:#58617b;font-weight:400}
+.circleGuide p,.scanInstructions p{font-size:14px;line-height:1.55;color:#58617b;font-weight:400}
 .circleGuide p{margin-top:3px}
 .circleGuide .actions{justify-content:center;margin:10px 0 0}
 .circleGuide .actions button{flex:1;max-width:210px;padding-inline:8px}
 .markSample{white-space:nowrap;text-align:center;border:1px solid var(--line);padding:11px 0;background:#fafbfe;border-radius:9px;font:16px/1.2 Georgia,serif}
 .markSample b{position:relative;display:inline-block;font-weight:400;margin:0 3px}
 .markSample b::after{content:"";position:absolute;inset:-4px -5px;border:2px solid #ce2841;border-radius:56% 48% 49% 52%;transform:rotate(-14deg)}
-.scanInstructions label{font-size:17px;font-weight:700}
+.scanInstructions label{font-size:17px;font-weight:700;display:block;line-height:1.5}
+.scanInstructions label span{font-size:16px;font-weight:600;color:#4b5470;display:inline-block}
+.circleGuide li.scanInstructions{grid-template-columns:26px 1fr}
+.circleGuide .scanInstructions label{font-size:inherit}
 .scanInstructions textarea{margin:9px 0 6px;font-size:16px;line-height:1.5}
 .scanPage .pagebox img{object-fit:contain;background:#f8f9fc}
 .scanPage .pagebox:only-child{grid-column:1/-1;display:flex;align-items:center;gap:12px}
@@ -629,3 +632,7 @@ dialog.chapter{position:fixed;inset:0;overflow:hidden;width:100%;max-width:none;
 .privacyText h2:not(:first-child){margin-top:22px}
 .familyPage form>.danger{width:100%}
 .signAgain{margin-top:var(--gap)}
+.joinCard{margin-top:var(--gap)}
+.joinCard p{margin:8px 0 0}
+.joinCard .actions{margin-top:14px}
+#starting p{margin-top:14px;line-height:1.8}

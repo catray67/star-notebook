@@ -579,7 +579,7 @@
   // Reflect the existing queue, including any paused attempt. Never reschedule
   // or consume a new question just to display the home page.
   function situation(waiting,fix){
-    if(!s.qs.length)return ['這裡還是一片荒地。訂正第一題，運輸艙就能找到你。','收第一題','go:add','camera'];
+    if(!s.qs.length)return ['這裡還是一片荒地。訂正第一題，運輸艙就能找到你。',AI.ready()?'拍考卷，AI 讀題':'收第一題','go:add','camera'];
     if(C.isRest(s,day))return ['今天休息，弧光灣會等你回來。','看看弧光灣','go:city','city'];
     if(s.run||s.daily?.started)return ['上次練到的地方已經留好了。','繼續練習','start','book'];
     const daily=C.plan(s,day);
@@ -618,7 +618,7 @@
         <div class="intro">
           <div class="dateline"><span id="now">現在的情況</span><i></i>${md(day)}　星期${weekday[C.dow(day)]}</div>
           <h1>${status}</h1>
-          <div class="buttons">${btn(action,label,'gold',symbol)}</div>
+          <div class="buttons">${btn(action,label,'gold',symbol)}${AI.ready()&&action!=='go:add'?btn('go:add','AI 讀題','glass','spark'):''}</div>
         </div>
         <div class="lamps">${icon('bulb',17)} 弧光灣　已亮燈 ${lit} 盞</div>
       </section>
@@ -627,6 +627,9 @@
         ${action!=='drive'?driveButton('link'):''}
         ${action!=='go:city'?btn('go:city','我的世界','link','city'):''}
       </div>
+      ${!member()&&!AI.ready()?`<section class="card aicard joinCard"><h2>${icon('spark')} 登入就有 AI 讀題</h2>
+        <p>拍下考卷，AI 幫你讀題、寫解析，隔天再出新題。手機和電腦的題目也會同步。</p>
+        <div class="actions"><button type="button" class="primary" data-family="login">登入</button><button type="button" class="soft" data-family="register">用邀請碼加入</button></div></section>`:''}
       <div class="dailyLine"><span>每日一句</span><p>${esc(dailyMessage(day))}</p></div>
       ${waiting?`<p class="note">${icon('spark',16)} ${aiTrouble?esc(aiTrouble):'AI 正在寫 '+waiting+' 題的解析，寫好就會排進練習。'}</p>`:''}
       ${!empty&&fix&&action!=='fixes'?btn('fixes',`<span>有 ${fix} 題待修理</span> <small>前往補照片或答案</small>${icon('right',16)}`,'repair','fix'):''}
@@ -706,17 +709,14 @@
         <li><div><strong>只想練一小題？</strong><p>只圈小題號，例如（1）。</p></div>
           <div class="markSample" aria-hidden="true">8. <b>(1)</b> (2)</div></li>
         <li><div><strong>拍下完整題目</strong><p>選項和圖表也要拍清楚。</p></div>${icon('camera',26)}</li>
+        ${AI.ready()?`<li class="scanInstructions">${instructionField()}</li>`:''}
       </ol>
       ${!scan.pages.length&&AI.ready()?`<div class="actions">${btn('snapPage','拍考卷','primary','camera')}${btn('pickPage','選照片','soft','photo')}</div>`:''}
     </section>`;
   }
-  function scanInstructions(){
-    return `<section class="card scanInstructions">
-      <label for="scanInstruction">給 AI 的補充說明 <span>（選填）</span></label>
+  const instructionField=()=>`<div><label for="scanInstruction">給 AI 的補充說明<span>（有特殊需求時選填）</span></label>
       <textarea id="scanInstruction" maxlength="300" rows="2" aria-describedby="scanScope" placeholder="例如：第 8 題只收（1），保留附圖。">${esc(scan.instruction||'')}</textarea>
-      <p id="scanScope">只套用在這次的紅圈題。留空就照紅圈讀取，請勿填寫個資。</p>
-    </section>`;
-  }
+      <p id="scanScope">只套用在這次的紅圈題。留空就照紅圈讀取，請勿填寫個資。</p></div>`;
   function scanPage(){
     if(!AI.ready())return heading('存錯題','不用 AI 也能存題和複習。')+
       `<section class="card">${btn('manualAdd','拍照或選照片存題','primary','camera')}
@@ -725,17 +725,17 @@
     if(reading)return heading('只讀紅圈題','大約需要 30 秒到 2 分鐘，請不要關掉這一頁。')+
       `<section class="card reading"><div class="pulse">${icon('spark',44)}</div><strong id="readCount">${esc(reading)}</strong></section>`;
     if(scan.items?.length&&scan.mode===scanMode)return review();
-    return heading('存錯題',scan.pages.length?'':'AI 只讀紅筆圈起來的題目。')+
+    return heading('AI 讀題',scan.pages.length?'':'用紅筆圈住題號，拍照後 AI 只讀圈起來的題目。')+
       `<input hidden id="pages" type="file" accept="image/*" multiple>
       ${scanHint?`<p class="note reminder" role="status">${esc(scanHint)}</p>`:''}
       ${scan.items&&scan.mode!==scanMode?'<p class="note">上次的照片還在。重新讀取成功後，紅圈題會取代上次未存的整頁清單。</p>':''}
-      ${scan.pages.length?`${scanInstructions()}<section class="card"><h2>已加入 ${scan.pages.length} 張</h2>
+      ${scan.pages.length?`<section class="card scanInstructions">${instructionField()}</section><section class="card"><h2>已加入 ${scan.pages.length} 張</h2>
         <p>請確認已用<strong class="redPen">紅筆圈住題號</strong>，並裁掉或塗掉<strong>姓名、班級、座號</strong>。有紅圈的整張照片和補充說明會一起傳給 OpenAI。</p>
         <div class="pagesrow">${scan.pages.map((p,i)=>`<div class="pagebox">${image('scan'+i,'考卷第 '+(i+1)+' 張')}<div class="mini">
           ${btn('cropPage:'+i,'裁掉姓名','soft','crop')}${ib('dropPage:'+i,'移除這張','trash')}</div></div>`).join('')}</div>
         <div class="actions">${btn('snapPage','再拍一張','soft','camera')}${btn('pickPage','再選照片','soft','photo')}</div></section>
         <div class="savebar"><span>姓名都去掉了嗎？</span>${btn('read','去掉了，開始讀題','primary','spark')}</div>`:
-      `${circleGuide()}${scanInstructions()}<p class="other">${btn('manualAdd','不用 AI，直接存照片','link')}</p>`}`;
+      `${circleGuide()}<p class="other">${btn('manualAdd','不用 AI，直接存照片','link')}</p>`}`;
   }
   function review(){
     const list=scan.items,selected=list.filter(x=>x.on),n=selected.length;
@@ -814,7 +814,8 @@
   // Runs behind the screen. Each finished answer is saved by itself, so closing the page loses nothing.
   let solving=false;
   async function quiet(fn){
-    while(busy)await new Promise(r=>setTimeout(r,120));
+    // A phone can freeze a hidden page halfway through a save. Wait until it is back in view.
+    while(busy||apple&&document.hidden)await new Promise(r=>setTimeout(r,120));
     busy=background=true;
     try{return await fn();}finally{busy=background=false;}
   }
@@ -1758,9 +1759,20 @@
       resumeDay();
       if(!document.hidden)solveAll();
       if(page!=='practice'||busy)return;
-      if(document.hidden){tally();started=0;safe(()=>change(()=>{}));}
+      if(document.hidden){tally();started=0;if(!apple)safe(()=>change(()=>{}));}
       else started=lastTick=performance.now();
     });
+    // Only one page of this site should hold the notebook. An idle hidden one lets go.
+    let asleep=false;
+    const tabs=typeof BroadcastChannel==='function'?new BroadcastChannel('star-open'):null;
+    if(tabs){
+      tabs.onmessage=()=>{if(document.hidden&&!busy&&!reading&&!solving&&!draft&&page!=='drive'){asleep=true;Vault.close();}};
+      tabs.postMessage('open');
+    }
+    document.addEventListener('visibilitychange',()=>{if(asleep&&!document.hidden)location.reload();});
+    // The back button can bring back a stopped page. Start it again instead.
+    window.addEventListener('pagehide',e=>{if(e.persisted)Vault.close();});
+    window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
     setInterval(()=>{
       resumeDay();
       if(started && !busy && performance.now()-lastTick>15000){
