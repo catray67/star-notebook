@@ -110,7 +110,7 @@
 .practicePage .typed{font-size:19px;line-height:1.8}
 .practicePage .options{gap:8px;margin-top:14px}
 .practicePage .option{display:flex;padding:9px 13px;font-size:18px;min-height:52px;line-height:1.55;gap:11px}
-.practicePage .option>span{overflow-x:auto;scrollbar-width:thin}
+.practicePage .option>span{overflow-x:auto;overflow-y:hidden;padding-block:3px;scrollbar-width:thin}
 .practicePage .option.good>svg{color:#0b7153}
 .practicePage .option.bad>svg{color:#a53248}
 .practicePage .option b{font-size:15px;width:30px;height:30px}
