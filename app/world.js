@@ -156,11 +156,14 @@ function trip(own,input,opt) {
     tick+=dt;
     if(tick>=.08||over) {
       tick%=.08;
-      opt.onTick?.({time,power,cell,speed:car.v*3.6,phase,going,over});
+      // Read only. Navigation follows actual positions, even after braking or a rescue.
+      const toSplit=phase?car.x-JOIN:SPLIT-car.x;
+      opt.onTick?.({time,power,cell,speed:car.v*3.6,phase,going,over,
+        turning:turn>0,low:car.low,toSplit,position:(car.x-WEST)/(EAST-WEST)});
     }
     if(over)opt.onFinish?.({time,power,cell,run});
   }
-  return {step,rescue,car,get time(){return time;},get phase(){return phase;},get turning(){return turn>0;}};
+  return {step,rescue,car,get time(){return time;},get phase(){return phase;},get turning(){return turn>0;},get delivered(){return over;}};
 }
 function scenicCar(seconds) {
   const speed=3.26,leg=(EAST-WEST)/speed,turn=2;
@@ -1165,7 +1168,7 @@ function paths(ctx){
     tube(u,1.61,z,.104,3.56,P.steel);
     box(u,3.42,z,.264,2.09,4.039,midnight,.106);
     kit.sign(b,u-d*.146,3.93,z,3.826,.907,d===1?'↖  平  路':'平  路  ↗','#9affed',null,ry);
-    kit.sign(b,u-d*.146,2.986,z,3.826,.907,d===1?'↑  東  站':'車  庫  ↑','#ffd689',null,ry);
+    kit.sign(b,u-d*.146,2.986,z,3.826,.907,d===1?'↑  東  站':'起  點  ↑','#ffd689',null,ry);
   }
   if(state.trace?.length>1){
     // Pale mineral slab carries a scaled drawing of the last record.
@@ -1190,7 +1193,9 @@ const warmWhite=0xffde95;
 
 function streetlights(ctx){
   const {state,P,kit}=ctx;
-  const lamps=[[-47,false,1],[-32,false,1],[-23,false,1],[-53,false,-1],[-38,false,-1],[-27,false,-1]];
+  // The first real street lamp is on the station side of the road, visible
+  // between the parked rover and the amber beacon.
+  const lamps=[[-31,false,-1],[-32,false,1],[-23,false,1],[-53,false,-1],[-38,false,-1],[-27,false,-1]];
   for(const x of [-11,-1,10,22,35,46,57,67]){
     lamps.push([x,false,1]);
     if(x>-12&&x<26)lamps.push([x,true,-1]);
@@ -1228,6 +1233,7 @@ function township(renderer,scene,kit,state,opt){
   const ctx={scene,groundScene:scene,kit,state,P,K,random,growth,flow,drive,demo,moving};
   const snapshot=progress(state);
   ctx.landing=!!opt.landing&&!drive&&!demo&&snapshot.n===1;
+  ctx.dock=!!opt.base&&!drive&&!demo&&snapshot.n>0&&!snapshot.own.garage;
   const initial=demo?sampleAt(clamp(Math.round(opt.initial||0),0,96)):snapshot;
   let n=-1,now=0,goal=0,from=0,began=0,duration=0;
   function reveal(batch,key){
@@ -1267,13 +1273,18 @@ function township(renderer,scene,kit,state,opt){
     now=time;
     if(duration)growth.value=mix(from,goal,smooth(0,duration,time-began));
     let building=false;
-    for(const l of layers)if(l.up&&time-l.first<(ctx.landing?3.34:1.55)){
-      const d=(time-l.first)/(ctx.landing?2.15:1);
-      const scale=.004+.996*smooth(ctx.landing?.22:0,.66,d);
+    for(const l of layers)if(l.up&&time-l.first<(ctx.landing?7.2:1.55)){
+      const d=time-l.first;
+      const scale=.004+.996*(ctx.landing?smooth(4.85,6.15,d):smooth(0,.66,d));
       if(l.landing){
-        const v=1-smooth(0,1.23,d);
-        l.group.position.y=19*v*v;
+        if(ctx.landing){
+          // Brake, align with the beacon, then let the landing gear take the weight.
+          const v=1-smooth(.28,4.84,d);
+          l.group.position.set(-3.9*(1-smooth(1.05,3.9,d)),
+            18.6*v-.12*sin(PI*sat((d-4.84)/.46)),0);
+        }else l.group.position.y=19*(1-smooth(0,1.23,d))**2;
       }else{
+        if(ctx.landing)l.group.visible=d>=4.85;
         l.group.scale.y=scale;
         l.group.position.y=(1-scale)*l.floor;
       }
@@ -1434,7 +1445,7 @@ function windowsOf(ctx){
   const scene=ctx.landing?new T.Group():ctx.scene;
   if(ctx.landing){
     ctx.scene.add(scene);
-    ctx.moving.push(t=>{scene.visible=t>.47;scene.scale.y=.004+.996*smooth(.22,.66,t/2.15);});
+    ctx.moving.push(t=>{scene.visible=t>4.85;scene.scale.y=.004+.996*smooth(4.85,6.15,t);});
   }
   const frames=kit.batch(scene),tracker=reveal(frames,'bays');
   const mat=kit.keep(new T.MeshBasicMaterial({color:0xffffff}));
@@ -1500,7 +1511,7 @@ function windowsOf(ctx){
     flash=-90;
     if(animate&&s.n){
       const {x,y,z,a}=bay(s.n-1);
-      flash=now+(ctx.landing?2.27:0);light.position.set(x+1.26*sin(a),y,z+1.26*cos(a));
+      flash=now+(ctx.landing?6.2:0);light.position.set(x+1.26*sin(a),y,z+1.26*cos(a));
       ring.position.set(x+.64*sin(a),y,z+.64*cos(a));ring.rotation.y=a;
     }
   });
@@ -1564,7 +1575,7 @@ function lander(ctx){
     b.box(...pt(3.074,1.943),.364,.165,.482,warmWhite,.05,'light',a);
     b.glow(...pt(3.219,1.946),1.871,flame,.7);b.pool(...pt(3.44,.016),4.136,3.764,flame);
   }
-  if(!ctx.demo){b.shadow(x,-.024,z,13,12);b.shadow(x,-.02,z,9,8);}
+  if(!ctx.demo&&!ctx.landing){b.shadow(x,-.024,z,13,12);b.shadow(x,-.02,z,9,8);}
   if(ctx.demo||ctx.landing){
     // The capsule carries the descent plumes. Dust expands on the valley floor.
     const burn=new T.Group(),dust=new T.Group();ctx.scene.add(burn);
@@ -1587,12 +1598,12 @@ function lander(ctx){
       plume.plane(cos(a)*d,r()*.73,sin(a)*d,3.66+r()*2.43,2.33+r()*2.13,0xffffff,haze,r()*.61);
     }
     plume.done(false);
-    ctx.moving.push(()=>{
+    ctx.moving.push(t=>{
       const h=ctx.scene.position.y;
       burn.visible=ctx.scene.visible&&h>.15;
-      dust.visible=ctx.scene.visible&&h>.001&&h<9;
+      dust.visible=ctx.scene.visible&&h<9&&(ctx.landing?t<5.86:h>.001);
       if(dust.visible){
-        const q=1-Math.pow(h/9,.32);
+        const q=ctx.landing?smooth(2.65,5.86,t):1-Math.pow(h/9,.32);
         dust.scale.setScalar(.45+1.47*q);
         haze.opacity=.84*sin(q*PI);
       }
@@ -1706,8 +1717,52 @@ function toolsFor(ctx){
   return {solar,silos,hanger,mast};
 }
 
+// Arc Bay's public station. Its amber light isn't one of the street lamps.
+// The lander, the ramp and the borrowed rover share a location in every view.
+function southBank(ctx){
+  const {kit,scene,P,landing,moving,initial}=ctx;
+  if(ctx.demo||!initial.n)return;
+  const x=-27.7,z=26.26;
+  const b=kit.batch(scene),amber=0xffb638;
+  b.shadow(x,-.05,z,4.2,3.3);
+  b.tube(x,.16,z,1.05,.55,P.steel,'matt',8,.83);
+  b.tube(x,.61,z,.68,.48,ivory,'satin',8,.79);
+  b.tube(x,1.9,z,.39,2.27,P.steel,'matt',10,.61);
+  for(const h of [1.09,2.42,2.65,2.86])b.tube(x,h,z,.425,.111,amber,'satin',10);
+  for(let i=0;i<4;i++){
+    const a=TAU*(i+.5)/4,dx=sin(a),dz=cos(a);
+    b.pole([x+.22*dx,1.78,z+.22*dz],[x+dx,.03,z+dz],.102,titan);
+    b.pole([x+.68*dx,3.12,z+.68*dz],[x+.68*dx,3.91,z+.68*dz],.051,P.steel);
+  }
+  for(const y of [3.06,3.93]){
+    b.tube(x,y,z,.934,.213,P.steel,'matt',12,.85);
+    b.tube(x,y+.092,z,.817,.084,amber,'light',12);
+  }
+  b.tube(x,4.122,z,.724,.26,ivory,'satin',12,.42);
+  b.tube(x,3.498,z,.622,.88,0xfff6af,'light',16);
+  b.glow(x,3.5,z,6.48,amber,1);b.glow(x,3.5,z+.25,3.25,0xfff086,1);
+  b.pool(x,-.028,z,7.2,6.22,amber);
+  b.done();
+  if(initial.n>5)return;
+  // A hinged ramp rests on the sand. These are public facilities, even at 0 materials.
+  const ramp=new T.Group();scene.add(ramp);ramp.position.set(-35,1.53,23.94);
+  const r=kit.batch(ramp);
+  r.box(0,0,2.47,2.7,.14,4.94,titan,.055);
+  for(let j=0;j<13;j++)r.box(0,.091,.26+.364*j,2.34,.057,.17,P.steel);
+  for(const d of [-1,1]){
+    r.box(d*1.35,.105,2.47,.13,.3,4.94,P.mark,.057);
+    for(let i=0;i<4;i++)r.box(d*1.35,.27,.74+1.19*i,.091,.03,.52,warmWhite,0,'light');
+  }
+  r.done();
+  const open=t=>{
+    ramp.visible=!landing||t>=5.46;
+    ramp.rotation.x=landing?mix(-1.36,.338,smooth(5.46,6.98,t)):.338;
+  };
+  open(0);if(landing)moving.push(open);
+}
 function city(ctx){
   const {layer,kit,scene,P,drive,moving,demo}=ctx;
+  southBank(ctx);
   windowsOf(ctx);
   // The starter capsule retracts into the life support installation at 20.
   layer(s=>s.n>=1&&s.n<20,lander,{landing:true});
@@ -1917,19 +1972,31 @@ function start(host,state={},opt={}) {
     renderer.setSize(px,py,false);
     dirty=true;return true;
   }
-  function compose(car) {
+  // The signal gets its own shot before cutting to the descending capsule.
+  const signalTime=1.62;
+  function compose(car,film) {
     const wide=smooth(.52,1.64,aspect);
-    if(top){
+    if(job?.delivered&&ctx.count()){
+      camera.fov=43;
+      camera.position.set(-34,8.7,49+Math.max(0,1.62-aspect)*18);
+      camera.lookAt(-36.72,2.17,26.6);
+    }else if(top){
       camera.fov=54;
       const h=clamp(30/aspect,32,65);
       camera.position.set(car.x,h+car.y*.38,car.z+2);
       camera.lookAt(car.x,0,car.z);
-    }else if(opt.landing&&!drive){
-      // Follow the capsule down, then settle into the valley at the new window.
-      const easeOut=smooth(0,2.6,time);
-      camera.fov=47;
-      camera.position.set(-37+easeOut*2,10.8+10*(1-easeOut),18.8+mix(29,20,easeOut)+Math.max(0,1-aspect)*9);
-      camera.lookAt(-35,4.15+14*(1-easeOut),18.8);
+    }else if(ctx.landing&&film<0){
+      camera.fov=45;
+      camera.position.set(-29.3+.5*time,4.4,34.23+.87*time);
+      camera.lookAt(-28.67,2.58,26.26);
+    }else if(ctx.landing||ctx.dock){
+      // Approach from the south. Pull back for the ramp and the rover.
+      const v=ctx.landing?1-smooth(.28,4.84,film):0;
+      const sweep=ctx.landing?1-smooth(3.5,7.36,film):0;
+      const wideBack=Math.max(0,1.33-aspect)*13;
+      camera.fov=49;
+      camera.position.set(-31-10*sweep,7.36+4.9*v,43.7+wideBack-4.8*sweep);
+      camera.lookAt(-34.46-4.3*v,2.77+16.81*v-.92*wide*(1-sweep),21.4-2.6*sweep);
     }else if(!drive){
       const arc=(opt.preview?.041:.112)*sin(time*.071);
       const theta=mix(-.055,-.112,wide)+arc;
@@ -1963,16 +2030,24 @@ function start(host,state={},opt={}) {
       Object.assign(car,{x,z:ordinate(x),y:height(x),h:yaw(x,false),v:.737*cos(a),low:false});
       rotation=5.38*sin(a)/.631;
     }
-    model.root.visible=drive||(ctx.count()>0&&(ctx.demo?ctx.count()>=10:!!state.own?.garage));
+    const film=ctx.landing?time-signalTime:time;
+    const parked=(ctx.landing||ctx.dock)&&!state.own?.garage;
+    if(parked){
+      const roll=ctx.landing?smooth(6.05,7.56,film):1;
+      Object.assign(car,{x:-43.92+4.85*roll,y:-.147,z:27.44,h:.14,v:0,low:false});
+      rotation=4.85*roll/.631;
+    }
+    model.root.visible=parked?(!ctx.landing||film>=6.05):drive||(ctx.count()>0&&(ctx.demo?ctx.count()>=10:!!state.own?.garage));
     model.pose(car,rotation,drive?!!job.phase:car.low,input.brake>0||keys.brake,input.steer+(keys.right?1:0)-(keys.left?1:0));
     if(rival){
       const p=sampleTrip(state.ghost,job.time);
       rival.root.visible=!!p&&job.time>.12&&Math.hypot(p.x-car.x,p.z-car.z)>1.3;
       if(rival.root.visible)rival.pose(p,rotation);
     }
-    ctx.update(time);
-    compose(car);sky.update(renderer,time);
+    ctx.update(Math.max(0,film));
+    compose(car,film);sky.update(renderer,time);
     renderer.render(scene,camera);dirty=false;
+    if(ctx.landing&&opt.onLanding)opt.onLanding(film);
   }
   function active(){return !dead&&!lost&&!paused&&visible&&!document.hidden;}
   function frame(now) {

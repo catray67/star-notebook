@@ -51,13 +51,50 @@ const Family=(()=>{
   const tag=(label,kind='')=>`<span class="familyTag ${kind}">${e(label)}</span>`;
   const places={login:'登入',register:'加入',recover:'重設密碼',code:'救援碼',privacy:'隱私說明',links:'家庭連結',parent:'家長中心',visit:'孩子的近況',settings:'帳號',admin:'邀請與用量',reports:'問題回報',reported:'我的回報'};
   const screenOf=type=>['code','reports','reported'].includes(type)?'':Report.button('回報');
+  // The on-screen keyboard can shrink the visible area without resizing the page.
+  // Keep the active field and the submit bar inside that area, including in Safari.
+  const viewport=window.visualViewport;
+  function fitForm(){
+    const report=$('#reportBox[open]');
+    const surface=report||(!box.hidden&&box.classList.contains('boarding')?box:null);
+    if(!surface||!viewport)return;
+    if(viewport.scale!==1){
+      surface.style.removeProperty('--viewTop');
+      surface.style.removeProperty('--viewHeight');
+      return;
+    }
+    surface.style.setProperty('--viewTop',viewport.offsetTop+'px');
+    surface.style.setProperty('--viewHeight',viewport.height+'px');
+    const el=document.activeElement;
+    if(!surface.contains(el)||!el.matches('input,textarea'))return;
+    const scroller=report?.querySelector('.reportBody')||surface;
+    const field=el.getBoundingClientRect(),area=scroller.getBoundingClientRect();
+    const footer=report?0:(surface.querySelector('.boardSubmit')?.offsetHeight||0);
+    const bottom=area.bottom-footer-8;
+    if(field.bottom>bottom||field.top<area.top+4){
+      scroller.scrollTop+=field.top-area.top-Math.max(4,(bottom-area.top-field.height)/2);
+    }
+  }
+  if(viewport){
+    viewport.addEventListener('resize',fitForm);
+    viewport.addEventListener('scroll',fitForm);
+    document.addEventListener('focusin',ev=>{
+      if(ev.target.closest('.boarding,#reportBox'))requestAnimationFrame(fitForm);
+    });
+  }
   function layout(type,title,detail,body,back=''){
     screen=type;revoke();box.hidden=false;$('#app').hidden=true;
+    const boarding=['register','login','recover','code'].includes(type);
+    box.className=boarding?'boarding board-'+type:'';
+    const heading=`<h1>${title}</h1><p class="familyLead">${detail}</p>`;
     box.innerHTML=`<header><div class="bar"><div class="brand">${Art.logo}星域創世紀</div>
       <div class="barend">${screenOf(type)}${back?button(back,'返回','soft compact','back'):who.role==='parent'?signOut():''}</div></div></header>
-      <main class="familyPage"><h1>${title}</h1><p class="familyLead">${detail}</p>
+      <main class="familyPage">${boarding?`<div class="boardingSky">
+        ${type==='code'?'':`<div class="flightLabel">${icon('spark',17)}登艦手續</div>`}
+        ${heading}</div>`:heading}
       <p id="familyFeedback" hidden role="status"></p>${body}
       ${type==='parent'?`<p class="hint">版本 ${APP_VERSION}</p>`:''}</main>`;
+    if(boarding){box.scrollTop=0;fitForm();}
     window.scrollTo(0,0);
   }
   function close(){
@@ -69,46 +106,62 @@ const Family=(()=>{
     revoke();box.hidden=true;$('#app').hidden=true;
     location.reload();
   }
+  const boardField=(name,label,symbol,attrs)=>`<label class="field">${label}
+    <span class="boardInput">${icon(symbol,20)}<input id="${name}" ${attrs}></span></label>`;
+  const boardSubmit=label=>`<div class="boardSubmit"><button class="primary wide" type="submit">${label}</button></div>`;
   function auth(form='login',role='student'){
     const reg=form==='register',student=role==='student',lost=who.role==='student'||who.role==='parent';
     const title=!reg?'登入':student?'學生加入':'家長加入';
     layout(form,title,reg?(student?'題目、照片和進度會跟著帳號走，換手機或電腦也找得到。':'先建立自己的帳號，再請孩子給你配對碼。'):
-      lost?'請再輸入一次密碼。這台裝置上的題目都還在。':'學生和家長都從這裡登入。登入一次就會記住。',
+      lost?'請再輸入一次密碼。這台裝置上的題目都還在。':'學生和家長都從這裡登入。<br>登入一次就會記住。',
       `<section class="card authForm">
-        ${reg?`<div class="familySwitch">${button('register','我是學生',student?'chosen':'plain')}${button('registerParent','我是家長',student?'plain':'chosen')}</div>`:''}
+        ${reg?`<div class="familySwitch" role="group" aria-label="選擇加入身分">
+          ${button('register','我是學生',student?'chosen':'plain','book')}${button('registerParent','我是家長',student?'plain':'chosen','parent')}</div>`:''}
         <form id="familyLogin" data-role="${reg?role:''}">
-          ${reg?field('familyInvite','邀請碼','type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" required maxlength="24" value="'+e(invite)+'" placeholder="邀請你的人給的 10 個字"'):''}
-          ${field('familyName','暱稱','type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="2" maxlength="24" value="'+(lost?e(who.name):'')+'" placeholder="不用填真名"')}
-          ${field('familyPass','密碼','type="password" required maxlength="72" autocomplete="'+(reg?'new-password':'current-password')+'" placeholder="至少 8 個字"')}
-          ${reg?field('familyConfirm','再輸入一次密碼','type="password" autocomplete="new-password" required maxlength="72"'):''}
+          ${reg?boardField('familyInvite','邀請碼','spark','type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" required maxlength="24" value="'+e(invite)+'" placeholder="邀請你的人給的 10 個字"'):''}
+          ${boardField('familyName','暱稱','person','type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="2" maxlength="24" value="'+(lost?e(who.name):'')+'" placeholder="不用填真名"')}
+          ${boardField('familyPass','密碼','lock','type="password" required maxlength="72" autocomplete="'+(reg?'new-password':'current-password')+'" placeholder="至少 8 個字"')}
+          ${reg?boardField('familyConfirm','再輸入一次密碼','lock','type="password" autocomplete="new-password" required maxlength="72"'):''}
           ${canClaim&&(student||!reg)?`<div class="familyChoice">${check('familyClaim','把這台裝置現有的題目帶進帳號')}
             <p class="fine">包含題目、照片、進度和基地。只在這些題目是你的時候勾選。</p></div>`:''}
-          ${reg?`<div class="familyChoice">${student?`<div class="grantChoice">
+          ${reg?`<div class="familyChoice boardConsent">
+            ${button('privacy','隱私說明：會存什麼、傳給誰、怎麼刪除','link')}
+            ${student?`<div class="grantChoice">
               <label><input type="radio" name="familyAge" value="guardian" required> 我未滿 18 歲，家長看過說明，也同意我使用</label>
               <label><input type="radio" name="familyAge" value="adult"> 我已滿 18 歲，看過說明並同意</label></div>`:
-              check('familyAgree','我已滿 18 歲，看過說明並同意')}
-            ${button('privacy','隱私說明：會存什麼、傳給誰、怎麼刪除','link')}</div>`:''}
-          <button class="primary wide" type="submit">${reg?'加入':'登入'}</button>
+              check('familyAgree','我已滿 18 歲，看過說明並同意')}</div>`:''}
+          ${boardSubmit(reg?'加入':'登入')}
         </form>
         <div class="authLinks">${reg?button('login','已有帳號，直接登入','link'):button('recover','忘記密碼','link')+(lost?'':button('register','用邀請碼加入','link'))}</div>
       </section>${who.role==='login'?`<div class="other">${button('guest','先當訪客看看','link','book')}</div>`:''}`,
       who.role==='guest'||lost&&who.role==='student'?'close':'');
-    if(reg)$('#familyAgree')?.setAttribute('required','');
+    if(reg){
+      $('#familyAgree')?.setAttribute('required','');
+      box.querySelectorAll('.familySwitch button').forEach(el=>el.setAttribute('aria-pressed',el.classList.contains('chosen')));
+    }
   }
   function recoverForm(){
     layout('recover','重設密碼','用加入時抄下的救援碼，就能設定新的密碼。題目不會不見。',`<section class="card authForm">
       <form id="familyRecover">
-        ${field('familyName','暱稱','type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="24" value="'+e(who.name&&who.role!=='guest'?who.name:'')+'"')}
-        ${field('familyCode','救援碼','type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" required maxlength="24" placeholder="16 個字，不用打橫線"')}
-        ${field('familyPass','新密碼','type="password" required maxlength="72" autocomplete="new-password" placeholder="至少 8 個字"')}
-        ${field('familyConfirm','再輸入一次新密碼','type="password" required maxlength="72" autocomplete="new-password"')}
-        <button class="primary wide" type="submit">換成新密碼</button></form></section>`,'login');
+        ${boardField('familyName','暱稱','person','type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="24" value="'+e(who.name&&who.role!=='guest'?who.name:'')+'"')}
+        ${boardField('familyCode','救援碼','restore','type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" required maxlength="24" placeholder="16 個字，不用打橫線"')}
+        ${boardField('familyPass','新密碼','lock','type="password" required maxlength="72" autocomplete="new-password" placeholder="至少 8 個字"')}
+        ${boardField('familyConfirm','再輸入一次新密碼','lock','type="password" required maxlength="72" autocomplete="new-password"')}
+        ${boardSubmit('換成新密碼')}</form></section>`,'login');
   }
   // Shown once. The server keeps only a fingerprint of it.
   function recoveryCard(code,after='enter'){
-    layout('code','抄下你的救援碼','忘記密碼時，只有這組碼能把題目找回來。這裡只顯示這一次。',`<section class="card authForm">
-      <strong class="pairCode" id="recoveryCode">${e(code.match(/.{1,4}/g).join('-'))}</strong>
-      <p>抄在聯絡簿或家裡找得到的地方，也可以截圖存起來。不要傳給別人。</p>
+    // Keep the hyphens in textContent so the existing copy action stays intact.
+    const groups=code.replace(/[-\s]/g,'').match(/.{1,4}/g).map(e);
+    const pair=i=>`<span>${groups.slice(i,i+2).join('<i>-</i>')}</span>`;
+    layout('code','抄下你的救援碼','忘記密碼時，只有這組碼能把題目找回來。<strong>這裡只顯示這一次。</strong>',`<section class="authForm seatWallet">
+      <div class="seatTicket">
+        <div class="seatSky"><div class="flightLabel">${icon('spark',17)}星域創世紀</div><h2>艙位卡</h2></div>
+        <div class="seatNumber"><div class="seatLabel">救援碼</div>
+          <strong class="pairCode" id="recoveryCode">${pair(0)}<i>-</i>${pair(2)}</strong></div>
+        <div class="ticketStub">${icon('lock',16)}不要傳給別人。</div>
+      </div>
+      <p>抄在聯絡簿或家裡找得到的地方，<br>也可以截圖存起來。</p>
       <div class="actions">${button('copyCode','複製','soft')}${button(after,'我抄好了','primary','check')}</div></section>`);
   }
   function privacy(back){
@@ -143,13 +196,18 @@ const Family=(()=>{
   }
   function account(hasWork){
     canClaim=who.role==='guest'&&hasWork;
-    if(who.role!=='student')return `<section class="card profileCard"><div class="profileIcon">${icon('spark',25)}</div>
-      <div><h2>${who.old?e(who.name):'訪客練習'}</h2>
-      <p>${who.old?'這是只存在這台裝置的舊帳號。用邀請碼加入，就能把題目帶到每一台裝置。':'題目只存在這台裝置。用邀請碼加入，就能用 AI 讀題、跨裝置同步。'}</p></div>
-      <div class="actions">${button('register','用邀請碼加入','primary','add')}${button('login','登入','soft')}${who.old?button('logout','離開舊帳號','link'):''}</div></section>`;
-    return `<section class="card profileCard"><div class="profileIcon">${icon('book',25)}</div>
-      <div><h2>${e(who.name)}</h2><p>學生帳號 · <span id="accountSync">${syncLine()}</span></p></div>
-      <div class="actions">${lost()?button('login','重新登入','primary'):button('links','家庭連結','soft','parent')+button('settings','帳號','soft','person')+(who.admin?button('reports','問題回報','soft','flag')+button('admin','邀請與用量','soft','spark'):'')}</div>
+    if(who.role!=='student')return `<section class="card profileCard passport">
+      <div class="pilotView"><h2>${who.old?e(who.name):'訪客練習'}</h2>
+        <p>${icon('lock',16)}${who.old?'這是只存在這台裝置的舊帳號。':'題目只存在這台裝置。'}</p></div>
+      <div class="pilotDesk"><p>${who.old?'用邀請碼加入，就能把題目帶到每一台裝置。':'用邀請碼加入，就能在<strong>「存題」用 AI 讀題</strong>，也能跨裝置同步。'}</p>
+        <div class="actions">${button('register','用邀請碼加入','primary','add')}${button('login','登入','soft')}${who.old?button('logout','離開舊帳號','link'):''}</div>
+      </div></section>`;
+    return `<section class="card profileCard passport">
+      <div class="pilotView"><div class="flightLabel">${icon('book',16)}學生帳號</div>
+        <h2>${e(who.name)}</h2><p>${icon(lost()?'lock':'rotate',16)}<span id="accountSync" aria-live="polite">${syncLine()}</span></p></div>
+      <div class="pilotDesk">${lost()?'':`<p>按<strong>「存題」</strong>，就能用 <strong>AI 讀題</strong>。</p>`}
+        <div class="actions">${lost()?button('login','重新登入','primary'):button('links','家庭連結','soft','parent')+button('settings','帳號','soft','person')+(who.admin?button('reports','問題回報','soft','flag')+button('admin','邀請與用量','soft','spark'):'')}</div>
+      </div>
     </section><div id="familyAlert"></div>`;
   }
   function accountPage(){

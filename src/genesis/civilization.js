@@ -100,8 +100,52 @@ function toolsFor(ctx){
   return {solar,silos,hanger,mast};
 }
 
+// Arc Bay's public station. Its amber light isn't one of the street lamps.
+// The lander, the ramp and the borrowed rover share a location in every view.
+function southBank(ctx){
+  const {kit,scene,P,landing,moving,initial}=ctx;
+  if(ctx.demo||!initial.n)return;
+  const x=-27.7,z=26.26;
+  const b=kit.batch(scene),amber=0xffb638;
+  b.shadow(x,-.05,z,4.2,3.3);
+  b.tube(x,.16,z,1.05,.55,P.steel,'matt',8,.83);
+  b.tube(x,.61,z,.68,.48,ivory,'satin',8,.79);
+  b.tube(x,1.9,z,.39,2.27,P.steel,'matt',10,.61);
+  for(const h of [1.09,2.42,2.65,2.86])b.tube(x,h,z,.425,.111,amber,'satin',10);
+  for(let i=0;i<4;i++){
+    const a=TAU*(i+.5)/4,dx=sin(a),dz=cos(a);
+    b.pole([x+.22*dx,1.78,z+.22*dz],[x+dx,.03,z+dz],.102,titan);
+    b.pole([x+.68*dx,3.12,z+.68*dz],[x+.68*dx,3.91,z+.68*dz],.051,P.steel);
+  }
+  for(const y of [3.06,3.93]){
+    b.tube(x,y,z,.934,.213,P.steel,'matt',12,.85);
+    b.tube(x,y+.092,z,.817,.084,amber,'light',12);
+  }
+  b.tube(x,4.122,z,.724,.26,ivory,'satin',12,.42);
+  b.tube(x,3.498,z,.622,.88,0xfff6af,'light',16);
+  b.glow(x,3.5,z,6.48,amber,1);b.glow(x,3.5,z+.25,3.25,0xfff086,1);
+  b.pool(x,-.028,z,7.2,6.22,amber);
+  b.done();
+  if(initial.n>5)return;
+  // A hinged ramp rests on the sand. These are public facilities, even at 0 materials.
+  const ramp=new T.Group();scene.add(ramp);ramp.position.set(-35,1.53,23.94);
+  const r=kit.batch(ramp);
+  r.box(0,0,2.47,2.7,.14,4.94,titan,.055);
+  for(let j=0;j<13;j++)r.box(0,.091,.26+.364*j,2.34,.057,.17,P.steel);
+  for(const d of [-1,1]){
+    r.box(d*1.35,.105,2.47,.13,.3,4.94,P.mark,.057);
+    for(let i=0;i<4;i++)r.box(d*1.35,.27,.74+1.19*i,.091,.03,.52,warmWhite,0,'light');
+  }
+  r.done();
+  const open=t=>{
+    ramp.visible=!landing||t>=5.46;
+    ramp.rotation.x=landing?mix(-1.36,.338,smooth(5.46,6.98,t)):.338;
+  };
+  open(0);if(landing)moving.push(open);
+}
 function city(ctx){
   const {layer,kit,scene,P,drive,moving,demo}=ctx;
+  southBank(ctx);
   windowsOf(ctx);
   // The starter capsule retracts into the life support installation at 20.
   layer(s=>s.n>=1&&s.n<20,lander,{landing:true});

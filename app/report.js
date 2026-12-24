@@ -60,16 +60,18 @@ const Report=(()=>{
 
   function form(){
     const q=about,name=!member();
+    const symbols=['spark','edit','pause','photo','book','bulb'];
     box.innerHTML=`<div class="dialogtop"><h2>${icon('flag')} 回報問題</h2><button type="button" class="iconbtn" data-report="close" aria-label="關閉">${icon('close')}</button></div>
-      <p>哪裡怪怪的？選一個，或直接寫。</p>
-      <div class="choices">${kinds.map((k,i)=>`<button type="button" data-report="kind:${i}" class="${what===k?'chosen':''}" aria-pressed="${what===k}">${k}</button>`).join('')}</div>
-      <label class="field">發生什麼事？<textarea id="reportNote" rows="3" maxlength="800" placeholder="例如：按「開始讀題」之後一直轉圈"></textarea></label>
+      <div class="reportBody">
+      <p class="reportLead">選一項就能送出，也可以直接寫。</p>
+      <div class="choices" role="group" aria-label="哪裡怪怪的？">${kinds.map((k,i)=>`<button type="button" data-report="kind:${i}" class="${what===k?'chosen':''}" aria-pressed="${what===k}">${icon(symbols[i],18)}${k}</button>`).join('')}</div>
+      <label class="field">發生什麼事？<textarea id="reportNote" rows="2" maxlength="800" placeholder="例如：按「開始讀題」之後一直轉圈"></textarea></label>
       ${name?'<label class="field">怎麼稱呼你（選填）<input id="reportName" type="text" maxlength="24" autocomplete="off" placeholder="暱稱就好"></label>':''}
       ${q?`<label class="familyCheck"><input id="reportQuestion" type="checkbox"><span>附上「${e(q.label)}」的題目和解析文字，讓管理者看得到哪裡錯</span></label>`:''}
       ${name?'':`<div class="shotRow"><button type="button" class="soft" data-report="shot">${icon('photo')}<span id="shotLabel">${shot?'換一張截圖':'加上截圖'}</span></button><div id="shotView"></div>
         <input hidden id="reportShot" type="file" accept="image/*"></div>`}
-      <p class="fine">會一起送出現在的頁面、裝置和版本。題目和截圖，你有加才會送。截圖裡如果有姓名，請先遮住。</p>
-      <p id="reportStatus" class="note reminder" role="status" hidden></p>
+      <p class="fine">${icon('lock',16)}<span>會一起送出現在的頁面、裝置和版本。題目和截圖，你有加才會送。截圖裡如果有姓名，請先遮住。</span></p>
+      <p id="reportStatus" class="note reminder" role="status" hidden></p></div>
       <div class="actions"><button type="button" class="soft" data-report="close">取消</button><button type="button" class="primary" data-report="send">送出</button></div>`;
   }
   function open(question){

@@ -24,7 +24,7 @@
   const image=(key,alt='題目照片',zoom=true)=>zoom?`<button class="zoom" data-a="zoom:${key}" aria-label="放大${alt}"><img data-src="${key}" alt="${alt}"><span>${icon('zoom',18)}</span></button>`:`<img data-src="${key}" alt="${alt}">`;
 
   let s,day,page='home',busy=false,answer=false,activeId=0,backPage='book',draft=null,side='imgs',dirty=false,editFrom='home';
-  let filter='全部',subject='',batch=0,cityPage=0,shine=0,notice='',timer,epoch=0,started=0,lastTick=0;
+  let filter='全部',subject='',batch=0,cityPage=0,shine=0,timer,epoch=0,started=0,lastTick=0;
   let pendingRestore=null,protectedStore=false;
   const urls=new Map();
   function msg(t,long=false){
@@ -132,7 +132,7 @@
     if(page==='scan'&&scan.items?.length)return {label:'這次讀出來的 '+scan.items.length+' 題',data:{items:scan.items.slice(0,8).map(x=>pack(x,x.doc,''))}};
     return null;
   }
-  const places={home:'今天',book:'錯題本',add:'存照片',scan:'AI 讀題',drive:'開車',practice:'練習',city:'我的世界',mine:'我的',detail:'題目',finish:'完成一題'};
+  const places={worksheet:'錯題試卷',proof:'試卷預覽',home:'今天',book:'錯題本',add:'存照片',scan:'AI 讀題',drive:'開車',practice:'練習',city:'我的世界',mine:'我的',detail:'題目',finish:'完成一題'};
   const startSync=()=>Sync.start({book:()=>s,apply:takeCloud,show:showSync});
   async function synced(){
     const base=await Vault.note('cloudBase');
@@ -149,7 +149,7 @@
     if(card)card.outerHTML=aiCard();
   }
   function nav(){
-    const tab=page==='detail'?'book':page==='scan'?'add':page;
+    const tab=['detail','worksheet','proof'].includes(page)?'book':page==='scan'?'add':page;
     const link=(p,t,i)=>btn('go:'+p,`<span>${t}</span>`,'navitem '+(tab===p?'current ':'')+p,i,tab===p?'aria-current="page"':'');
     const brand=`<div class="brand">${Art.logo}星域創世紀</div>`;
     const local=member()?`<span class="local">${icon(Family.lost()?'lock':'check',15)}<span data-sync>${Family.syncLine()}</span></span>`:`<span class="local">${icon('lock',15)}題目存本機</span>`;
@@ -590,55 +590,53 @@
     const n=(Date.parse(date)-Date.UTC(2026,11,23))/86400000;
     return messages[((n%messages.length)+messages.length)%messages.length];
   }
-  // Reflect the existing queue, including any paused attempt. Never reschedule
-  // or consume a new question just to display the home page.
-  function situation(waiting,fix){
-    if(!s.qs.length)return ['這裡還是一片荒地。訂正第一題，運輸艙就能找到你。',AI.ready()?'拍考卷，AI 讀題':'收第一題','go:add','camera'];
-    if(C.isRest(s,day))return ['今天休息，弧光灣會等你回來。','看看弧光灣','go:city','city'];
-    if(s.run||s.daily?.started)return ['上次練到一半，進度已經存好了。','繼續練習','start','book'];
-    const daily=C.plan(s,day);
-    const todo=daily.length?daily:C.plan(s,day,true);
-    const action=daily.length?'start':'extra';
-    if(todo.length){
-      const pool=todo.map(id=>C.byId(s,id)).filter(Boolean);
-      const fresh=pool.filter(q=>C.face(q,day));
-      const recall=q=>q.step===C.ladder(q).length-1;
-      const novel=fresh.filter(q=>!recall(q));
-      const next=pool[0];
-      if(novel.length)return ['今天有 '+novel.length+' 題換了新樣子，自己解開就能點亮路燈。',novel.includes(next)?'解開它':'開始練習',action,'book'];
-      if(fresh.length)return ['有 '+fresh.length+' 題到了兩週後的回想日，還記得怎麼解嗎？',fresh.includes(next)?'試一題':'開始練習',action,'book'];
-      if(!hasLanding())return ['錯題收好了，訂正第一題就能引導運輸艙降落。','開始訂正',action,'book'];
-      if(!next.step)return ['今天有 '+pool.filter(q=>!q.step).length+' 題可以訂正，挑戰下一步吧。','開始訂正',action,'book'];
-      return ['今天的練習已準備好，試著自己寫一次。',daily.length?'開始練習':'再一題',action,'book'];
+  function firstAction(){
+    if(AI.ready()&&scan.pages.length){
+      if(reading)return ['NOVA 正在讀你的照片。','查看進度','go:add','spark'];
+      if(hasReview()&&!repairing)return ['有 '+scan.items.length+' 題等你確認。','確認錯題','go:add','check'];
+      return ['照片還在，接著完成第一題吧。','繼續讀題','go:add','camera'];
     }
-    if(fix)return ['有 '+fix+' 題需要先確認題目或答案。','去看看','fixes','fix'];
-    if(waiting)return [aiTrouble?'題目已收好，解析還沒寫完。':'錯題已收好，等解析完成就可以開始。','看錯題本','go:book','book'];
-    if(!hasLanding()){
-      const next=s.qs.filter(q=>q.track==='live'&&q.due>day).map(q=>q.due).sort()[0];
-      return [next?'錯題收好了，'+md(next)+' 再來訂正，帶運輸艙回家。':'錯題收好了，下一次訂正就能引導運輸艙降落。','看錯題本','go:book','book'];
-    }
-    const p=C.playTime(s,day);
-    const done=s.finished===day||s.history.some(h=>h.day===day);
-    const text=done?'今天的練習告一段落，改天再試試還記不記得。':'今天沒有到期的題目，看看弧光灣的變化吧。';
-    return p.left?[text,p.trial?'先開車試試':'開車','drive','car']:[text,'看看弧光灣','go:city','city'];
+    return ['訂正第一題，讓運輸艙降落。',AI.ready()?'AI 讀題':'存第一題','go:add','camera'];
+  }
+  // A visitor may start immediately. Only the AI route requires an account.
+  function readerAccess(){
+    return `<section class="card aicard joinCard readerAccess">
+      <div class="readerBrief">
+        <div class="novaPortrait" aria-hidden="true"></div>
+        <div><h2>AI 讀題</h2><p>紅筆圈題號，AI 幫你寫解析。<span>隔天練新題，手機和電腦同步。</span></p></div>
+      </div>
+      <div class="actions"><button type="button" class="primary" data-family="login">${icon('spark',18)}登入用 AI</button>
+        <button type="button" class="soft" data-family="register">用邀請碼加入</button></div>
+    </section>`;
+  }
+  function firstActions(action,label,symbol){
+    const route=(title,note,art)=>`<span>${icon(art,20)}${title}</span><small>${note}</small>`;
+    let note='拍照或選照片';
+    if(AI.ready()&&scan.pages.length)note=hasReview()&&!repairing?'還沒有存入':'已選 '+scan.pages.length+' 張照片';
+    return `<div class="buttons firstActions">
+      ${btn(action,route(label,note,symbol),'gold')}
+      ${btn('demo',route('先試 3 題','不用準備考卷','book'),'glass')}
+    </div>`;
   }
   function home(){
     const empty=!s.qs.length,lit=s.qs.filter(q=>q.lit).length;
     const waiting=s.qs.filter(q=>q.issue==='AI 解題中').length,fix=s.qs.filter(q=>q.issue).length-waiting;
     const recent=s.qs.slice(-4).reverse();
-    const [status,label,action,symbol]=situation(waiting,fix);
-    // Until the first landing, the big line tells the story. After that it is the line of the day.
-    const settled=!empty&&hasLanding();
-    return `<section class="hero journey" aria-labelledby="now">
-        <div class="stage">${scenery()}</div>
+    const n=correctedIds().size;
+    const [status,label,first,symbol]=firstAction();
+    const visit=empty?null:returnUI.plan(s,day,fix,waiting,aiTrouble,!!n);
+    const action=visit?.action||first;
+    const visitor=!member()&&!AI.ready()?readerAccess():'';
+    return (visit?returnUI.hero(s,day,visit,scenery(!!n),!!n,lit):`<section class="hero journey firstMission" aria-labelledby="now">
+        <div class="stage">${scenery(false)}</div>
         <div class="intro">
-          <div class="dateline"><span id="now">${settled?'每日一句':'現在的情況'}</span><i></i>${md(day)}　星期${weekday[C.dow(day)]}</div>
-          <h1>${settled?esc(dailyMessage(day)):status}</h1>
-          ${settled?`<p class="nowLine">${status}</p>`:''}
-          <div class="buttons">${btn(action,label,'gold',symbol)}${empty?btn('demo','先試 3 題','glass','book'):AI.ready()&&action!=='go:add'?btn('go:add','AI 讀題','glass','spark'):''}</div>
+          <div class="dateline"><span id="now">現在的情況</span><i></i>${md(day)}　星期${weekday[C.dow(day)]}</div>
+          <h1>${status}</h1>
+          ${firstActions(action,label,symbol)}
         </div>
-        <div class="lamps">${icon('bulb',17)} 弧光灣　已亮燈 ${lit} 盞</div>
-      </section>
+        <div class="lamps">${icon('bulb',17)} 弧光灣　路燈 0 盞</div>
+      </section>`)+`
+      ${empty?visitor:returnUI.site(s,n)}
       ${news.replies?`<button type="button" class="repair" data-family="reported">${icon('check')}<span>管理者回覆了你的回報</span> <small>看一下</small>${icon('right',16)}</button>`:''}
       ${news.reports?`<button type="button" class="repair" data-family="reports">${icon('flag')}<span>有 ${news.reports} 則問題回報</span> <small>去處理</small>${icon('right',16)}</button>`:''}
       <div class="baytools">
@@ -646,18 +644,16 @@
         ${action!=='drive'?driveButton('link'):''}
         ${action!=='go:city'?btn('go:city','我的世界','link','city'):''}
       </div>
-      ${!member()&&!AI.ready()?`<section class="card aicard joinCard"><h2>${icon('spark')} 登入就有 AI 讀題</h2>
-        <p>拍下考卷，AI 幫你讀題、寫解析，隔天再出新題。手機和電腦的題目也會同步。</p>
-        <div class="actions"><button type="button" class="primary" data-family="login">登入</button><button type="button" class="soft" data-family="register">用邀請碼加入</button></div></section>`:''}
-      ${settled?'':`<div class="dailyLine"><span>每日一句</span><p>${esc(dailyMessage(day))}</p></div>`}
-      ${waiting?`<p class="note">${icon('spark',16)} ${aiTrouble?esc(aiTrouble):'AI 正在寫 '+waiting+' 題的解析，寫好就會排進練習。'}</p>`:''}
+      <div class="dailyLine"><span>每日一句</span><p>${esc(dailyMessage(day))}</p></div>
+      ${waiting&&action!=='analysis'?btn('analysis',`<span>${waiting} 題在等解析</span><small>查看進度</small>${icon('right',16)}`,'repair','spark'):''}
       ${!empty&&fix&&action!=='fixes'?btn('fixes',`<span>有 ${fix} 題待修理</span> <small>前往補照片或答案</small>${icon('right',16)}`,'repair','fix'):''}
       ${empty?`<section class="guide"><h2>第一次怎麼用？</h2><div class="tiles">${[
-        ['拍下考卷','用紅筆圈住錯題的題號，拍進完整題目。也可以直接存照片。'],
-        ['收下錯題','先裁掉姓名等個人資料，AI 就會讀題、排版。訪客可以直接存照片。'],
-        ['引導運輸艙降落','訂正第一題，運輸艙就會降落。改天換新題也會，路燈就會亮。']
+        ['拍下錯題','拍清楚整題、選項和圖表。要用 AI 讀題時，先用紅筆圈住題號。'],
+        ['存進錯題本','直接存照片時，題目和答案分開存。用 AI 前，先遮住姓名、班級和座號。'],
+        ['點亮引航燈','訂正第一題，讓運輸艙降落。改天換新題也會，路燈就會亮。']
       ].map(([title,text],i)=>`<div class="tile">${Art.guide(i)}<div><h3><b>${i+1}</b>${title}</h3><p>${text}</p></div></div>`).join('')}</div></section>`:
       `<div class="sectionline"><h2>最近存的題目</h2>${btn('go:book','全部錯題 '+icon('right',16),'link')}</div>${rows(recent)}`}
+      ${!empty?visitor:''}
       ${member()?Family.lost()?`<p class="note reminder signAgain">登入已經過期，新的進度先存在這台裝置。<button type="button" class="link" data-family="login">重新登入</button></p>`:
         tip('題目會跟著你的帳號，換手機或電腦登入就看得到。<span data-sync>'+Family.syncLine()+'</span>'):
         tip(apple&&!standalone()?'題目只存在這支手機的瀏覽器裡。超過 7 天沒打開，系統可能會清掉。用邀請碼加入，題目就會存進帳號。':'訪客的照片和紀錄只在這台裝置的瀏覽器裡。用邀請碼加入，題目就會存進帳號。')}`;
@@ -721,95 +717,139 @@
   const keepScan=()=>Vault.note('scan',scan.pages.length||scan.instruction?.trim()?scan:null).catch(()=>msg('這次無法暫存，請先不要關閉。',true));
   function circleGuide(){
     return `<section class="card circleGuide" aria-label="怎麼圈錯題">
-      <h2>怎麼圈錯題？</h2>
-      <ol>
-        <li><div><strong>用<span>紅筆</span>圈住錯題的題號</strong><p>繞一整圈，別圈答案或選項。</p></div>
-          <div class="markSample" aria-hidden="true"><b>4.</b> ＿＿</div></li>
-        <li><div><strong>只想練一小題？</strong><p>只圈小題號，例如（1）。</p></div>
-          <div class="markSample" aria-hidden="true">8. <b>(1)</b> (2)</div></li>
-        <li><div><strong>拍下完整題目</strong><p>選項和圖表也要拍清楚。</p></div>${icon('camera',26)}</li>
-        ${AI.ready()?`<li class="scanInstructions">${instructionField()}</li>`:''}
-      </ol>
-      ${!scan.pages.length&&AI.ready()?`<div class="actions">${btn('snapPage','拍考卷','primary','camera')}${btn('pickPage','選照片','soft','photo')}</div>`:''}
+      <h2>先用<span class="redPen">紅筆</span>圈住題號</h2>
+      <p>繞一整圈，別圈答案或選項。</p>
+      <div class="penDemo">
+        <div><span>整題</span><div><b>4.</b> 3 × 5 ＝ <i></i></div></div>
+        <div><span>只要第 1 小題</span><div>8. <b>(1)</b> <i></i> (2) <i></i></div></div>
+      </div>
+      <p class="photoTip">${icon('camera',18)}題目、選項和圖表都要拍清楚。</p>
+      ${!scan.pages.length&&AI.ready()?`<div class="actions">${btn('snapPage','拍考卷','primary','camera')}${btn('pickPage','選照片','soft','photo')}</div>
+        <p class="privateTip">${icon('lock',16)}讀題前，請先遮住姓名、班級和座號。</p>`:''}
     </section>`;
+  }
+  function photoStart(){
+    const camera=apple||navigator.maxTouchPoints;
+    return heading('存錯題','不用登入也能存題和複習。')+
+      `<section class="photoStart">
+        <div class="captureIntro">
+          <h2>先拍題目</h2>
+          <p>拍清楚整題和圖表。<br>答案另外拍，或打字補上。</p>
+          <div class="paperFrame" aria-hidden="true"><div>3 × 5 = <i></i></div></div>
+        </div>
+        <div class="actions">
+          ${camera?btn('manualAdd','拍題目','gold','camera','value="camera"'):''}
+          ${btn('manualAdd','選照片',camera?'glass':'gold','photo','value="photos"')}
+          ${camera?'':btn('manualAdd','拖曳或貼上照片','glass','add')}
+        </div>
+      </section>
+      ${Family.guest()?readerAccess():''}
+      ${!s.qs.length?`<div class="tryInstead"><span>沒有考卷？</span>${btn('demo','先試 3 題','link','book')}</div>`:''}
+      ${Family.guest()?`<details class="markHelp"><summary>用 AI 讀題前，怎麼圈題號？</summary>${circleGuide()}</details>`:''}`;
   }
   const instructionField=()=>`<div><label for="scanInstruction">給 AI 的補充說明<span>（有特殊需求時選填）</span></label>
       <textarea id="scanInstruction" maxlength="300" rows="2" aria-describedby="scanScope" placeholder="例如：第 8 題只收（1），保留附圖。">${esc(scan.instruction||'')}</textarea>
       <p id="scanScope">只套用在這次的紅圈題。留空就照紅圈讀取，請勿填寫個資。</p></div>`;
+  const scanUI=createScanUI({btn,ib,image,esc,typed,instructionField});
+  // A failed photo stays in the existing draft. Device-only explanations are not part of a question or backup.
+  const scanIssues=new WeakMap();
+  let repairing=false;
+  const hasReview=()=>scan.mode===scanMode&&scan.items?.length;
+  const scanIndices=()=>repairing?scan.skipped.map(n=>n-1):scan.pages.map((_,i)=>i);
   function scanPage(){
-    if(!AI.ready())return heading('存錯題','不用 AI 也能存題和複習。')+
-      `<section class="card">${btn('manualAdd','拍照或選照片存題','primary','camera')}
-      <p class="fine">先拍題目，再另外拍答案或輸入文字。</p></section>`+
-      (Family.guest()?circleGuide()+aiCard():'');
-    if(reading)return heading('只讀紅圈題','大約需要 30 秒到 2 分鐘，請不要關掉這一頁。')+
-      `<section class="card reading"><div class="pulse">${icon('spark',44)}</div><strong id="readCount">${esc(reading)}</strong></section>`;
-    if(scan.items?.length&&scan.mode===scanMode)return review();
-    return heading('AI 讀題',scan.pages.length?'':'用紅筆圈住題號，拍照後 AI 只讀圈起來的題目。')+
-      `<input hidden id="pages" type="file" accept="image/*" multiple>
-      ${scanHint?`<p class="note reminder" role="status">${esc(scanHint)}</p>`:''}
-      ${scan.items&&scan.mode!==scanMode?'<p class="note">上次的照片還在。重新讀取成功後，紅圈題會取代上次未存的整頁清單。</p>':''}
-      ${scan.pages.length?`<section class="card scanInstructions">${instructionField()}</section><section class="card"><h2>已加入 ${scan.pages.length} 張</h2>
-        <p>請確認已用<strong class="redPen">紅筆圈住題號</strong>，並裁掉或塗掉<strong>姓名、班級、座號</strong>。有紅圈的整張照片和補充說明會一起傳給 OpenAI。</p>
-        <div class="pagesrow">${scan.pages.map((p,i)=>`<div class="pagebox">${image('scan'+i,'考卷第 '+(i+1)+' 張')}<div class="mini">
-          ${btn('cropPage:'+i,'裁掉姓名','soft','crop')}${ib('dropPage:'+i,'移除這張','trash')}</div></div>`).join('')}</div>
-        <div class="actions">${btn('snapPage','再拍一張','soft','camera')}${btn('pickPage','再選照片','soft','photo')}</div></section>
-        <div class="savebar"><span>姓名都去掉了嗎？</span>${btn('read','去掉了，開始讀題','primary','spark')}</div>`:
-      `${circleGuide()}<p class="other">${btn('manualAdd','不用 AI，直接存照片','link')}</p>`}`;
+    if(!AI.ready())return photoStart();
+    if(reading)return scanUI.waiting(reading);
+    if(hasReview()&&!repairing)return scanUI.review(scan);
+    const input='<input hidden id="pages" type="file" accept="image/*" multiple>';
+    if(scan.pages.length)return input+scanUI.prepare(scan,scanIndices(),scanIssues,repairing,scanHint);
+    return heading('AI 讀題','AI 只讀紅圈題，存題前請再確認題號。')+input+
+      (scanHint?`<p class="fileWarning" role="status">${esc(scanHint)}</p>`:'')+
+      `${circleGuide()}<section class="card scanInstructions">${instructionField()}</section>
+        <p class="other">${btn('manualAdd','不用 AI，直接存照片','link','photo')}</p>`;
   }
-  function review(){
-    const list=scan.items,selected=list.filter(x=>x.on),n=selected.length;
-    const numbers=selected.map(x=>x.doc.no).join('、');
-    const summary=!n?'已略過所有題目。':scan.pages.length===1&&numbers.length<=26?
-      '第 '+esc(numbers)+' 題':'共 '+n+' 題，確認內容後就能一起存。';
-    return heading('紅圈題',summary,btn('dropScan','全部不要','link','trash'))+
-      (scan.skipped?.length?`<p class="note reminder">第 ${esc(scan.skipped.join('、'))} 張沒讀到紅圈題，已略過。</p>`:'')+
-      list.map((x,i)=>!x.on?`<section class="card item"><div class="itemhead">已略過第 ${esc(x.doc.no)} 題${btn('toggleItem:'+i,'放回這題','soft')}</div></section>`:
-      `<section class="card item on">
-        <div class="itemhead"><strong class="check">第 ${esc(x.doc.no)} 題</strong>
-          <select data-sub="${i}" aria-label="科目">${C.subjects.map(t=>`<option ${t===x.sub?'selected':''}>${t}</option>`).join('')}</select></div>
-        ${x.complete?'':`<p class="note reminder">這題好像沒拍完整，存之前請先看一下。</p>`}
-        ${typed(x.doc,x.figs.map((_,k)=>'fig'+i+'-'+k))}
-        <div class="actions small">${btn('fixText:'+i,'改文字','plain','edit')}${btn('addFigure:'+i,x.figs.length?'重新選圖':'加上圖','plain','crop')}${x.figs.length?btn('noFigure:'+i,'拿掉圖','plain','trash'):''}${btn('toggleItem:'+i,'略過這題','plain')}</div>
-        <div class="why"><span>為什麼錯？</span><div class="choices">${C.reasons.map(r=>btn('itemWhy:'+i+':'+r,r,x.why===r?'chosen':'','',`aria-pressed="${x.why===r}"`)).join('')}</div></div>
-      </section>`).join('')+
-      `<div class="savebar"><span>紅圈題共 ${n} 題</span>${btn('keep','存 '+n+' 題','primary','check',n?'':'disabled')}</div>`;
-  }
-  async function takePages(files){
+  async function takePages(files,replacement){
+    if(!files.length||reading)return;
     scanHint='';
-    for(const f of files)scan.pages.push(await Photo.add(f));
-    await keepScan();render('scan',true);
+    for(const f of files){
+      try{
+        const p=await Photo.add(f);
+        // Replace only after decoding succeeds, so cancelling or a bad image never removes the original.
+        if(replacement!==undefined)scan.pages[Number(replacement)]=p;
+        else scan.pages.push(p);
+      }catch{
+        scanHint='有照片打不開。請換成 JPG、PNG 或螢幕截圖再試。';
+      }
+    }
+    await keepScan();render('scan');
+  }
+  async function readOne(p,i,note,signal){
+    const result=await AI.readPage(p.blob,signal,note,i,scan.pages.length);
+    if(!result.questions.length)return {issue:!result.circles?'ring':note?'note':'number'};
+    const items=[];
+    for(const q of result.questions){
+      const figs=(await Promise.all(q.figures.slice(0,6).map(b=>Photo.cut(p.blob,b)))).filter(Boolean);
+      items.push({on:true,complete:q.complete,sub:q.subject,why:'不會',page:i,figs,
+        doc:{ai:true,no:q.no.trim().slice(0,12),kind:q.kind,passage:q.passage.trim(),stem:q.stem.trim(),options:q.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()})),told:q.corrected_answer.trim(),page:''}});
+    }
+    return {items};
   }
   async function readPages(){
-    aiTrouble='';scanHint='';
-    const counts=scan.pages.map(()=>0);
-    const show=()=>{
-      const n=counts.reduce((a,b)=>a+b,0);
-      reading=n?'已經讀到 '+n+' 題':'正在核對紅圈和題號…';
-      if($('#readCount'))$('#readCount').textContent=reading;
+    const ids=scanIndices();
+    if(reading||!ids.length||hasReview()&&!repairing)return;
+    const note=scan.instruction?.trim()||'',results=new Map();
+    const job={total:ids.length,done:0,started:false};
+    const stop=new Promise(resolve=>{job.stop=resolve;});
+    const update=()=>{
+      if(reading!==job)return;
+      const el=$('#readCount');
+      if(el)el.textContent=scanUI.progress(job);
     };
-    show();render('scan');
+    const started=n=>{
+      if(n&&!job.started){job.started=true;update();}
+    };
+    scanHint='';reading=job;
     try{
-      const items=[];
-      const note=scan.instruction?.trim()||'';
-      const got=await Promise.all(scan.pages.map((p,i)=>AI.readPage(p.blob,n=>{counts[i]=n;show();},note,i,scan.pages.length)));
-      for(const [i,result] of got.entries())for(const q of result.questions){
-        const figs=(await Promise.all(q.figures.slice(0,6).map(b=>Photo.cut(scan.pages[i].blob,b)))).filter(Boolean);
-        items.push({on:true,complete:q.complete,sub:q.subject,why:'不會',page:i,figs,
-          doc:{ai:true,no:q.no.trim().slice(0,12),kind:q.kind,passage:q.passage.trim(),stem:q.stem.trim(),options:q.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()})),told:q.corrected_answer.trim(),page:''}});
+      render('scan');
+      const tasks=ids.map(async i=>{
+        let result;
+        try{result=await readOne(scan.pages[i],i,note,started);}
+        catch(e){result={issue:scanUI.reason(e)};}
+        // A late reply from a stopped batch cannot overwrite a new attempt.
+        if(reading!==job||!job.stop)return;
+        results.set(i,result);job.done++;update();
+      });
+      await Promise.race([Promise.all(tasks),stop]);
+      job.stop=null;
+      const items=repairing?scan.items.slice():[],skipped=[];
+      const before=items.length;
+      const reasons=new Set();
+      for(const i of ids){
+        const result=results.get(i);
+        if(result?.items){
+          items.push(...result.items);
+          scanIssues.delete(scan.pages[i]);
+        }else{
+          const issue=result?.issue||'stopped';
+          scanIssues.set(scan.pages[i],issue);skipped.push(i+1);reasons.add(issue);
+        }
       }
       if(items.length){
-        scan.skipped=got.flatMap((r,i)=>r.questions.length?[]:[i+1]);
-        scan.mode=scanMode;scan.items=items;await keepScan();
-      }else{
-        scanHint=!got.some(r=>r.circles)?'沒找到紅圈，照片沒有送出。請用紅筆圈住題號，再拍一次。':
-          note?'沒讀到符合條件的紅圈題。請檢查紅圈和補充說明。':'看到了紅圈，但沒讀清楚題號。請圈住印刷的題號，拍清楚再試。';
+        scan.items=items.sort((a,b)=>a.page-b.page);
+        scan.mode=scanMode;scan.skipped=skipped;
+        repairing=repairing&&items.length===before;
+        await quiet(keepScan);
       }
-      if(scanHint)Report.log('讀題：'+(!got.some(r=>r.circles)?'沒找到紅圈':note?'補充說明後沒有符合的題目':'看到紅圈，但沒讀清楚題號'));
-    }catch(e){aiTrouble=e.message;Report.log('AI 讀題失敗：'+e.message);}
-    reading=null;
-    if(page==='scan')render('scan');
-    else if(!aiTrouble)msg(scanHint||'紅圈題讀好了，到「存題」確認。',true);
-    if(aiTrouble)msg(aiTrouble,true);
+      // Never include a student's text, photo, or the provider's error payload.
+      reasons.delete('stopped');
+      if(reasons.size)Report.log('讀題：'+[...reasons].map(k=>scanUI.issueTitle(k)).join('、'));
+    }finally{
+      reading=null;
+      if(page==='scan')render('scan');
+      else{
+        if(page==='home'&&!s.qs.length&&!panel.open)render('home',true);
+        msg(hasReview()&&!repairing?'紅圈題讀好了，到「存題」確認。':'有照片沒讀到，請到「存題」查看。',true);
+      }
+    }
   }
   async function keepItems(){
     if(scan.mode!==scanMode||!scan.items)return;
@@ -823,14 +863,29 @@
       }
       x.figs.forEach(f=>blobs.set(f.id,f.blob));
     }
-    let last;
-    await change(t=>{for(const x of list)last=C.save(t,day,{sub:x.sub,why:x.why,exam:true,text:'',imgs:x.figs.map(f=>f.id),answers:[],doc:{...x.doc,page:pageIds[x.page]}});},blobs);
+    const ids=await change(t=>list.map(x=>C.save(t,day,{sub:x.sub,why:x.why,exam:true,text:'',imgs:x.figs.map(f=>f.id),answers:[],doc:{...x.doc,page:pageIds[x.page]}}).id),blobs);
     protect.then(v=>protectedStore=v);
-    scan={pages:[],items:null};await Vault.note('scan',null);
-    shine=last.id;notice='已存 '+list.length+' 題。AI 正在寫解析，寫好就會排進練習。';
-    cityPage=Math.floor((s.qs.length-1)/24);
-    render('city');solveAll();
+    repairing=false;scanHint='';scan={pages:[],items:null};await Vault.note('scan',null);
+    shine=ids[ids.length-1];cityPage=Math.floor((s.qs.length-1)/24);
+    openReceipt(ids);solveAll();
   }
+  // The receipt is a temporary view onto saved questions, never a second queue.
+  let receipt=null;
+  function openReceipt(ids){
+    receipt={ids,era:renames.length};
+    render('city');
+  }
+  function collection(){
+    const batch=receipt.ids.map(id=>C.byId(s,nowId(id,receipt.era))).filter(Boolean);
+    if(!batch.length)return '';
+    const rest=C.isRest(s,day);
+    const daily=s.run?.ids[0]||C.plan(s,day)[0];
+    const next=C.byId(s,daily||(!rest&&C.plan(s,day,true)[0]));
+    return correction.receipt({batch,next,day,rest,action:daily?'start':'extra',first:!hasLanding(),
+      paused:!AI.ready()||AI.paused(),offline:!navigator.onLine,lost:member()&&Family.lost(),
+      trouble:!!aiTrouble,solving});
+  }
+
   // Runs behind the screen. Each finished answer is saved by itself, so closing the page loses nothing.
   let solving=false;
   async function quiet(fn){
@@ -842,6 +897,7 @@
   async function solveAll(){
     if(solving||!AI.ready())return;
     solving=true;aiTrouble='';
+    if(page==='city'&&receipt&&!panel.open)render(page,true);
     const tried=new Set(),here=q=>!tried.has(q.id)&&!Sync.elsewhere(q.id);
     // After the answers come the hints and the new questions for later days.
     const hungry=q=>q.doc?.ai&&!q.issue&&q.track!=='done'&&q.track!=='retired'&&C.unseen(q).length<Math.min(2,C.ladder(q).length-Math.max(1,q.step));
@@ -854,9 +910,9 @@
           const figures=(await Promise.all(q.imgs.map(id=>Vault.photo(id)))).filter(Boolean);
           const made=await AI.lesson({...q.doc,sub:q.sub,text:q.text},figures,q.more?.vs||[]);
           await quiet(()=>change(t=>{const z=C.byId(t,nowId(q.id,era));if(z&&z.track!=='retired')z.more={concept:made.concept,hints:made.hints,other:made.other,vs:[...(z.more?.vs||[]),...made.vs]};}));
-          if(page==='practice'&&s.run?.ids[0]===q.id&&!panel.open&&phase==='try'&&!picked.length)render('practice',true);
+          if(page==='practice'&&s.run?.ids[0]===nowId(q.id,era)&&!panel.open&&phase!=='show')refreshClues();
           else if(page==='home'&&!panel.open)render('home',true);
-        }catch(e){Report.log('AI 出新題失敗：'+e.message);if(e.kind)aiTrouble=e.message;else console.error(e);}
+        }catch(e){Report.log('AI 出新題失敗：'+e.message);aiTrouble='新提示還沒準備好，可以先做題目。';}
       }
     };
     const worker=async()=>{
@@ -870,13 +926,17 @@
           const text='答案：'+(r.answer||'不確定').replace(/\n+/g,' ')+'\n'+r.explanation+(r.problem?'\n\n題目可能有問題：'+r.problem:'');
           await quiet(()=>change(t=>C.answered(t,nowId(q.id,era),day,text,r.sure)));
           if(!panel.open&&['home','book','city','detail'].includes(page))render(page,true);
-        }catch(e){Report.log('AI 解析失敗：'+e.message);if(e.kind)aiTrouble=e.message;else console.error(e);}
+        }catch(e){Report.log('AI 解析失敗：'+e.message);aiTrouble='解析還沒完成。題目已存好，請稍後再試。';}
       }
     };
     await Promise.all([worker(),worker(),worker()]);
     await Promise.all([lessons(),lessons(),lessons()]);
     solving=false;
-    if(aiTrouble){
+    // A new batch can be saved while hints for the previous batch are being written.
+    if(!aiTrouble&&s.qs.some(q=>q.issue==='AI 解題中'&&here(q)))return solveAll();
+    if(page==='city'&&receipt&&!panel.open)render(page,true);
+    if(page==='practice'&&!panel.open&&phase!=='show')refreshClues();
+    if(aiTrouble&&!receipt&&page!=='practice'){
       msg(aiTrouble,true);
       if(!panel.open&&['home','book','detail'].includes(page))render(page,true);
     }
@@ -919,6 +979,7 @@
     return `<div class="rows">${qs.map(q=>btn('detail:'+q.id,`${q.doc?'':`<span class="thumb">${image(q.imgs[0],'題目縮圖',false)}</span>`}<span class="topic"><strong>${chip(q)}${name(q)}</strong>${q.doc?`<em>${snippet(q)}</em>`:''}<small>${q.demo?'體驗題':q.why} · ${md(q.created)} 存</small></span>
       <span class="state ${q.issue?'warn':''}">${q.lit?icon('bulb',17):''}${nextLabel(q)}</span>${icon('right',17)}`,'row')).join('')}</div>`;
   }
+  const worksheet=createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages});
   function book(){
     const pool=s.qs.filter(q=>!subject||q.sub===subject);
     const list=pool.filter(q=>filter==='全部'||C.status(q)===filter).reverse();
@@ -926,6 +987,7 @@
     if(s.qs.some(q=>q.track==='retired')||filter==='不再出題')options.push('不再出題');
     return heading('錯題本','點一題可以看題目、修改或練習。',
       `<select id="subject" aria-label="篩選科目"><option value="">全部科目</option>${C.subjects.map(x=>`<option ${subject===x?'selected':''}>${x}</option>`).join('')}</select>`)+
+      (s.qs.length?worksheet.entry():'')+
       `<div class="filter">${options.map(x=>btn('filter:'+x,x+' '+(x==='全部'?pool.length:pool.filter(q=>C.status(q)===x).length),filter===x?'chosen':'')).join('')}</div>${rows(list.slice(0,batch+20))}
       ${list.length>batch+20?btn('more','顯示更多','soft centered'):''}
       ${s.qs.some(q=>q.demo)?`<p class="other">${btn('dropDemo','移除體驗題','link','trash')}</p>`:''}`;
@@ -982,10 +1044,14 @@
     draft={...original,...recovered,id:original?.id};
     recovered=null;dirty=true;side='imgs';render('add');
   }
-  function beginAdd(q){
+  // Keep the source outside the stored draft. Cropping the manual copy gives it a new photo ID.
+  const manualSources=new WeakMap();
+  function beginAdd(q,firstPhoto){
     draft=q?{...C.copy(q),imgs:q.imgs.map(id=>({id})),answers:q.answers.map(id=>({id}))}:
       {imgs:[],answers:[],text:'',sub:'',why:'',exam:true};
-    dirty=false;side=q?.issue==='缺少答案'?'answers':'imgs';editFrom=page;render('add');
+    dirty=false;side=q?.issue==='缺少答案'?'answers':'imgs';editFrom=page;
+    if(firstPhoto){manualSources.set(draft,firstPhoto);draft.imgs.push(firstPhoto);remember(true);}
+    render('add');
   }
   function photosUI(which){
     const question=which==='imgs', label=question?'題目':'答案',files=draft[which];
@@ -1053,13 +1119,19 @@
     const ids=photos=>photos.map(p=>{if(p.blob)blobs.set(p.id,p.blob);return p.id;});
     const {id,sub,why,exam,text}=draft;
     const fields={sub,why,exam,text:text.trim(),imgs:ids(draft.imgs),answers:ids(draft.answers)};
+    const source=manualSources.get(draft);
+    const usedScan=fresh&&!scan.items?scan.pages.findIndex(p=>p===source||fields.imgs.includes(p.id)):-1;
     const q=await change(t=>C.save(t,day,fields,id),blobs,true);
     protect.then(v=>protectedStore=v);
     dirty=false;draft=null;
+    if(usedScan!==-1){
+      scan.pages.splice(usedScan,1);
+      if(!scan.pages.length)scan={pages:[],items:null};
+      scanHint='';await keepScan();
+    }
     if(fresh){
       shine=q.id;cityPage=Math.floor((s.qs.length-1)/24);
-      notice=q.issue?'錯題已收好。補上答案，就能開始排練習。':q.track==='wait'?'已存好，先放進排隊區。':hasLanding()?'已存好，城市多了一扇窗！':'已收好，等到複習日訂正第一題，運輸艙就會降落。';
-      render('city');
+      openReceipt([q.id]);
     }else{
       activeId=q.id;render('detail');
       msg(q.issue?'已存進待修理':'已存好修改');
@@ -1069,10 +1141,10 @@
   const retiredNotice='這題留在錯題本，不再自動出題。';
   const retireOption=(q,action)=>q.track==='retired'||q.track==='done'?'':btn(action+':retire','已會，不再出題','rate retire');
   // ---- Working on a typed question: try, get a hint, try again, finish it yourself ----
-  let phase='try',last=null;
-  const run=()=>s.run,help=()=>(s.run.tip||0)>0||!!s.run.miss||!!s.run.shown;
+  let phase='try',last=null,originalOnDesk=0;
+  const help=()=>(s.run.tip||0)>0||!!s.run.miss||!!s.run.shown;
   function facing(){
-    const q=C.byId(s,s.run.ids[0]),v=C.face(q,day);
+    const q=C.byId(s,s.run.ids[0]),v=originalOnDesk===q.id?null:reviewFace(q,day);
     return {q,v,doc:v||q.doc,imgs:v?[]:q.imgs,text:v?v.text:q.text};
   }
   function stageLine(q,v){
@@ -1080,63 +1152,109 @@
     if(q.track==='done')return '這題已經練會了，再練一次也很好。';
     if(q.due>day)return earlyNotice;
     if(q.step===0)return '今天先把這一題弄懂';
-    if(!v)return 'AI 還在出新題，今天先練原來這一題';
-    return q.step>=C.ladder(q).length-1?'隔了兩週，看看還記不記得':'換一題新的，看看還會不會';
+    if(!v)return '今天先練原題，保留新題進度';
+    if(help())return '這次先練懂，下一次再獨立挑戰';
+    if(returnUI.finalStep(q))return '兩週回想，自己解開就能留下金窗';
+    return q.lit?'再試一道新題，看看還記不記得':'自己解開這道新題，點亮路燈';
   }
+  const correction=createCorrectionUI({btn,esc,rich,md,chip,name,retireOption});
+  const expedition=createExpeditionUI({btn,esc,md});
+  const returnUI=createReturnUI({btn,esc,md,name,expedition});
+  function practiceGuide(q,v,doc,pick){
+    const first=!hasLanding()&&!C.early(q,day)&&q.track!=='retired'&&q.track!=='done';
+    return correction.guide({q,doc,variant:!!v,first,pick,stage:doc?stageLine(q,v):
+      q.track==='retired'?'自主練習，不會重新排題。':C.early(q,day)?earlyNotice:'照片練習',
+      phase:doc?phase:answer?'show':'try',redo:!!doc&&phase==='try'&&s.run.shown,
+      remaining:s.run.ids.length,undo:!doc&&!!s.undo});
+  }
+  function deskState(){
+    const {q,v,doc,imgs,text}=facing(),pick=picky({doc});
+    const steps=correction.clues(q,v,solving&&q.doc.ai&&!q.more&&!aiTrouble);
+    const n=Math.min(s.run.tip||0,steps.length);
+    return {q,v,doc,imgs,text,pick,phase,steps,n,selected:picked.length,chosen:picked.join('、'),
+      assisted:help(),canHint:n<steps.length,redo:!!s.run.shown,
+      right:!!s.run.right&&!!picked.length&&AI.letters(picked.join(''))===keyOf({text})};
+  }
+  const exits=()=>`<div class="smallbuttons">${btn('issue','這題怪怪的','plain','flag')}${btn('stop','今日先停止','plain','pause')}</div>`;
   function desk(){
-    const {q,v,doc,imgs,text}=facing(),pick=picky({doc}),tips=q.more?.hints||[],n=Math.min(s.run.tip||0,tips.length+1);
-    const shown=tips.slice(0,n).concat(n>tips.length&&q.more?.other?[q.more.other]:[]);
-    return `<div class="practiceHead"><h2>${chip(q)} ${v?'新題':name(q)}</h2><span class="left">${s.run.ids.length>1?'還有 '+s.run.ids.length+' 題':''}</span></div>
-      <div class="sheet"><p class="instruction">${icon(v?'spark':'edit')}${stageLine(q,v)}</p>
+    const state=deskState();
+    const {q,v,doc,imgs,text,pick,steps,n}=state;
+    return practiceGuide(q,v,doc,pick)+returnUI.trail(q,v,day)+`<div class="sheet">
       <div id="question">${typed(doc,imgs,phase==='show'?'done':phase==='wrong'?'wrong':'try',text)}</div>
-      ${shown.length?`<div class="tips">${shown.map((t,i)=>`<div class="tipbox"><b>${i<tips.length?'提示 '+(i+1):'換個講法'}</b>${rich(t)}</div>`).join('')}</div>`:''}
+      ${phase==='try'?correction.hints(steps,n):correction.feedback(state)}
       ${phase==='show'?typedAnswer({...q,text,doc}):''}</div>
-      <div class="dock"><div>${deskButtons(q,pick,tips,n)}
-      <div class="smallbuttons">${btn('issue','這題怪怪的','plain','flag')}${btn('stop','今日先停止','plain','pause')}</div></div></div>`;
+      <div class="dock ${phase}"><div><div class="answerButtons">${correction.buttons(state)}</div>${exits()}</div></div>`;
   }
-  function deskButtons(q,pick,tips,n){
-    const more=q.more&&n<tips.length+(q.more.other?1:0);
-    const hint=more?btn('tip',n?n<tips.length?'再一個提示':'換個講法':'給我提示','soft','bulb'):'';
-    if(phase==='try')return `<div class="duo">${hint}${btn('check',pick?'對答案':'寫好了，對答案','primary','check')}</div>`;
-    if(phase==='wrong')return `<p class="ask">還不對，先別急。換個方向想想看。</p><div class="duo">${hint||btn('showAnswer','看解析','soft','eye')}${btn('again','再試一次','primary')}</div>${hint?`<p class="other">${btn('showAnswer','直接看解析','link')}</p>`:''}`;
-    const retire=retireOption(q,'finish');
-    if(pick&&s.run.right)return help()?`<p class="ask">你自己把它改對了！</p><div class="duo">${btn('finish:help','完成這一題','primary wide','check')}${retire}</div>`:
-      `<p class="ask">答對了！是自己想出來的嗎？</p><div class="duo">${btn('finish:help','其實是猜的','soft')}${btn('finish:solo','是，我會','primary','check')}${retire}</div>`;
-    if(pick)return `<p class="ask">看懂了嗎？把答案收起來，自己再做一次才算完成。</p><div class="duo">${btn('finish:no','明天再試','soft')}${btn('redo','我來做一次','primary')}</div>`;
-    return `<p class="ask">和自己寫的比一比</p><div class="${help()?'duo':'ratings'}">${btn('finish:no','還不會','soft')}${btn('finish:help',help()?'我自己改對了':'看了才會','soft')}${help()?'':btn('finish:solo','我寫對了','primary')}${retire}</div>`;
+  function refreshClues(){
+    // Do not re-create a question, move the scroll position or clear a selection when AI finishes.
+    const host=$('.answerButtons');
+    if(!host||!s.run||phase==='show'||!$('.tipWait, .preHint, .answerState.rethink'))return;
+    const state=deskState();
+    host.innerHTML=correction.buttons(state);
+    if($('.preHint'))$('.tips').outerHTML=correction.hints(state.steps,state.n);
+    if(phase==='wrong')$('.answerState').outerHTML=correction.feedback(state);
+  }
+  function showFeedback(){
+    const target=$('.answerState, .latestClue');
+    if(!target)return;
+    // Keep short questions visible. For long questions start at the new feedback, above the dock.
+    const top=$('.practiceBar')?.getBoundingClientRect().bottom||0;
+    const bottom=$('.dock').getBoundingClientRect().top;
+    const rect=target.getBoundingClientRect();
+    const end=phase==='show'?$('.solution').getBoundingClientRect().bottom:rect.bottom;
+    if(rect.top<top||end>bottom-10)target.scrollIntoView({block:'start'});
+    target.focus({preventScroll:true});
   }
   function result(){
-    const q=C.byId(s,last.id),{ok,solo,stage,early,mat,rp,fresh,lamp,long}=last,concept=q?.more?.concept;
-    const title=q.track==='retired'?'已停止自動出題':q.track==='done'&&!long?'這題已經練會了':early?'多練了一次':!ok?'先收好，明天再試':long?'兩週後，你還記得！':stage>0&&solo&&fresh?'新題也自己解開了！':stage===0?'這一題訂正好了':'這一份完成了';
-    const text=q.track==='retired'?(early?earlyNotice+'。':'')+'錯題本仍保留這題。想再複習，按「移回練習」就好。':q.track==='done'?(long?'這盞燈會變成金色，一直亮著。':'')+'這題已練會，不再出題。':early?'還沒到複習的日子，所以不算進度。':!ok?'什麼都沒有扣掉。明天再看一次會更清楚。':stage>0&&solo&&fresh?(concept?'你學會了「'+esc(concept)+'」。':'')+(lamp?'城市裡有一盞路燈亮了。':'再隔一段時間，還會再考你一次。'):'過幾天會換一題新的，看看自己還會不會。';
-    return `<section class="card finished"><div class="success ${lamp||long?'on':''}">${icon(lamp||long?'bulb':ok?'check':'calendar',48)}</div><h1>${title}</h1><p>${text}</p>
-      ${mat?`<div class="gains"><span>＋${mat} 建材</span><span>＋10 經驗</span>${last.play?`<span>＋${Math.round(last.play/60)} 分鐘開車</span>`:''}${rp?`<span class="rp">＋${rp} 研究點</span>`:''}</div>`:''}
-      <div class="actions">${s.run?btn('next','下一題','primary','right'):C.plan(s,day,true).length?btn('extra','再練一題','primary','add'):''}${driveButton('soft')||btn('go:city','去我的世界','soft','city')}${btn(s.run?'stop':'go:home','今天到這裡',s.run||C.plan(s,day,true).length?'plain':'soft')}</div></section>`;
+    const q=C.byId(s,last.id),{ok,early,mat,rp,fresh,lamp,long}=last;
+    const changed=returnUI.outcome(s,day,q,last,correctedIds().size,last.expanded);
+    const title=q.track==='retired'?'已停止自動出題':q.track==='done'&&!long?'這題已經練會了':early?'多練了一次':!ok?'先收好，下次再試':long?'兩週後，你還記得！':fresh&&last.solo?'新題也自己解開了！':last.stage===0?'這一題訂正好了':'這一份完成了';
+    const text=q.track==='retired'?(early?earlyNotice+'。':'')+retiredNotice:q.track==='done'&&!long?'這題已練會，不再出題。':early?earlyNotice+'。':ok&&fresh&&last.solo&&q.more?.concept?'你學會了「'+esc(q.more.concept)+'」。':'';
+    const reward=mat?`<div class="gains"><span>＋${mat} 建材</span><span>＋10 經驗</span>${last.play?`<span>＋${Math.round(last.play/60)} 分鐘開車</span>`:''}${rp?`<span class="rp">＋${rp} 研究點</span>`:''}</div>`:'';
+    if(landing)return arrival(q,reward);
+    const more=s.run?btn('next','下一題','primary','right'):!C.isRest(s,day)&&C.plan(s,day,true).length?btn('extra','再練一題','primary','add'):'';
+    const base=lamp||long||last.expanded;
+    return `<section class="card finished reviewResult"><div class="success ${lamp||long?'on':''}">${icon(lamp||long?'bulb':ok?'check':'calendar',40)}</div><h1>${title}</h1>
+      ${text?`<p>${text}</p>`:''}${changed}${reward}
+      <div class="actions">${more}
+        ${base?btn('go:city',long?'去看金窗':lamp?'去看路燈':'看看基地',more?'soft':'primary','city'):driveButton('soft')||btn('go:city','去我的世界','soft','city')}
+        ${btn(s.run?'stop':'go:home','今天到這裡',more||base?'plain':'primary')}</div></section>`;
   }
   function practice(){
     const q=C.byId(s,s.run.ids[0]);
+    // A new challenge may finish loading while the student is solving the
+    // original. Keep the visible prompt and its answer together for this visit.
+    if(q.doc&&!reviewFace(q,day))originalOnDesk=q.id;
     if(q.doc)return desk();
-    return `<div class="practiceHead"><h2>${chip(q)} ${name(q)}</h2>${s.undo?btn('undo','復原上次自評','link','undo'):''}</div>
-      <div class="sheet">${q.track==='retired'?'<p class="instruction">自主練習，不會重新排題。</p>':C.early(q,day)?'<p class="instruction">'+earlyNotice+'</p>':''}<p class="instruction">${icon('edit')}寫在紙上，寫完再按</p>
-      ${pictures(q)}${answer?solution(q):''}</div>
+    return practiceGuide(q,null,null,false)+`<div class="sheet">${pictures(q)}${answer?solution(q):''}</div>
       <div class="dock">${controls()}</div>`;
   }
   function controls(){
-    return `<div>${answer?asking():
-        btn('reveal','看答案','primary reveal','eye')}
-      <div class="smallbuttons">${btn('issue','這題怪怪的','plain','flag')}${btn('stop','今日先停止','plain','pause')}</div></div>`;
+    return `<div>${answer?asking():btn('reveal','看答案','primary reveal','eye')}${exits()}</div>`;
   }
   const asking=()=>`<p class="ask">這次做得怎麼樣？</p><div class="ratings">${C.rates.map((r,i)=>btn('rate:'+i,r,'rate')).join('')}${retireOption(C.byId(s,s.run.ids[0]),'rate')}</div>`;
   function finish(){
-    if(last)return (landing?arrival():'')+result();
-    if(landing&&s.run)return arrival()+`<section class="card finished"><h1>第一題訂正好了</h1>
-      <div class="actions">${btn('next','下一題','primary','right')}${btn('stop','今日先停止','soft','pause')}</div>
-      ${btn('undo','復原上次自評','link','undo')}</section>`;
+    if(last){
+      const built=last.expanded&&!landing&&returnUI.at(correctedIds().size);
+      if(!landing&&(last.long||last.lamp||built)){
+        const lights=s.qs.filter(q=>q.lit).length;
+        const tag=last.long?'兩週回想':last.lamp?(lights===1?'第一盞路燈':'第 '+lights+' 盞路燈'):'南岸拓荒站';
+        const change=last.long?'這扇窗，變成金色了！':last.lamp?'回家的路，亮了！':built+'就位了！';
+        return `<section class="arrival lightOnRoad" aria-label="${tag}">
+          <div class="stage">${scenery(true)}</div>
+          <div class="arrivalTag">弧光灣　·　${tag}</div>
+          <div class="arrivalCopy"><h2>${change}</h2></div>
+        </section>`+result();
+      }
+      return result();
+    }
     const q=s.undo && C.byId(s,s.undo.q.id);
+    if(landing&&q)return arrival(q,'',true);
     const newLight=q?.lit && !s.undo.q.lit;
     const text=s.undo?.early?earlyNotice:newLight?'一扇窗亮起來了！':q?'這次練好了':'已放進待修理';
-    const desc=q?.track==='retired'?retiredNotice:q?.track==='done'?'這題已練會，不再出題。':q?(q.due?'下次在 '+md(q.due)+' 再試一次。':'已記下這次練習。'):'修好後，會從原來的進度繼續。';
-    return (landing?arrival():'')+`<section class="card finished"><div class="success ${newLight?'on':''}">${icon(newLight?'bulb':q?'check':'fix',48)}</div>
+    const upcoming=q&&expedition.upcoming(s,day,q);
+    const desc=q?.track==='retired'?retiredNotice:q?.track==='done'?'這題已練會，不再出題。':q?(upcoming?'下次 '+upcoming.when+' 再試一次。':'已記下這次練習。'):'修好後，會從原來的進度繼續。';
+    return `<section class="card finished"><div class="success ${newLight?'on':''}">${icon(newLight?'bulb':q?'check':'fix',48)}</div>
       <h1>${text}</h1><p>${desc}</p><div class="actions">${btn('go:home','回到今天','primary','home')}
       ${newLight?btn('go:city','去看亮燈','soft','city'):''}${C.plan(s,day,true).length?btn('extra','再一題','soft','add'):''}</div>
       ${s.undo?btn('undo','復原上次自評','link','undo'):''}</section>`;
@@ -1148,7 +1266,8 @@
   let calm=motion.matches;
   motion.addEventListener('change',()=>{
     calm=motion.matches;
-    if(page==='finish'&&landing){view?.world.stop();view=null;showStreet();}
+    if(page==='finish'&&$('.arrival')){view?.world.stop();view=null;showStreet();}
+    else if(page==='city'&&hasLanding()&&!receipt){replaying=false;render('city',true);}
     else if(view&&['home','city'].includes(page)&&!Opening.active)view.world.pause(calm);
   });
   const load3D=()=>loading||=new Promise((ok,no)=>{
@@ -1168,13 +1287,9 @@
   function scenery(landed=hasLanding()){
     return `<img class="landscape" src="app/prologue/${landed?'landed':'valley'}.webp" alt="${landed?'弧光灣的拓荒基地':'月光下的弧光灣荒地'}">`;
   }
-  let landing=false,initialized=false;
-  function arrival(){
-    return `<section class="arrival" aria-label="第一次訂正完成，運輸艙降落">
-      <div class="stage">${scenery(true)}</div>
-      <div class="arrivalTag">弧光灣　·　第一座拓荒基地</div>
-      <h2>運輸艙找到你了！</h2>
-    </section>`;
+  let landing=false,initialized=false,replaying=false;
+  function arrival(q,reward,manual=false){
+    return expedition.arrival(s,day,q,reward,scenery(true),correction.beacon(true),manual);
   }
   function street(){
     const gold=q=>q.doc?q.step>=C.ladder(q).length:!!q.lit&&q.track==='done';
@@ -1198,28 +1313,46 @@
   async function showStreet(){
     const spot=$('.stage');
     if(!spot||Opening.active||!initialized)return;
-    const showLanding=!!spot.closest('.arrival');
+    const replay=!!spot.closest('.replaying'),base=!!spot.closest('.stationWindow');
+    const showLanding=replay||!!spot.closest('.descent'),firstLamp=!!spot.closest('.lightOnRoad');
     try{
-      const W=await load3D(),st=street(),sign=JSON.stringify([showLanding,st.windows,st.lamps,st.gold,st.own,st.mat,st.color,memory?.time]);
+      // Revisit a single-correction scene even after the city has grown.
+      const W=await load3D(),st=replay?{windows:['fixed'],own:{},color:s.world.color}:street();
+      const sign=JSON.stringify([base,showLanding,firstLamp,st.windows,st.lamps,st.gold,st.own,st.mat,st.color,memory?.time]);
       if(!spot.isConnected||Opening.active||page==='drive')return;
-      if(view&&view.sign!==sign){view.world.stop();view=null;}
+      if(view&&(view.sign!==sign||showLanding)){view.world.stop();view=null;}
       if(!view){
         const el=document.createElement('div');el.className='live';spot.append(el);
-        const world=W.start(el,st,{landing:showLanding&&!calm});
+        const onEnd=replay?()=>requestAnimationFrame(()=>{if(spot.isConnected){replaying=false;render('city',true);}}):null;
+        const world=W.start(el,st,{base:base||showLanding||firstLamp,landing:showLanding&&!calm,
+          onLanding:showLanding?expedition.captions(spot,onEnd):null});
         view={el,sign,world};
         el.querySelector('canvas')?.addEventListener('webglcontextlost',()=>el.classList.remove('ready'));
         el.querySelector('canvas')?.addEventListener('webglcontextrestored',()=>el.classList.add('ready'));
         requestAnimationFrame(()=>el.classList.add('ready'));
       }else spot.append(view.el);
       view.world.pause(calm);
-    }catch{/* The still uses the same state as the live scene. */}
+    }catch{
+      // A still is enough to visit the station or continue working.
+      if(!spot.isConnected)return;
+      if(replay){replaying=false;render('city',true);}
+      else if(base){
+        const station=spot.closest('.station');
+        station.querySelector('.replayDescent')?.remove();
+        if(station.querySelector('[data-a="drive"]')){
+          station.querySelector('.baseVoice h2').textContent='基地已就緒，暫時無法開車';
+          station.querySelector('.baseVoice p').textContent='這次沒能開啟 3D。可以先練習，稍後重新整理再試。';
+          station.querySelector('.launchStrip').innerHTML=btn('go:home','回到今天','gold','home');
+        }
+      }
+    }
   }
   const minutes=n=>n>=60?Math.floor(n/60)+' 分'+(n%60?' '+n%60+' 秒':'鐘'):n+' 秒';
   function driveButton(cls){
     const p=C.playTime(s,day);
     return p.left?btn('drive',p.trial?'先開車試試':'開車 '+minutes(p.left),cls,'car'):'';
   }
-  function garage(){
+  function garage(landed){
     const w=s.world,p=C.playTime(s,day);
     const cards=Object.entries(C.goods).filter(([k,g])=>!w.own[k]&&(!g.need||w.own[g.need])).map(([k,g])=>{
       const have=g.rp?w.rp:w.mat,cost=g.rp||g.mat,ok=have>=cost;
@@ -1227,60 +1360,84 @@
         ${ok?btn('build:'+k,`用 ${cost} ${g.rp?'研究點':'建材'}${k==='garage'||k==='bay'?'蓋':'換'}`,'primary'):`<small>還差 ${cost-have} ${g.rp?'研究點':'建材'}</small>`}</div>`;
     }).join('');
     const mine=Object.keys(w.own).filter(k=>k!=='garage').map(k=>C.goods[k].name);
-    return `<section class="card depot"><div class="sectionline"><h2>${w.own.garage?'我的車庫':'先蓋一座車庫'}</h2>${p.left?driveButton('primary'):''}</div>
-      ${p.left?'':`<p class="note">${p.why}</p>`}
+    return `<section class="card depot"><div class="sectionline"><h2>${w.own.garage?'我的車庫':'我的第一座車庫'}</h2>${!landed&&p.left?driveButton('primary'):''}</div>
+      ${landed||p.left?'':`<p class="note">${p.why}</p>`}
       ${w.runs?`<p class="record">最快紀錄 <b>${w.best.toFixed(1)}</b> 秒　·　跑了 ${w.runs} 趟${mine.length?'　·　已裝 '+mine.join('、'):''}</p>`:''}
       ${w.own.garage?`<div class="paints" role="group" aria-label="車子顏色">${['#ffb23e','#ff6f61','#55d6be','#6aa7ff','#c58bff','#f4f1ff'].map(c=>`<button type="button" data-a="paintCar:${c}" style="background:${c}" class="${w.color===c?'chosen':''}" aria-label="換顏色" aria-pressed="${w.color===c}"></button>`).join('')}</div>`:''}
       <div class="goods">${cards||'<p>全部都裝好了！</p>'}</div></section>`;
   }
   function driving(){
-    return `<div class="cockpit"><div class="live ready" id="road"></div>
-      <div class="hud"><div class="clock"><small>時間</small><b id="hTime">0.0</b></div><div class="cell"><small>電量</small><div class="fuel"><i id="hPower"></i></div></div>
-        <div class="clock"><small>時速</small><b id="hSpeed">0</b></div><div class="clock left2"><small>還能玩</small><b id="hLeft"></b></div>${btn('endDrive','','iconbtn quit','close','aria-label="結束"')}</div>
-      <div class="order" id="order" role="status">開到<b>東站</b>裝鏡片，再開回車庫。<br>近路要爬坡，遠路比較平，你選哪一條？</div>
-      <div class="extra">${btn('rescue','回到路上','glass small')}${btn('topView','俯瞰','glass small')}</div>
-      <div class="pads"><div><button type="button" class="pad" data-pad="left" aria-label="左轉">◀</button><button type="button" class="pad" data-pad="right" aria-label="右轉">▶</button></div>
-        <div>${s.world.own.boost?'<button type="button" class="pad jet" data-pad="boost">噴射</button>':''}<button type="button" class="pad" data-pad="brake">煞車</button><button type="button" class="pad gas" data-pad="gas">油門</button></div></div>
-      <div class="finishBox" id="finishBox" hidden></div></div>`;
+    return expedition.cockpit(drive,!!s.world.own.boost);
   }
   async function goDrive(){
     const p=C.playTime(s,day);
     if(!p.left)return msg(p.why);
     let W;try{W=await load3D();}catch(e){Report.log('3D 開不了：'+e.message);return msg('這台裝置現在開不了 3D 畫面，練習不受影響。',true);}
     if(view){view.world.stop();view=null;}
-    drive={left:p.left,total:p.left,trial:!!p.trial,used:0,saved:0};
+    drive={left:p.left,total:p.left,trial:!!p.trial,used:0,saved:0,day,
+      landed:hasLanding(),home:hasLanding()?'基地':'起點'};
     if(test())window.__drive=()=>drive;
     render('drive');lap(W);
   }
   function lap(W){
-    drive.world?.stop();$('#finishBox').hidden=true;$('.pads').hidden=false;$('.cockpit').classList.remove('ended');
-    let said=0,lastT=performance.now(),moving=false;
-    const st=street();if(drive.trial)st.own={...st.own};
-    drive.world=W.start($('#road'),st,{drive:true,
-      onStart(){moving=true;said=setTimeout(()=>$('#order')?.classList.add('away'),2600);},
-      onLoad(){const o=$('#order');clearTimeout(said);o.innerHTML='鏡片裝好了！<b>開回車庫</b>，小心別翻車。';o.classList.remove('away');setTimeout(()=>o.classList.add('away'),2600);},
-      onTick(t){
-        const now=performance.now(),dt=Math.min(.25,(now-lastT)/1000);lastT=now;
-        if(moving&&!t.over){drive.used+=dt;drive.left-=dt;}
-        $('#hTime').textContent=t.time.toFixed(1);$('#hSpeed').textContent=Math.round(t.speed);$('#hPower').style.width=Math.round(t.power/t.cell*100)+'%';$('#hPower').className=t.power<2.5?'low':'';
-        $('#hLeft').textContent=Math.floor(Math.max(0,drive.left)/60)+':'+String(Math.floor(Math.max(0,drive.left)%60)).padStart(2,'0');
-        if(drive.left<=0&&!t.over){drive.world.pause(true);safe(()=>settle(null));}
-      },
-      onFinish(r){safe(()=>settle(r));}
-    });
-    $('#order').classList.remove('away');
+    drive.world?.stop();drive.world=null;
+    const d=drive;
+    d.ending=false;
+    const screen=$('.cockpit');
+    screen.classList.remove('ended','docked');
+    $('#finishBox').hidden=true;$('.pads').hidden=false;
+    const camera=screen.querySelector('[data-a=topView]');
+    camera.setAttribute('aria-pressed','false');
+    camera.innerHTML=icon('eye')+'俯瞰';
+    const update=expedition.navigatorFor(screen,d);
+    let elapsed=0;
+    function end(r){
+      if(d!==drive||d.ending)return;
+      d.ending=true;d.world.pause(true);
+      safe(()=>settle(r));
+    }
+    try{
+      d.world=W.start($('#road'),street(),{drive:true,
+        onTick(t){
+          if(d!==drive||d.ending)return;
+          // Use the rover's clock: stationary before launch and frozen in a hidden tab.
+          const dt=Math.min(d.left,Math.max(0,t.time-elapsed));elapsed=t.time;
+          d.used+=dt;d.left-=dt;
+          update(t);
+          if(d.left<=0&&!t.over)end(null);
+        },
+        onFinish:end
+      });
+    }catch(e){
+      render(s.qs.length?'city':'home');
+      msg('這次沒有開出車子，請重新整理再試。練習進度已保留。',true);
+    }
   }
   async function settle(r){
-    const w=s.world,best=r&&(!w.best||r.time<w.best),before=w.best,spent=drive.used-drive.saved;drive.saved=drive.used;
-    await change(t=>{C.played(t,day,spent,drive.trial);if(r){t.world.runs++;if(best)t.world.best=+r.time.toFixed(2);}});
+    const d=drive;
+    if(!d)return;
+    const w=s.world,best=r&&(!w.best||r.time<w.best),before=w.best,spent=d.used-d.saved;
+    await change(t=>{C.played(t,d.day,spent,d.trial);if(r){t.world.runs++;if(best)t.world.best=+r.time.toFixed(2);}});
+    d.saved=d.used;
     if(best){memory={time:r.time,run:r.run.slice(0,3000)};Vault.note('lap',memory).catch(()=>{});}
-    const p=C.playTime(s,day),again=!drive.trial&&drive.left>12&&p.left>12;
+    const p=C.playTime(s,day),again=!d.trial&&d.left>12&&p.left>12&&d.day===today();
     $('.pads').hidden=true;$('.cockpit').classList.add('ended');
+    $('.cockpit').classList.toggle('docked',!!r&&d.landed);
     const box=$('#finishBox');box.hidden=false;
-    box.innerHTML=r?`<h2>${best?before?'新紀錄！':'送到了！':'送到了！'}</h2><p class="big">${r.time.toFixed(1)}<small> 秒</small></p>
-      <p>${best&&before?'比上次快了 '+(before-r.time).toFixed(1)+' 秒。':before&&!best?'最快紀錄是 '+before.toFixed(1)+' 秒，差 '+(r.time-before).toFixed(1)+' 秒。':'你剛剛開過的路，變成白岩上的光。'}${r.power<=0?' 後半段沒電了，下次試試平路。':''}</p>
-      <div class="actions">${again?btn('lapAgain','再跑一次','primary'):''}${drive.trial?btn('go:add','存第一題，賺自己的車庫','primary'):C.plan(s,day).length?btn('start','練一題，多 3 分鐘',again?'soft':'primary'):''}${btn('go:city','看我的世界','soft')}</div>`:
-      `<h2>時間到，車子停好了</h2><p>${drive.trial?'試駕結束。存下自己的錯題，完成一題就有 3 分鐘，還能蓋自己的車庫。':'下次從車庫再出發。'}</p><div class="actions">${drive.trial?btn('go:add','存第一題','primary'):C.plan(s,day).length?btn('start','練一題，多 3 分鐘','primary'):''}${btn('go:city','看我的世界','soft')}</div>`;
+    box.innerHTML=expedition.delivery(s,day,d,r,before,best,again);
+    box.scrollTop=0;
+    box.querySelector('h2').focus({preventScroll:true});
+  }
+  async function leaveDrive(){
+    if(!drive)return;
+    const d=drive;
+    d.world?.pause(true);
+    // Finish the existing time debit before evaluating the station's next action.
+    const spent=d.used-d.saved;
+    if(spent>1||d.trial&&spent>0&&d.used>8){
+      await change(t=>C.played(t,d.day,spent,d.trial));d.saved=d.used;
+    }
+    render(s.qs.length?'city':'home');
   }
   function worldBar(){
     const w=s.world,all=s.qs.filter(q=>q.doc),L=q=>C.ladder(q).length;
@@ -1289,14 +1446,20 @@
       <div class="growth">${steps.map(([t,n],i)=>`<div class="g${i}"><b>${n}</b><small>${t}</small></div>`).join('')}</div>`;
   }
   function city(){
+    if(receipt){
+      const saved=collection();
+      if(saved)return saved;
+      receipt=null;
+    }
     const total=s.qs.length,lit=s.qs.filter(q=>q.lit).length,pages=Math.max(1,Math.ceil(total/24));
     cityPage=Math.min(pages-1,Math.max(0,cityPage));
     const group=s.qs.slice(cityPage*24,cityPage*24+24);
     const flash=shine;shine=0;
-    const line=notice;notice='';
-    return heading('我的世界',line||(hasLanding()?'弧光灣　一題一扇窗，換新題也會就亮路燈。':'弧光灣　訂正第一題，引導運輸艙降落。'))+
-      `<section class="cityscape big"><div class="stage">${scenery()}</div><div class="cityintro"><h2>${icon('bulb',25)} ${lit} 盞燈</h2><p>共 ${total} 扇窗</p></div></section>
-      ${worldBar()}${garage()}
+    const landed=hasLanding();
+    const front=landed?expedition.station(s,day,C.playTime(s,day),scenery(true),correction.beacon(true),replaying,calm):
+      heading('我的世界','弧光灣　訂正第一題，點亮引航燈。')+
+      `<section class="cityscape big"><div class="stage">${scenery()}</div><div class="cityintro"><h2>${icon('bulb',25)} ${lit} 盞路燈</h2><p>共 ${total} 扇窗</p></div></section>`;
+    return `${front}${landed&&!replaying?returnUI.site(s,correctedIds().size,true):''}${worldBar()}${garage(landed)}
       ${total?`<section class="card tower"><h2>我的錯題大樓<small>點一扇窗，看那一題</small></h2>
       <div class="windows">${group.map(q=>btn('detail:'+q.id,`<span>${q.id}</span>`,'window '+(q.lit?'on ':'')+(q.doc&&q.step>=C.ladder(q).length?'gold ':q.doc&&q.step>0?'fixed ':'')+(q.id===flash?'newwin':''),'',`aria-label="${name(q)} ${q.sub} ${q.lit?'已亮燈':'尚未亮燈'}" title="${name(q)} · ${q.sub}"`)).join('')}</div></section>`:''}
       <div class="actions centered">${btn('go:add',total?'再收一題':'存第一題','soft','camera')}</div>
@@ -1440,27 +1603,36 @@
     confirm('確定要還原嗎？','這份備份有 '+pendingRestore.s.qs.length+' 題。還原會蓋掉'+(member()?'帳號裡的 ':'目前的 ')+s.qs.length+' 題、照片和全部進度，'+(member()?'其他裝置也會一起換掉，':'')+'無法復原。','replaceAll','確定覆蓋還原','danger');
   }
 
-  const parkCar=()=>{const d=drive;drive=null;if(d){d.world?.stop();const spent=d.used-d.saved;if(spent>1||d.trial&&d.used>8)quiet(()=>change(t=>C.played(t,day,spent,d.trial)));}};
+  function parkCar(){
+    const d=drive;
+    if(!d)return;
+    drive=null;d.world?.stop();
+    const spent=d.used-d.saved;
+    if(spent>1||d.trial&&spent>0&&d.used>8)quiet(()=>change(t=>C.played(t,d.day,spent,d.trial))).catch(error);
+  }
   function render(to,keep=false){
     cleanup();
     if(page!==to)toast.classList.remove('visible');
+    if(['worksheet','proof'].includes(page)&&!['worksheet','proof'].includes(to))worksheet.clear();
     page=to;
+    if(to!=='city'){receipt=null;replaying=false;}
     if(to!=='finish')landing=false;
-    if(page!=='practice'){answer=false;started=0;}
+    if(page!=='practice'){answer=false;started=0;originalOnDesk=0;}
     else if(!started && !document.hidden){started=performance.now();lastTick=started;}
     if(to!=='drive')parkCar();
     if(view)view.world.pause(true);
     touched=false;
     if(booted&&member()&&!Family.lost())Sync.kick(1200);
-    const pages={home,book,add,scan:scanPage,drive:driving,practice,city,mine,detail,finish};
+    const pages={home,book,worksheet:()=>worksheet.choice(s),proof:worksheet.proof,add,scan:scanPage,drive:driving,practice,city,mine,detail,finish};
     const pos=scrollY;
     root.innerHTML=page==='drive'?driving():nav()+`<main class="${page}Page">${pages[page]()}</main>`;
     if(page==='mine')Family.alert().catch(error);
     document.body.classList.toggle('driving',page==='drive');
-    if(page==='home'||page==='city'||(page==='finish'&&landing))showStreet();
+    if(page==='home'||page==='city'||(page==='finish'&&$('.arrival')))showStreet();
     document.body.classList.toggle('practicing',page==='practice');
     if(page==='add')pending();
-    showImages(root);
+    if(page!=='proof')showImages(root);
+    if(page==='proof'||page==='worksheet')worksheet.mount(page,day);
     window.scrollTo(0,keep?pos:0);
   }
   function tally(){
@@ -1473,6 +1645,7 @@
     if(to==='add'&&!AI.ready()&&!Family.guest())return beginAdd();
     if(to==='add')to='scan';
     if(to==='book'){filter='全部';subject='';batch=0;}
+    if(to==='city')receipt=null;
     if(to==='city'&&!shine)cityPage=Math.max(0,Math.ceil(s.qs.length/24)-1);
     render(to);
   }
@@ -1534,8 +1707,16 @@
       await change(t=>C.refresh(t,now));day=now;
       if(page==='practice'&&!s.run){render('home');return;}
     }
+    if(a==='paper'&&page==='book')return worksheet.begin(s,subject);
+    if(a.startsWith('paper')&&(page==='proof'||page==='worksheet'))return worksheet.action(a,x);
     switch(a){
-      case 'go':leave(x);break;
+      case 'go':
+        // A detour via the station must not open the next question on reload.
+        if(page==='finish'&&x==='city'&&s.run&&!s.run.paused)await change(t=>{t.run.paused=true;});
+        leave(x);break;
+      case 'descent':
+        if(page==='city'&&hasLanding()&&!calm){replaying=!replaying;render('city',true);}
+        break;
       case 'replay':showOpening();break;
       case 'resumeDraft':resumeDraft();break;
       case 'dropDraftYes':await Vault.writeDraft(null);recovered=null;break;
@@ -1552,22 +1733,36 @@
         if(!q.doc){beginAdd(q);break;}
         fixing={id:q.id,doc:q.doc};textForm(q.doc,q.text);break;
       }
-      case 'manualAdd':beginAdd();break;
+      case 'manualAdd':
+        beginAdd(null,b.value==='scan'?scan.pages[b.dataset.scanPage]:null);
+        // Open the ordinary question input while the visitor's tap is still active.
+        if(b.value==='camera'||b.value==='photos')select('imgs',b.value==='camera');
+        break;
       case 'demo':
         await change(t=>{for(const d of C.copy(Demo))if(!t.qs.some(q=>q.demo===d.demo))C.save(t,day,d);});
         await begin(C.isRest(s,day));break;
       case 'dropDemo':confirm('移除體驗題？','體驗題和它們的練習紀錄會移除。得到的建材和你自己的題目都會保留。','dropDemoYes','移除','danger');break;
       case 'dropDemoYes':await change(t=>{for(const q of [...t.qs])if(q.demo)C.remove(t,q.id,day);});render('book');msg('體驗題移除了。');break;
       case 'snapPage':case 'pickPage':{
-        const f=$('#pages');f.value='';f.multiple=a==='pickPage';
+        const f=$('#pages');f.value='';f.multiple=a==='pickPage'&&!b.value;
+        if(b.value)f.dataset.replace=b.value;else delete f.dataset.replace;
         if(a==='snapPage')f.setAttribute('capture','environment');else f.removeAttribute('capture');
         f.click();break;
       }
       case 'cropPage':await Photo.edit(scan.pages[x].blob,p=>{scanHint='';scan.pages[x]=p;keepScan();render('scan',true);},'crop');break;
-      case 'dropPage':scanHint='';scan.pages.splice(Number(x),1);if(!scan.pages.length)scan={pages:[],items:null};await keepScan();render('scan',true);break;
-      case 'read':if(!reading)readPages();break;
+      case 'dropPage':
+        if(repairing||reading)break;
+        scanHint='';scan.pages.splice(Number(x),1);
+        if(!scan.pages.length)scan={pages:[],items:null,instruction:scan.instruction||''};
+        await keepScan();render('scan',true);break;
+      case 'read':if(!reading)readPages().catch(error);break;
+      case 'stopReading':reading?.stop?.();break;
+      case 'retryPhotos':
+        if(scan.skipped?.length){repairing=true;scanHint='';render('scan');}
+        break;
+      case 'backReview':repairing=false;scanHint='';render('scan');break;
       case 'dropScan':confirm('全部不要？','這次讀出來的題目會消失，要重新拍。','dropScanYes','全部不要','danger');break;
-      case 'dropScanYes':scan={pages:[],items:null};await Vault.note('scan',null);render('scan');break;
+      case 'dropScanYes':repairing=false;scanHint='';scan={pages:[],items:null};await Vault.note('scan',null);render('scan');break;
       case 'toggleItem':scan.items[x].on=!scan.items[x].on;await keepScan();render('scan',true);break;
       case 'itemWhy':scan.items[x].why=y;await keepScan();render('scan',true);break;
       case 'fixText':fixing={item:Number(x),doc:scan.items[x].doc};textForm(fixing.doc);break;
@@ -1577,11 +1772,13 @@
       }
       case 'noFigure':scan.items[x].figs=[];await keepScan();render('scan',true);break;
       case 'keep':await keepItems();break;
-      case 'solveNow':if(member()&&Family.lost()){msg('請先重新登入，再使用 AI。',true);break;}s.qs.forEach(q=>Sync.mine(q.id));msg('AI 開始寫解析。');solveAll().then(()=>{if(page==='detail'||page==='mine')render(page,true);});if(page==='detail')render('detail',true);break;
+      case 'analysis':openReceipt(s.qs.filter(q=>q.issue==='AI 解題中').map(q=>q.id));break;
+      case 'solveNow':if(member()&&Family.lost()){msg('請先重新登入，再使用 AI。',true);break;}s.qs.forEach(q=>Sync.mine(q.id));if(!receipt)msg('AI 開始寫解析。');solveAll().then(()=>{if(page==='detail'||page==='mine')render(page,true);});if(page==='detail')render('detail',true);break;
       case 'pickOption':{
         const {doc}=facing(),k=doc.options[x].key;
         picked=doc.kind==='multi'?picked.includes(k)?picked.filter(t=>t!==k):[...picked,k]:[k];
         all('#question .option').forEach((el,i)=>{const on=picked.includes(doc.options[i].key);el.classList.toggle('on',on);el.setAttribute('aria-pressed',on);});
+        $('.dock [data-a="check"]').disabled=!picked.length;
         break;
       }
       case 'editCap':
@@ -1615,35 +1812,62 @@
         pending();break;
       case 'save':await save();break;
       case 'tip':
+        if(!s.run||phase==='show'||!deskState().canHint)break;
         await change(t=>t.run.tip=(t.run.tip||0)+1);
         if(phase==='wrong'){phase='try';picked=[];}
-        render('practice',true);$('.tips')?.lastElementChild.scrollIntoView({block:'center',behavior:'smooth'});break;
+        render('practice',true);showFeedback();break;
       case 'check':{
         const {doc,text}=facing();
-        if(!picky({doc})){phase='show';await change(t=>t.run.seen=true);render('practice',true);$('.solution')?.scrollIntoView({block:'start'});break;}
+        if(!picky({doc})){await change(t=>t.run.seen=true);phase='show';render('practice',true);showFeedback();break;}
         if(!picked.length){msg('先選一個答案。');break;}
         if(AI.letters(picked.join(''))===keyOf({text})){await change(t=>t.run.right=true);phase='show';}
-        else{await change(t=>t.run.miss=true);phase='wrong';}
-        render('practice',true);break;
+        else{await change(t=>{t.run.miss=true;delete t.run.right;});phase='wrong';}
+        render('practice',true);showFeedback();break;
       }
-      case 'again':phase='try';picked=[];render('practice',true);break;
-      case 'showAnswer':await change(t=>{t.run.shown=true;t.run.miss=true;});phase='show';render('practice',true);$('.solution')?.scrollIntoView({block:'start'});break;
-      case 'redo':phase='try';picked=[];render('practice');break;
+      case 'again':phase='try';picked=[];render('practice',true);$('.options')?.scrollIntoView({block:'nearest'});break;
+      case 'showAnswer':
+        await change(t=>{t.run.shown=true;t.run.miss=true;delete t.run.right;});
+        phase='show';render('practice',true);showFeedback();break;
+      case 'redo':
+        if(!s.run.shown)await change(t=>t.run.shown=true);
+        phase='try';picked=[];render('practice');break;
       case 'finish':{
+        // Looking at a choice solution is never a completed correction.
+        if(page!=='practice'||phase!=='show'||!s.run)return;
+        const state=deskState();
+        if(x!=='no'&&state.pick&&!state.right)return;
         tally();
         const retire=x==='retire',ok=x!=='no',solo=(x==='solo'||retire)&&!help(),wasLanded=hasLanding();
-        last=await change(t=>{const r=C.done(t,day,{ok,solo,retire});if(t.run){for(const k of ['tip','miss','shown','right','seen'])delete t.run[k];}return r;});
+        const newlyCorrected=!correctedIds().has(state.q.id);
+        last=await change(t=>{
+          const q=C.byId(t,state.q.id);
+          if(q.demo&&state.v&&!C.face(q,day))q.more.vs.push(C.copy(state.v));
+          // Grade what was on screen. Keep a late variant unseen for a later
+          // visit. Only the transaction's copy is masked during this calculation.
+          const late=!state.v&&C.face(q,day)?q.more:null;
+          if(late)delete q.more;
+          const r=C.done(t,day,{ok,solo,retire});
+          if(late)q.more=late;
+          if(t.run){for(const k of ['tip','miss','shown','right','seen'])delete t.run[k];}
+          return r;
+        });
+        last.expanded=!!(newlyCorrected&&last.mat&&last.stage===0);
         landing=!wasLanded&&last.ok&&!last.early&&last.stage===0&&last.mat>0&&hasLanding();
-        if(last.lamp){shine=last.id;cityPage=Math.floor(s.qs.findIndex(z=>z.id===last.id)/24);}
+        if(last.lamp||last.long){shine=last.id;cityPage=Math.floor(s.qs.findIndex(z=>z.id===last.id)/24);}
         picked=[];phase='try';render('finish');solveAll();break;
       }
       case 'next':continueRun();break;
       case 'paintCar':await change(t=>{t.world.color=x;});render('city',true);break;
       case 'drive':await goDrive();break;
-      case 'lapAgain':lap(window.World);break;
+      case 'lapAgain':
+        if(!drive||drive.day!==day||!C.playTime(s,day).left){render('city');break;}
+        lap(window.World);break;
       case 'rescue':drive?.world.rescue();break;
-      case 'topView':drive?.world.view();break;
-      case 'endDrive':render(s.qs.length?'city':'home');break;
+      case 'topView':{
+        const top=drive?.world.view();
+        b.setAttribute('aria-pressed',String(!!top));b.innerHTML=icon('eye')+(top?'跟車':'俯瞰');break;
+      }
+      case 'endDrive':await leaveDrive();break;
       case 'build':{
         const g=await change(t=>C.build(t,day,x));
         render('city');msg(x==='garage'?'車庫蓋好了！現在可以改裝車子。':g.name+'裝好了，去試試看！',true);break;
@@ -1656,9 +1880,7 @@
       case 'start':case 'extra':await begin(a==='extra');break;
       case 'reveal':{
         answer=true;
-        const sheet=$('.sheet');
-        sheet.insertAdjacentHTML('beforeend',solution(C.byId(s,s.run.ids[0])));
-        $('.dock').innerHTML=controls();
+        render('practice',true);
         const sol=$('.solution');
         showImages(sol).then(()=>{
           if(sol.isConnected)sol.scrollIntoView({block:'start'});
@@ -1733,12 +1955,22 @@
       i.steer=(on.has('right')?1:0)-(on.has('left')?1:0);i.gas=on.has('gas')||on.has('boost')?1:0;i.brake=on.has('brake')?1:0;i.boost=on.has('boost')?1:0;
       all('.pad').forEach(p=>p.classList.toggle('held',on.has(p.dataset.pad)));
     };
-    document.addEventListener('pointerdown',e=>{const p=e.target.closest?.('.pad');if(!p)return;e.preventDefault();p.releasePointerCapture?.(e.pointerId);pads.set(e.pointerId,p.dataset.pad);press();});
+    const clearPads=()=>{pads.clear();press();};
+    window.addEventListener('blur',clearPads);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)clearPads();});
+    document.addEventListener('pointerdown',e=>{
+      const p=e.target.closest?.('.pad');if(!p||drive?.ending)return;
+      e.preventDefault();p.setPointerCapture?.(e.pointerId);pads.set(e.pointerId,p.dataset.pad);press();
+    });
     document.addEventListener('pointermove',e=>{if(!pads.has(e.pointerId))return;const p=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('.pad');if(p&&p.dataset.pad!==pads.get(e.pointerId)){pads.set(e.pointerId,p.dataset.pad);press();}});
-    for(const t of ['pointerup','pointercancel'])document.addEventListener(t,e=>{if(pads.delete(e.pointerId))press();});
+    for(const t of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(t,e=>{if(pads.delete(e.pointerId))press();});
     document.addEventListener('contextmenu',e=>{if(e.target.closest?.('.cockpit'))e.preventDefault();});
-    root.onfocusin=e=>{const box=e.target.closest('.drop');if(box)target(box.dataset.side);};
+    root.addEventListener('focusin',e=>{
+      const box=e.target.closest('.drop');
+      if(box)target(box.dataset.side);
+    });
     root.oninput=e=>{
+      if(page==='worksheet')worksheet.input(e.target);
       if(page==='mine')touched=true;
       if(e.target.id==='scanInstruction'){scan.instruction=e.target.value;keepScan();}
       if(e.target.id==='typed'){draft.text=e.target.value;remember();pending();}
@@ -1746,7 +1978,7 @@
     };
     root.onchange=e=>{
       const el=e.target;
-      if(el.id==='pages')safe(()=>takePages([...el.files]));
+      if(el.id==='pages')safe(()=>takePages([...el.files],el.dataset.replace));
       if(el.dataset.sub!==undefined){scan.items[el.dataset.sub].sub=el.value;keepScan();}
       if(el.id==='subject'){subject=el.value;batch=0;render('book');}
       if(el.id==='files')safe(()=>receive([...el.files],side,replaceAt));
@@ -1767,7 +1999,7 @@
       safe(()=>receive([...e.clipboardData.files],side));
     });
     function resumeDay(){
-      if(Family.showing() || busy || document.hidden || page!=='home' || day===today())return;
+      if(Family.showing() || panel.open || busy || document.hidden || !['home','finish'].includes(page) || day===today())return;
       safe(async()=>{
         const now=today();
         await change(t=>C.refresh(t,now));
@@ -1781,6 +2013,9 @@
     });
     panel.addEventListener('close',()=>{
       if(!panel.open){panel.replaceChildren();pendingRestore=null;readyBackup=null;}
+      // A hint or solution may have arrived while the original photo was enlarged.
+      if(!panel.open&&page==='practice')refreshClues();
+      if(!panel.open&&page==='city'&&receipt)render('city',true);
     });
     window.addEventListener('pageshow',resumeDay);
     window.addEventListener('online',()=>solveAll());
@@ -1821,6 +2056,24 @@
   function gate(title,caption){
     root.innerHTML=`<main class="blocked"><section class="card">${Art.logo}<h1>${title}</h1><p>${caption}</p></section></main>`;
   }
+  // Only the first sync on a new device. The error screen keeps its own layout.
+  function showTransfer(){
+    root.innerHTML=`<main class="fetchJourney">
+      <div class="brand">${Art.logo}星域創世紀</div>
+      <div class="transferWindow">
+        <div class="novaTransfer" aria-hidden="true">
+          <div class="novaPulse"></div><div class="dataPath"></div>
+          <div class="bookSignal">${icon('book',42)}</div>
+        </div>
+        <section role="status" aria-live="polite" aria-atomic="true">
+          <div class="novaLabel" aria-hidden="true">NOVA</div>
+          <h1>正在拿回你的題目…</h1>
+          <p>第一次在這台裝置登入，請稍等一下。</p>
+          <div class="dataGlow" aria-hidden="true"></div>
+        </section>
+      </div>
+    </main>`;
+  }
   async function prepareOffline(){
     const sw=navigator.serviceWorker;
     if(!sw)return;
@@ -1828,7 +2081,7 @@
     let refreshing=false;
     sw.addEventListener('controllerchange',()=>{
       // An initial installation needs no reload. Never interrupt editing or practice.
-      if(controlled && !refreshing && sw.controller && page==='home' && !busy && !panel.open && !Opening.active && !draft){
+      if(controlled && !refreshing && sw.controller && page==='home' && !busy && !reading && !panel.open && !Opening.active && !draft){
         refreshing=true;
         location.reload();
       }
@@ -1864,17 +2117,20 @@
       let first=null;
       // The first visit on a new device: fetch the notebook before showing an empty one.
       if(member()&&!Family.lost()&&!s.qs.length&&!s.history.length&&!await Vault.note('cloudBase')){
-        gate('正在拿回你的題目…','第一次在這台裝置登入，請稍等一下。');
+        showTransfer();
         first=startSync();
         await Promise.race([first,new Promise(done=>setTimeout(done,15000))]);
       }
       const seen=s.qs.length&&member()||await Vault.note('prologueSeen').catch(()=>true);
-      if(s.run && !s.run.paused && !C.isRest(s,day)){
-        if(s.run.day!==day)await change(t=>C.start(t,day));
+      if(s.run && s.run.day===day && !s.run.paused && !C.isRest(s,day)){
         render(s.run?'practice':'home');
       }else render('home');
       events();
+      // Member usage and reply counts may arrive after the first render but before booted.
+      const initialNews=news;
       await offerDraft();
+      if(initialNews!==news&&page==='home'&&!panel.open&&!Family.showing()&&
+        (initialNews.replies!==news.replies||initialNews.reports!==news.reports))render('home',true);
       initialized=true;
       if(!seen&&page==='home'&&!panel.open&&!Family.showing()){
         try{showOpening();}catch{showStreet();}

@@ -1,0 +1,114 @@
+/* The first action stays in the first screen even on narrow phones. */
+.revisit.journey .intro{width:min(445px,54%)}
+.revisit.journey h1{margin:13px 0 5px;font-size:clamp(23px,2.4vw,31px);line-height:1.4;text-wrap:balance}
+.revisit.journey p{font-size:17px;color:#e2ebfc;line-height:1.65;max-width:22em;text-wrap:pretty}
+.revisit .buttons{gap:10px;flex-wrap:nowrap;margin-top:20px}
+.revisit .buttons button{min-width:0;min-height:49px;padding-inline:18px;gap:7px;white-space:nowrap}
+.revisit .buttons .gold{min-width:150px}
+.revisit .buttons .glass{background:#132445b8;border-color:#8796b9}
+.revisit .dateCall{display:flex;align-items:center;gap:8px;color:#a7f2e4;font-size:15px;margin-top:12px;font-weight:600}
+.portUpdate,.siteLedger{border:1px solid #d2e1f0;background:linear-gradient(111deg,#eef7ff,#fff);border-radius:18px;color:#1b365b;margin:16px 0 2px}
+.portUpdate{width:100%;display:flex;padding:16px 21px;gap:18px;text-align:left;justify-content:flex-start}
+.portUpdate>span{display:grid;gap:3px;flex:1}
+.portUpdate strong{font-size:19px;line-height:1.45}
+.portLabel{font-size:14px;font-weight:700;color:#196d72}
+.portNote{font-weight:500;color:#475a75;font-size:15px;text-wrap:pretty}
+.portUpdate:hover{border-color:#7894c6;background:#f1f6ff}
+.revisit~.readerAccess{margin-block:20px}
+.revisit~.baytools{margin-top:6px}
+.siteLedger{padding:18px 22px;margin:14px 0 var(--gap)}
+.siteTitle{display:flex;align-items:center;gap:13px}
+.siteTitle p,.siteLedger>p{font-size:15px;color:#4c5c75;margin:3px 0 0}
+.siteLedger ol,.recallPath ol{list-style:none;margin:0;padding:0}
+.siteLedger ol{display:flex;gap:16px;border-top:1px solid #d5e1ef;margin:12px 0 9px;padding-top:11px}
+.siteLedger li{display:flex;align-items:center;gap:7px;color:#136764;flex:1}
+.siteLedger li b{font-size:16px}
+.siteLedger li span{font-size:14px;white-space:nowrap;color:#516481}
+.siteLedger .nextBuild{color:#5444ac}
+.recallPath{padding:8px 15px 10px;background:#f6f9ff;border-inline:1px solid #dde5f3}
+.finishPage .lightOnRoad{aspect-ratio:2.4;min-height:215px;max-height:310px}
+.finishPage .lightOnRoad+.reviewResult .actions{display:flex;flex-wrap:wrap;justify-content:center}
+.finishPage .lightOnRoad+.reviewResult .actions button{flex:1 0 auto}
+.recallPath .pathLegend{display:flex;align-items:center;justify-content:center;gap:7px;color:#52617c;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.recallPath ol{margin:8px auto 0;display:flex;align-items:center;max-width:580px}
+.recallPath li{display:flex;align-items:center;gap:6px;font-size:14px;color:#59667c;white-space:nowrap}
+.recallPath li+li{flex:1}
+.recallPath li+li:before{content:"";height:2px;background:#d4dcec;flex:1;margin-left:6px}
+.recallPath i{display:grid;place-items:center;background:#e4e8f2;width:21px;height:21px;border-radius:50%;font:600 13px system-ui}
+.recallPath .passed{color:#117161}
+.recallPath .passed i{background:#d1efe9}
+.recallPath [aria-current]{color:#4d44ae;font-weight:750}
+.recallPath [aria-current] i{color:white;background:#564cbc}
+.recallPath .passed:before,.recallPath [aria-current]:before{background:#8fcac4!important}
+.reviewResult .returnNote{margin:16px auto 0;max-width:490px;display:grid;gap:8px;justify-content:center}
+.reviewResult .returnNote span{display:flex;align-items:center;text-align:left;gap:9px;color:#384668;font-size:16px;text-wrap:pretty}
+.reviewResult .returnNote span+span{color:#126a65;font-weight:700}
+.reviewResult .actions{margin-bottom:0}
+.reviewResult .gains{gap:6px}
+.reviewResult .gains span{padding:5px 11px;font-size:15px}
+@media(max-width:930px){
+  .siteLedger ol{display:grid;gap:8px}
+  .siteLedger li span{margin-left:auto}
+}
+@media(max-width:710px){
+  .finishPage .lightOnRoad{height:clamp(188px,31svh,282px);min-height:0;aspect-ratio:auto}
+  .finishPage .lightOnRoad+.reviewResult .actions{margin-top:14px}
+  .finishPage .lightOnRoad+.reviewResult .actions:has(>:nth-child(3)) .primary{width:100%}
+  .recallPath{padding-inline:8px}
+  .revisit.journey .intro{width:100%;padding:2px 18px 18px}
+  .revisit.journey .stage{height:clamp(170px,29svh,275px)}
+  .revisit.journey h1{font-size:clamp(20px,5.45vw,24px);margin:8px 0 4px}
+  .revisit.journey p{font-size:16px;line-height:1.5}
+  .revisit .buttons{margin-top:15px;gap:9px}
+  .revisit .buttons button{width:auto!important;flex:1 0 0;padding:9px 7px;min-width:0;font-size:16px}
+  .revisit .buttons .gold{flex:1.45;min-width:0}
+  .portUpdate{padding:13px 12px;gap:8px;margin:12px 0 0}
+  .stationSketch{width:63px;height:auto}
+  .portUpdate strong{font-size:17px}
+  .portLabel,.portNote{font-size:14px}
+  .siteLedger{padding:15px}
+  .siteTitle p,.siteLedger>p{font-size:14px}
+  .reviewResult .actions{gap:8px}
+  .reviewResult .actions button{min-height:46px;flex:1 0 auto;padding:9px 10px}
+  .reviewResult .gains span{font-size:14px;padding:5px 9px}
+}
+@media(max-width:370px){
+  .revisit.journey .intro{padding:1px 13px 14px}
+  .revisit.journey h1{font-size:19px}
+  .revisit.journey p,.revisit .dateCall{font-size:14px}
+  .revisit .dateCall{margin-top:8px}
+  .revisit .buttons{margin-top:11px;gap:7px}
+  .revisit .buttons button{gap:4px;padding-inline:4px;font-size:15px}
+  .revisit .buttons button svg{width:18px}
+  .portUpdate .stationSketch{width:45px}
+  .portUpdate{padding-inline:9px;gap:6px}
+  .portUpdate>svg:last-child{width:14px}
+  .portLabel{font-size:13px}
+  .siteTitle .stationSketch{display:none}
+  .recallPath li{gap:3px;font-size:13px}
+  .recallPath .pathLegend{font-size:13px}
+  .recallPath{padding:6px 5px 8px}
+  .recallPath li+li:before{margin-left:3px}
+  .recallPath i{width:16px;height:16px;font-size:12px}
+}
+@media(orientation:landscape) and (max-height:510px){
+  .revisit.journey .intro{padding:0;width:55%}
+  .revisit.journey .stage{height:auto}
+  .revisit.journey h1{font-size:18px;margin-block:3px}
+  .revisit.journey p,.revisit .dateCall{font-size:14px;margin:3px 0}
+  .revisit .buttons{margin-top:8px}
+  .revisit .buttons button{font-size:15px;padding:5px;min-height:44px;min-width:0}
+  .recallPath .pathLegend{display:none}
+  .recallPath ol{margin:0}
+}
+@media(orientation:portrait) and (max-height:705px){
+  .finishPage .lightOnRoad+.reviewResult{display:flex;flex-direction:column;padding:12px}
+  .finishPage .lightOnRoad+.reviewResult .gains{order:2;margin-top:10px}
+  .finishPage .lightOnRoad+.reviewResult p{margin:6px 0 0;font-size:15px}
+  .finishPage .reviewResult .returnNote{margin-top:8px;gap:5px}
+  .finishPage .reviewResult .returnNote span{font-size:15px;line-height:1.45}
+  .finishPage .lightOnRoad+.reviewResult .actions{margin-top:11px}
+}
+@media(max-width:370px){
+  .siteLedger+.purse span{padding:7px 5px;display:grid;gap:0;text-align:center}
+}

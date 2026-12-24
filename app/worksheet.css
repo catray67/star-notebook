@@ -1,0 +1,85 @@
+/* The controls never become part of a paper. */
+.paperEntry{display:flex;justify-content:flex-start;width:100%;padding:11px 16px;gap:11px;background:#edeeff;border:1px solid #d6daf6;color:#433b9f;min-height:52px;margin-bottom:17px}
+.paperEntry small{font-size:14px;font-weight:600;color:#555d82;margin-left:auto}
+.paperEntry:hover{background:#e3e5ff}
+.worksheetPage,.proofPage{max-width:820px;--bar:calc(86px + var(--bottom));padding-bottom:calc(var(--bar) + 20px)}
+.paperHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.paperHead button{padding-left:2px}
+.paperHead span{border-radius:7px;background:#e5ebf9;color:#45567d;padding:4px 10px;font-weight:700;font-size:14px}
+.paperLead{font-size:16px;margin:6px 0 17px;color:#525e79}
+.paperTabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;background:#e8eaf4;border-radius:15px;padding:5px;margin-bottom:16px}
+.paperTabs button{color:#4a5270;padding:8px}
+.paperTabs [aria-pressed="true"]{color:#443c9b;background:#fff;box-shadow:0 2px 8px #242d6219}
+.worksheetPage .paperSettings{padding:12px 22px 6px;margin:0}
+.worksheetPage h2{font-size:19px}
+.worksheetPage h2 small{font-weight:500;font-size:14px;color:#616e85;margin-left:4px}
+.subjectChecks{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 13px}
+.subjectChecks button{border:1px solid #c6cfe1;background:white;color:#455274;border-radius:11px;padding:8px 14px}
+.subjectChecks [aria-pressed="true"]{background:#eaf6f6;border-color:#64ada7;color:#126560;gap:5px}
+.worksheetPage input[type=checkbox]{flex:none;width:21px;height:21px;accent-color:#534bb9;margin:0}
+.worksheetPage label{cursor:pointer}
+.paperCount,.keyCheck,.pickSheet,.pickMeta,.proofActions{display:flex;align-items:center;gap:12px}
+.paperCount,.keyCheck{font-weight:700;padding:12px 0;border-top:1px solid #e1e6f1}
+.paperCount input{width:92px;color:#263462;text-align:center}
+#drawNote{font-size:15px;color:#56637d;margin-bottom:13px}
+.keyCheck small{display:block;color:#626e86;font-size:14px;font-weight:500}
+.pickHeading{margin:14px 0 7px}
+.paperList{background:white;border:1px solid #dce3f0;border-radius:16px}
+.pickSheet{padding:14px 17px;border:2px solid transparent;scroll-margin-bottom:var(--bar)}
+.pickSheet:first-child{border-radius:15px 15px 0 0}
+.pickSheet:last-child{border-radius:0 0 15px 15px}
+.pickSheet:only-child{border-radius:15px}
+.pickSheet+.pickSheet{box-shadow:0 -1px #e4e8f2}
+.pickSheet>span{min-width:0;flex:1}
+.pickSheet img{width:60px;height:56px;object-fit:cover;border-radius:6px}
+.pickSheet:hover{background:#f5f8fe}
+.pickSheet:has(:checked){background:#f3f3ff;border-left-color:#635ac2}
+.pickMeta{font-size:15px;gap:8px;flex-wrap:wrap}
+.pickMeta .subject{font-size:14px}
+.pickMeta small{margin-left:auto;color:#61708b;font-size:13px}
+.oneLine{display:block;color:#47536b;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:6px;max-height:3em}
+.oneLine .katex{font-size:1em}
+.paperNotice{font-size:15px;margin:12px 0}
+.paperFoot{position:fixed;display:flex;align-items:center;justify-content:space-between;bottom:var(--bottom);left:0;right:0;padding:12px max(16px,calc(50% - 410px));box-shadow:0 -5px 18px #1522470c;border-top:1px solid #dce3f0;background:white;gap:10px;z-index:4}
+.paperFoot>span{font-weight:700;font-size:16px;color:#3a4771}
+.paperFoot button{flex-shrink:0;min-height:48px}
+.proofActions{margin:0 0 12px;gap:10px}
+.proofActions:empty{display:none}
+.proofActions button{padding:7px 14px;min-height:44px}
+.printTip{color:#4c5975;font-size:15px;margin:0 0 15px}
+.proofFoot button{flex:1}
+.paperStack{overflow:hidden;--proof-scale:1;max-width:210mm;margin:auto}
+.paperStack[aria-busy=true]{height:0;visibility:hidden}
+.pageHolder{height:calc(296mm * var(--proof-scale));position:relative;overflow:hidden;margin:0 0 16px;border-radius:3px}
+.pageHolder .paperLeaf{position:absolute;top:0;left:0;transform-origin:0 0;transform:scale(var(--proof-scale))}
+@media(max-width:520px){
+  .paperEntry{gap:7px;padding-inline:12px}
+  .paperEntry small{font-size:13px}
+  .paperHead{margin:-5px 0 5px}
+  .paperLead{font-size:15px;margin-bottom:14px}
+  .paperTabs{margin-bottom:12px}
+  .worksheetPage .paperSettings{padding:8px 14px 3px}
+  .subjectChecks{gap:6px}
+  .subjectChecks button{padding:7px 10px;font-size:15px;flex:1 0 28%}
+  .pickSheet{padding:12px;gap:10px}
+  .pickMeta{gap:6px}
+  .pickMeta .subject{padding:2px 7px}
+  .pickSheet img{width:45px;height:48px}
+  .oneLine{margin-top:4px}
+  .paperFoot button,.proofActions button{padding-inline:10px;gap:5px;font-size:15px}
+  .paperFoot>span{font-size:15px}
+}
+@media(orientation:landscape) and (max-height:500px){
+  .paperFoot{padding-block:5px}
+}
+@page{size:A4 portrait;margin:0}
+@media print{
+  html:has(.proofPage),body:has(.proofPage),body:has(.proofPage) #app,.proofPage,.proofPage .paperStack,.proofPage .pageHolder{
+    width:210mm!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;
+    background:white!important;overflow:visible!important;box-shadow:none!important;border-radius:0!important;height:auto!important
+  }
+  body:has(.proofPage)>:not(#app),#app:has(.proofPage)>:not(.proofPage),.proofPage>:not(.paperStack){display:none!important}
+  .proofPage .pageHolder{break-inside:avoid;page-break-inside:avoid}
+  .proofPage .pageHolder+.pageHolder{break-before:page;page-break-before:always}
+  .proofPage .paperLeaf{position:relative;transform:none}
+}

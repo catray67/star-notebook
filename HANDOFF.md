@@ -1,6 +1,6 @@
 # 給 GPT 的交接說明：畫面由你做，雲端和規則由 Claude 做
 
-更新：2026-12-25，版本 4.1.1。家長選了你的畫風，畫面繼續交給你。Claude 負責讀企畫、寫故事和規則、雲端帳號與同步、檢查成品，並上傳。
+更新：2026-12-25，版本 4.7.0。家長選了你的畫風，畫面繼續交給你。Claude 負責讀企畫、寫故事和規則、雲端帳號與同步、檢查成品，並上傳。
 
 - 正式網站：https://catray67.github.io/star-notebook/
 - 全部程式：https://github.com/catray67/star-notebook （ZIP：`/archive/refs/heads/main.zip`）
@@ -34,19 +34,21 @@
 - 手機開兩個分頁時不會再卡住。`app/start.js` 要排在最前面，打不開時由它說明怎麼做。
 - iPhone 會把看不見的分頁停住，所以**頁面在背景時不要開始存檔**。
 
-- 4.1.1：降落以後，首頁大字改放**每日一句**，原本的狀態句變成下面一行小字（`.nowLine`），下方重複的每日一句拿掉。還沒降落的人看到的不變。
+## 4.2 到 4.7 加了什麼（GPT 製作，已上線）
 
-## 下一輪：把這幾頁做漂亮
+- 登艦手續、艙位卡、等待畫面、回報視窗（`app/boarding.css`）。
+- 首頁引導（`app/first-steps.css`），AI 讀題分三步（`app/scan.js`），存好就能訂正、點亮引航燈（`app/correction.js`）。
+- 開車去東站拿鏡片（`app/expedition.js`、`src/genesis/`），隔天回來、路燈、金窗、基地成長紀錄（`app/return.js`）。
+- 錯題試卷，可印成 A4（`app/worksheet.js`、`app/paper-pdf.js`）。
+- AI 太久沒回答時會準時停下來（`cloud/functions/ai/index.ts`，Claude 修正）。**請以這份為準，不要貼回舊的 `cloud/`。**
 
-功能都已經會動，只要改版面和圖，不要改欄位名稱、`id`、`data-family` 和文字的意思。
+## 4.8 會員 AI 權限管理中心：還沒上線
 
-1. 加入、登入、救援碼（`app/family.js` 的 `auth`、`recoverForm`、`recoveryCard`）：現在是素的表單。希望像「登艦手續」，救援碼像一張艙位卡，但字要大、要好抄。
-2. 我的 → 帳號卡和同步狀態（`account`）。
-3. 換新裝置時「正在拿回你的題目…」的等待畫面（`app/main.js` 的 `gate`）。
-4. 回報問題的小視窗（`app/report.js` 的 `form`）：要讓國一學生願意按、10 秒內送得出去。
-5. 邀請與用量、問題回報（`adminPage`、`reportsPage`）只有網站管理者看，清楚就好。
+由 Claude 接手修正。原因：預留額度太大，每月 US$3 的學生一次存 3 題，第 3 題會失敗；逾時的預留不會退，兩次就用完整個月；而且沒有包含上面那個「準時停」的修正。請先不要改 `cloud/` 和 `app/ai.js`。
 
-隱私說明的文字先不要改，那是對使用者的承諾。
+## 畫面的規則
+
+不要改欄位名稱、`id`、`data-family` 和文字的意思。隱私說明的文字先不要改，那是對使用者的承諾。
 
 畫風的底線：介於真實和可愛童真之間，不要太卡通。家長說的寫實是「幻想中的寫實」。核心設定是**開墾荒星荒地的天文遊戲**。
 
@@ -100,6 +102,7 @@
 | `app/photo.js` | 照片裁切和縮小、找紅圈 |
 | `app/main.js` | 所有頁面和操作。每日激勵詞也在這裡，423 句 |
 | `app/style.css`、`app/art.js` | 畫面和圖示 |
+| `app/scan.js`、`app/correction.js`、`app/expedition.js`、`app/return.js`、`app/worksheet.js`、`app/paper-pdf.js` | 4.4 到 4.7 的讀題、訂正、開車任務、回訪、試卷 |
 | `app/opening.js`、`app/prologue/` | 第零章片頭和 NOVA。原始檔在 `src/prologue/` |
 | `app/world.js` | **你做的星際拓荒**，由 `src/genesis/build.cjs` 產生。介面不變：`World.ok()`、`World.start(host,state,opt)` |
 | `cloud/` | 雲端的規則（`rules.sql`）和兩個伺服器程式。由 Claude 維護 |
@@ -112,7 +115,7 @@
 - 救援碼和等待畫面要登入才看得到，請用假資料（例如 `ABCD-2345-EFGH-6789`）叫出來看，交件前把測試用的程式拿掉。
 - iPhone Safari 直向和橫向都能用，按鈕至少 44px，字不要太小。
 - 第一次打開、按跳過、關掉再開、換到「減少動態」，都走得通。
-- 從 4.1.1 版更新上來，原本的題目和進度都在。
+- 從 4.7.0 版更新上來，原本的題目和進度都在。
 - 訪客仍可以存照片、練習、開車、備份。
 - 中斷網路後重新打開，除了 AI 和家庭連結以外都能用。
 - 開場加上的檔案合計不超過 3 MB。

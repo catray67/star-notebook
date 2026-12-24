@@ -1,0 +1,42 @@
+/* A4 page. The preview, native print view and portable PDF share these rules. */
+.paperLeaf,.paperLeaf *{box-sizing:border-box}
+.paperLeaf{
+  width:210mm;height:296mm;display:flex;flex-direction:column;padding:12mm 14mm 11mm;
+  font:12pt/1.65 "PingFang TC","Microsoft JhengHei",system-ui,sans-serif;color:#151c26;background:#fff;
+  text-align:left;letter-spacing:normal;-webkit-text-size-adjust:none;text-size-adjust:none;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact
+}
+.paperLeaf p{margin:0;color:inherit}
+.paperLeaf svg{vertical-align:middle;flex-shrink:0}
+.paperLeaf .folioTop,.paperLeaf .paperTitle,.paperLeaf .folioEnd{display:flex;align-items:center;justify-content:space-between;flex:none}
+.paperLeaf .folioTop,.paperLeaf .folioEnd{font-size:9.75pt;color:#354052}
+.paperLeaf .folioTop strong{display:flex;align-items:center;gap:2mm;letter-spacing:.14em}
+.paperLeaf .folioTop span,.paperLeaf .folioEnd b{letter-spacing:.07em}
+.paperLeaf .paperTitle{padding:2.5mm 0 3.2mm;border-bottom:.65mm solid #263443;margin-bottom:3mm}
+.paperLeaf .paperTitle b{font-size:18pt;letter-spacing:.1em}
+.paperLeaf .paperTitle span{font-size:11pt;border-bottom:.2mm solid #596575;padding-bottom:1mm;white-space:pre}
+.paperLeaf .folioEnd{padding-top:2.8mm;margin-top:3mm;border-top:.25mm solid #86909e}
+.paperLeaf .paperBody{flex:1;min-height:0}
+.paperLeaf .paperItem{display:flex;align-items:stretch;gap:3.5mm;padding:4mm 0;break-inside:avoid}
+.paperLeaf .paperItem+.paperItem{border-top:.22mm dashed #929cab}
+.paperLeaf .paperNumber{width:16mm;flex:none;color:#303f52}
+.paperLeaf .paperNumber strong{display:block;font-size:16pt;line-height:1.22;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.paperLeaf .paperNumber span{display:block;font-size:10pt;font-weight:bold;margin-top:1mm}
+.paperLeaf .paperContent{flex:1;min-width:0;overflow-wrap:anywhere}
+.paperLeaf .paperContent p+p{margin-top:1.2mm}
+.paperLeaf .paperContent u{text-underline-offset:1mm}
+.paperLeaf .readingText{border-left:.6mm solid #94a1b1;padding-left:3mm;margin-bottom:2.5mm}
+.paperLeaf .printOptions{display:flex;gap:2mm 6mm;align-items:baseline;flex-wrap:wrap;margin-top:3mm}
+.paperLeaf .printOptions>div{display:flex;gap:1.5mm;min-width:18%;max-width:100%;align-items:baseline}
+.paperLeaf .printOptions b{font-weight:600;font-size:11pt}
+.paperLeaf .printPhoto{display:block;width:auto;max-width:100%;height:auto;max-height:170mm;object-fit:contain;object-position:left;margin:1.5mm 0}
+.paperLeaf .plainKey{white-space:pre-wrap}
+.paperLeaf .writeHere{height:23mm;display:flex;align-items:end;gap:3mm;color:#424c5c;font-size:10pt}
+.paperLeaf .writeHere:after{content:"";display:block;flex:1;border-bottom:.2mm solid #838d9b;margin-bottom:1mm}
+.paperLeaf .writeHere.short{height:11mm;width:54mm}
+.paperLeaf .tablewrap{margin:2mm 0;overflow:visible}
+.paperLeaf table{border-collapse:collapse}
+.paperLeaf td{border:.22mm solid #636e80;padding:1mm 2mm;text-align:center}
+.paperLeaf .katex{font-size:1.08em}
+.paperLeaf .katex-display{overflow:visible;margin:1.5mm 0;padding:1mm 0}
+.paperLeaf .katex-display>.katex{max-width:100%}

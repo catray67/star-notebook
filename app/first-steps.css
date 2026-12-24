@@ -1,0 +1,268 @@
+/* The first task is a real question or a trial. Keep the living bay behind it. */
+.homePage,.scanPage,.addPage{
+  --midnight:#101931;--action:linear-gradient(110deg,#564bca,#443db8);--sun:linear-gradient(110deg,#ffe5a6,#ffc272);
+}
+.homePage .firstMission{background:var(--midnight)}
+.firstMission .intro{width:min(51%,486px)}
+.firstMission .intro h1{font-size:clamp(23px,2.45vw,32px);letter-spacing:0;text-wrap:balance}
+.firstMission .firstActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:12px}
+.firstMission .firstActions button{
+  display:flex;flex-direction:column;gap:3px;min-width:0;min-height:78px;font-size:19px;padding:10px 5px;
+}
+.firstActions button>span{display:flex;align-items:center;justify-content:center;gap:6px}
+.firstActions button>small{font-size:14px;letter-spacing:.02em;font-weight:500}
+.firstActions .gold small{color:#5c4022}
+.firstActions .glass small{color:#dee6ff}
+.firstActions .glass,.photoStart .glass{
+  background:linear-gradient(130deg,#2a3855ef,#1f2c4aee);border:1px solid #8693b6;color:#fff;
+}
+.firstActions .gold,.photoStart .gold{background:var(--sun);color:#2d2131}
+.firstMission .firstActions button:focus-visible,.photoStart button:focus-visible{outline-color:white}
+@media(hover:hover){
+  .firstActions button:hover,.photoStart button:hover{filter:brightness(1.08)}
+}
+@media(max-width:940px){
+  .firstMission .intro{width:56%}
+  .firstMission .firstActions button{font-size:17px;min-height:70px}
+}
+@media(max-width:710px) and (orientation:portrait),(max-width:710px) and (min-height:501px){
+  .firstMission .stage{height:clamp(140px,26svh,283px)}
+  .firstMission .stage::after{background:linear-gradient(0deg,var(--midnight),transparent 32%)}
+  .firstMission .intro{width:100%;padding:0 16px 17px;margin-top:-5px}
+  .firstMission .intro h1{font-size:clamp(20px,5.35vw,25px);margin-top:6px}
+  .firstMission .firstActions{margin-top:14px;gap:10px}
+  .firstMission .firstActions button{border-radius:13px;padding:8px 3px;gap:2px}
+  .firstMission .firstActions button small{font-size:13px}
+}
+@media(max-width:365px){
+  .firstMission .intro{padding-inline:12px}
+  .firstMission .intro h1{font-size:19px}
+  .firstMission .firstActions{gap:8px}
+  .firstActions button>span{font-size:16px;gap:5px}
+  .firstActions button svg{width:18px}
+}
+/* The guest path is independent of the account buttons. */
+.readerAccess.card{
+  margin:var(--gap) 0 0;padding:20px;display:flex;align-items:center;justify-content:space-between;gap:20px;
+  background:linear-gradient(110deg,#fff 32%,#f4f4ff);border-color:#d8ddf4;box-shadow:0 4px 14px #20327808;
+}
+.readerBrief{display:flex;align-items:center;gap:16px}
+.novaPortrait{
+  flex:none;width:68px;aspect-ratio:1;border-radius:50%;
+  background:#142248 url('prologue/nova.webp') 12.6% 29% / 235% auto no-repeat;
+  box-shadow:0 0 0 3px #eeeffc,0 0 0 4px #c4cdf4;
+}
+.readerBrief h2{font-size:20px;color:#222659}
+.readerBrief p{color:#485678;font-size:16px;line-height:1.5;margin:3px 0 0;text-wrap:pretty}
+@media(max-width:1010px){.readerBrief p span{display:block}}
+.scanPage .readerBrief p span{display:block}
+.readerAccess .actions,.photoStart .actions{gap:10px;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:none}
+.readerAccess .actions button{padding:10px 18px;font-size:16px;border-radius:12px}
+.readerAccess .actions .primary,.circleGuide .primary{background:var(--action)}
+.readerAccess .actions .soft{background:white;color:#463da5;border:1px solid #c7c9ee}
+.readerAccess+.baytools{margin-top:6px}
+@media(max-width:900px){
+  .readerAccess.card{gap:16px;padding:16px}
+  .readerBrief{gap:14px}
+  .novaPortrait{width:56px}
+  .readerBrief h2{font-size:18px}
+  .readerBrief p{font-size:15px}
+  .readerAccess .actions button{padding-inline:9px;gap:5px}
+}
+@media(max-width:710px){
+  .readerAccess.card{display:grid;grid-template-columns:minmax(0,1fr);gap:13px;padding:15px}
+  .readerBrief{gap:14px}
+  .readerBrief p{margin-top:2px;line-height:1.48}
+  .readerAccess .actions button{padding:8px 4px}
+  .readerAccess .actions{gap:9px}
+}
+@media(max-width:365px){
+  .readerAccess.card{padding:12px;gap:11px}
+  .readerBrief{gap:11px}
+  .novaPortrait{width:47px}
+  .readerBrief p{font-size:14px}
+  .readerAccess .actions button{font-size:15px}
+}
+@media(max-height:660px) and (orientation:portrait){
+  .homePage{padding-top:10px}
+  .firstMission .stage{height:clamp(96px,calc(100svh - 440px - var(--safe)),173px)}
+  .firstMission .intro{padding-bottom:12px}
+  .firstMission .intro h1{margin-top:3px}
+  .firstMission .firstActions{margin-top:9px}
+  .firstMission .firstActions button{min-height:60px;padding-block:6px}
+  .readerAccess.card{margin-top:10px;padding-block:10px;gap:9px}
+  .readerAccess .actions button{min-height:44px}
+}
+@media(max-height:500px) and (orientation:landscape){
+  .homePage .firstMission .intro{width:57%}
+  .firstMission .firstActions{margin-top:8px;gap:7px;max-width:410px}
+  .firstMission .intro h1{font-size:19px}
+  .firstMission .firstActions button{min-height:58px;padding:5px 3px;gap:1px}
+  .firstMission .firstActions button small{font-size:13px}
+  .firstMission .firstActions button>span{font-size:16px}
+}
+@media(max-width:365px){
+  #app:has(.homePage,.scanPage,.addPage) header .barend{gap:6px}
+  #app:has(.homePage,.scanPage,.addPage) header .reportBtn span{display:inline}
+  #app:has(.homePage,.scanPage,.addPage) header .local{font-size:12px;gap:3px}
+  #app:has(.homePage,.scanPage,.addPage) header .brand{font-size:16px;letter-spacing:0;gap:6px}
+  #app:has(.homePage,.scanPage,.addPage) header .brand svg{width:30px}
+  #app:has(.homePage,.scanPage,.addPage) header .local [data-sync]{max-width:24vw;text-overflow:ellipsis;overflow:hidden}
+  /* Keep the return and report buttons inside the first exercise at 320px. */
+  .practiceBar .bar{gap:5px}
+  .practiceBar .brand{font-size:16px;letter-spacing:0;gap:5px}
+  .practiceBar .brand svg{width:26px}
+  .practiceBar .backHome{font-size:14px;padding-inline:7px;gap:4px}
+  .practiceBar .reportBtn span{display:inline}
+}
+
+/* The first photo goes into the same local form used for manual editing. */
+.scanPage:has(.photoStart),.scanPage:has(>.circleGuide){max-width:820px}
+.scanPage .heading p{color:#475776;font-size:16px}
+.photoStart{
+  position:relative;isolation:isolate;border-radius:21px;overflow:hidden;color:white;padding:25px;
+  background:linear-gradient(95deg,#0b1634 0%,#15254be8 32%,#14264c33 82%),
+    linear-gradient(0deg,#0a1839 0%,transparent 76%),url('prologue/valley.webp') center 17%/cover;
+}
+.captureIntro{min-height:106px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center}
+.captureIntro h2{font-size:24px}
+.captureIntro p{font-size:16px;line-height:1.6;margin-top:6px;color:#eff5ff;text-shadow:0 1px 5px #0b143e}
+.paperFrame{
+  position:absolute;right:9%;top:11%;width:128px;aspect-ratio:1.2;
+  --v:linear-gradient(#92f3ff,#92f3ff);background:
+  var(--v) top left,var(--v) top right,var(--v) bottom left,var(--v) bottom right,
+  var(--v) top left,var(--v) top right,var(--v) bottom left,var(--v) bottom right;
+  background-size:13% 2px,13% 2px,13% 2px,13% 2px,2px 16%,2px 16%,2px 16%,2px 16%;background-repeat:no-repeat;
+}
+.paperFrame::before,.paperFrame>div{
+  position:absolute;inset:10% 23%;border-radius:4px;background:#b7caee;box-shadow:0 5px 14px #0a184c47;
+}
+.paperFrame::before{content:"";transform:rotate(-11deg)}
+.paperFrame>div{
+  background:repeating-linear-gradient(180deg,#cad3e4 0 2px,transparent 2px 7px) center 72% / 76% 36% no-repeat,#fff;
+  transform:rotate(9deg);font:700 12px/1.25 Georgia,serif;color:#303d60;display:flex;align-items:baseline;
+  justify-content:center;padding-top:16%;white-space:nowrap;
+}
+.paperFrame i,.penDemo i{display:inline-block;width:1.4em;border-bottom:1px solid currentColor}
+.paperFrame i{width:.88em}
+.photoStart .actions{margin:19px 0 0;max-width:450px}
+.photoStart button{font-size:17px;padding:10px 6px;min-height:52px}
+.tryInstead{display:flex;justify-content:center;align-items:center;gap:6px;margin:10px 0;color:#495475}
+.tryInstead button{padding:8px}
+.markHelp{border-top:1px solid #dce1f3;color:#41527a}
+.markHelp summary{padding:13px 4px;min-height:48px;font-weight:700;font-size:15px}
+.scanPage .circleGuide{padding:22px}
+.circleGuide h2{margin:0;display:block}
+.circleGuide>p{font-size:16px;color:#414f6c}
+.penDemo{
+  display:grid;grid-template-columns:.9fr 1.1fr;margin:16px 0;gap:12px;
+}
+.penDemo>div{
+  display:flex;align-items:center;flex-direction:column;justify-content:center;
+  padding:12px 0 16px;border:1px solid #dbe0ef;border-radius:12px;color:#192444;gap:10px;
+  background:repeating-linear-gradient(0deg,#6e88b009,#6e88b009 1px,transparent 1px,transparent 19px),#f9fbff;
+  font:18px/1.5 Georgia,serif;white-space:nowrap
+}
+.penDemo span{font:600 15px/1.5 'PingFang TC','Microsoft JhengHei',system-ui,sans-serif;color:#475576}
+.penDemo b{position:relative;display:inline-block;font-weight:500;margin-inline:5px}
+.penDemo b::before,.penDemo b::after{content:"";position:absolute;inset:-2px -7px;border:2px solid #cf213c;border-radius:56% 52% 55% 44%;transform:rotate(-13deg)}
+.penDemo b::after{inset:-1px -5px -3px -6px;transform:rotate(9deg);border-width:1px;border-top-color:transparent}
+.circleGuide .photoTip,.circleGuide .privateTip{display:flex;align-items:flex-start;gap:7px;text-wrap:pretty}
+.circleGuide .photoTip svg{color:var(--accent);margin-top:3px}
+.scanPage .circleGuide .actions{margin:14px auto 0;gap:10px}
+.scanPage .circleGuide .actions button{max-width:none;min-height:50px;padding:9px 2px;font-size:17px}
+.circleGuide .privateTip{margin-top:13px;font-size:14px;color:#586480;justify-content:center}
+.circleGuide .privateTip svg{margin-top:2px}
+.scanPage .scanInstructions label span{font-size:14px;color:#586480;font-weight:500}
+.addPage .drop.target .dropbox button:first-child{color:white;background:var(--action)}
+@media(max-width:710px){
+  .photoStart{padding:18px}
+  .captureIntro{min-height:94px}
+  .captureIntro h2{font-size:21px}
+  .captureIntro p{font-size:15px}
+  .paperFrame{width:87px;right:6%;top:15%}
+  .paperFrame>div{font-size:8px}
+  .photoStart .actions{max-width:none;margin-top:14px}
+  .photoStart button{font-size:16px;min-height:49px}
+  .scanPage .heading p{font-size:15px}
+  .scanPage .circleGuide{padding:17px}
+  .circleGuide>p{font-size:15px}
+  .circleGuide .privateTip{font-size:14px}
+  .penDemo{gap:8px;margin:13px 0}
+  .penDemo>div{font-size:17px}
+}
+@media(max-width:365px){
+  .photoStart{padding:13px}
+  .captureIntro p{font-size:14px}
+  .paperFrame{width:74px;right:5%;top:17%}
+  .photoStart .actions{margin-top:9px}
+  .scanPage .circleGuide{padding:14px}
+  .penDemo>div{font-size:15px}
+  .penDemo span{font-size:14px}
+  .penDemo i{width:1.15em}
+  .circleGuide .privateTip{justify-content:flex-start}
+  .scanPage .circleGuide .actions button{font-size:16px}
+  .tryInstead{margin:6px 0;font-size:15px}
+  .markHelp summary{font-size:14px}
+}
+@media(max-height:660px) and (orientation:portrait){
+  .scanPage:has(.photoStart){padding-top:10px}
+  .scanPage:has(.photoStart) .heading{margin-bottom:9px}
+  .scanPage:has(.photoStart) .heading>div{display:flex;align-items:baseline;gap:10px}
+  .scanPage:has(.photoStart) .heading h1{font-size:21px;flex:none}
+  .scanPage:has(.photoStart) .heading p{font-size:14px;margin-top:0}
+  .captureIntro{min-height:77px}
+  .captureIntro h2{font-size:19px}
+  .captureIntro p{margin-top:3px}
+  .tryInstead{margin-block:4px}
+}
+@media(min-width:540px) and (max-width:940px) and (max-height:500px) and (orientation:landscape){
+  .homePage:has(>.firstMission+.readerAccess){
+    display:grid;grid-template-columns:56fr 44fr;column-gap:10px;padding-top:8px;
+  }
+  .homePage:has(>.firstMission+.readerAccess)>*{grid-column:1/-1}
+  .homePage .firstMission:has(+.readerAccess){
+    grid-column:1;min-height:clamp(160px,calc(100svh - 157px - var(--safe)),290px);
+    align-items:flex-end;padding:12px;border-radius:17px;
+  }
+  .firstMission:has(+.readerAccess)::before{background:linear-gradient(0deg,#091631f7 4%,#0a1433d6 44%,transparent 90%)}
+  .homePage .firstMission:has(+.readerAccess) .intro{width:100%}
+  .firstMission:has(+.readerAccess) .lamps{inset:8px auto auto 10px;font-size:12px;padding:3px 8px}
+  .firstMission:has(+.readerAccess) .buttons{max-width:none}
+  .homePage .firstMission+.readerAccess{
+    grid-column:2;display:grid;grid-template-columns:1fr;align-content:center;
+    gap:10px;position:relative;margin:0;padding:11px;border-radius:17px;
+  }
+  .firstMission+.readerAccess .novaPortrait{position:absolute;width:30px;right:16px;top:calc(50% - 69px)}
+  .firstMission+.readerAccess h2{line-height:32px}
+  .firstMission+.readerAccess p{font-size:14px;margin-top:4px}
+  .firstMission+.readerAccess .actions{gap:6px}
+  .firstMission+.readerAccess .actions button{min-height:44px;padding:5px 1px;font-size:14px;gap:3px}
+}
+@media(max-height:500px) and (orientation:landscape) and (min-width:540px){
+  .scanPage:has(.photoStart),.scanPage:has(>.circleGuide){padding-top:6px}
+  .scanPage:has(.photoStart) .heading,.scanPage:has(>.circleGuide) .heading{margin:0 0 6px}
+  .scanPage:has(.photoStart,>.circleGuide) .heading>div{display:flex;align-items:baseline;gap:12px}
+  .scanPage:has(.photoStart,>.circleGuide) .heading h1{font-size:20px}
+  .scanPage:has(.photoStart,>.circleGuide) .heading p{margin:0;font-size:14px}
+  .photoStart{display:grid;grid-template-columns:1fr 46%;gap:9px;align-items:center;padding:16px}
+  .photoStart .paperFrame{display:none}
+  .captureIntro{min-height:0}
+  .captureIntro h2{font-size:19px}
+  .captureIntro p{font-size:14px}
+  .photoStart .actions{margin:0}
+  .photoStart button{font-size:15px;padding-inline:3px}
+  .scanPage>.circleGuide{
+    display:grid;grid-template-columns:1fr 1fr;column-gap:16px;align-items:center;padding:10px 14px;
+  }
+  .scanPage>.circleGuide h2{font-size:18px}
+  .scanPage>.circleGuide p{font-size:14px}
+  .scanPage>.circleGuide .penDemo{grid-column:1;grid-row:3 / span 2;margin:7px 0 0;gap:7px}
+  .scanPage>.circleGuide .penDemo>div{padding:4px 0 8px;gap:4px;font-size:15px}
+  .scanPage>.circleGuide .penDemo span{font-size:13px}
+  .scanPage>.circleGuide .penDemo i{width:.95em}
+  .scanPage>.circleGuide .photoTip{grid-column:2;grid-row:1;margin:0}
+  .scanPage>.circleGuide .privateTip{grid-column:2;grid-row:2;justify-content:start;margin:3px 0 0}
+  .scanPage>.circleGuide .actions{grid-column:2;grid-row:3/span 2;width:100%;margin:6px 0 0}
+  .scanPage>.circleGuide .actions button{font-size:15px;min-height:44px}
+}

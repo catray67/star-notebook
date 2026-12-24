@@ -100,11 +100,14 @@ function trip(own,input,opt) {
     tick+=dt;
     if(tick>=.08||over) {
       tick%=.08;
-      opt.onTick?.({time,power,cell,speed:car.v*3.6,phase,going,over});
+      // Read only. Navigation follows actual positions, even after braking or a rescue.
+      const toSplit=phase?car.x-JOIN:SPLIT-car.x;
+      opt.onTick?.({time,power,cell,speed:car.v*3.6,phase,going,over,
+        turning:turn>0,low:car.low,toSplit,position:(car.x-WEST)/(EAST-WEST)});
     }
     if(over)opt.onFinish?.({time,power,cell,run});
   }
-  return {step,rescue,car,get time(){return time;},get phase(){return phase;},get turning(){return turn>0;}};
+  return {step,rescue,car,get time(){return time;},get phase(){return phase;},get turning(){return turn>0;},get delivered(){return over;}};
 }
 function scenicCar(seconds) {
   const speed=3.26,leg=(EAST-WEST)/speed,turn=2;

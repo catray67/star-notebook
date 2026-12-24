@@ -8,6 +8,12 @@ const shell=url('./');
 const entries=new Set(['./','index','index.html','點兩下開始','點兩下開始.html'].map(url));
 const assets=new Set(['app/icon.png','app/style.css','app/offline.webmanifest','app/start.js','app/version.js',
   'app/merge.js','app/cloud.js','app/demo.js','app/report.js','app/profiles.js','app/family.js',
+  'app/boarding.css','app/first-steps.css','app/prologue/transport.svg',
+  'app/scan.js','app/scan.css',
+  'app/correction.js','app/correction.css','app/prologue/beacon.svg',
+  'app/expedition.js','app/expedition.css',
+  'app/return.js','app/return.css','app/worksheet.js','app/worksheet.css',
+  'app/paper.css','app/paper-pdf.js',
   'app/opening.js','app/prologue/surfaces.js','app/prologue/nova-c.mp3',
   'app/prologue/valley.webp','app/prologue/landed.webp','app/prologue/nova.webp','app/prologue/moon.webp',
   'app/core.js','app/vault.js','app/art.js','app/photo.js','app/ai.js','app/world.js','app/main.js','app/katex/katex.min.js','app/katex/katex.min.css',

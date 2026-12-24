@@ -74,7 +74,7 @@ function paths(ctx){
     tube(u,1.61,z,.104,3.56,P.steel);
     box(u,3.42,z,.264,2.09,4.039,midnight,.106);
     kit.sign(b,u-d*.146,3.93,z,3.826,.907,d===1?'↖  平  路':'平  路  ↗','#9affed',null,ry);
-    kit.sign(b,u-d*.146,2.986,z,3.826,.907,d===1?'↑  東  站':'車  庫  ↑','#ffd689',null,ry);
+    kit.sign(b,u-d*.146,2.986,z,3.826,.907,d===1?'↑  東  站':'起  點  ↑','#ffd689',null,ry);
   }
   if(state.trace?.length>1){
     // Pale mineral slab carries a scaled drawing of the last record.
@@ -99,7 +99,9 @@ const warmWhite=0xffde95;
 
 function streetlights(ctx){
   const {state,P,kit}=ctx;
-  const lamps=[[-47,false,1],[-32,false,1],[-23,false,1],[-53,false,-1],[-38,false,-1],[-27,false,-1]];
+  // The first real street lamp is on the station side of the road, visible
+  // between the parked rover and the amber beacon.
+  const lamps=[[-31,false,-1],[-32,false,1],[-23,false,1],[-53,false,-1],[-38,false,-1],[-27,false,-1]];
   for(const x of [-11,-1,10,22,35,46,57,67]){
     lamps.push([x,false,1]);
     if(x>-12&&x<26)lamps.push([x,true,-1]);

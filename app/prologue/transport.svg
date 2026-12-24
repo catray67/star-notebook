@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 264" fill="none">
+  <defs>
+    <linearGradient id="ceramic" x1="0" y1="0" x2=".3" y2="1">
+      <stop stop-color="#b1c7eb"/><stop offset=".25" stop-color="#fffbef"/><stop offset=".56" stop-color="#ebe5e1"/><stop offset=".67" stop-color="#a5a7be"/><stop offset="1" stop-color="#424979"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#8b9cd8"/><stop offset=".21" stop-color="#3e466a"/><stop offset=".74" stop-color="#101d3a"/><stop offset="1" stop-color="#d98553"/>
+    </linearGradient>
+    <linearGradient id="glass" x1=".6" y1="0" x2=".5" y2="1">
+      <stop stop-color="#47384d"/><stop offset=".25" stop-color="#163665"/><stop offset=".73" stop-color="#0d709d"/><stop offset="1" stop-color="#7ee8ff"/>
+    </linearGradient>
+    <linearGradient id="copper" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff3a8"/><stop offset=".25" stop-color="#ffbe4a"/><stop offset="1" stop-color="#d75030"/>
+    </linearGradient>
+    <linearGradient id="ice"><stop stop-color="#6131fe" stop-opacity="0"/><stop offset=".72" stop-color="#48acff" stop-opacity=".55"/><stop offset=".93" stop-color="#53f1ff"/><stop offset="1" stop-color="white"/></linearGradient>
+    <radialGradient id="halo"><stop stop-color="#fff"/><stop offset=".2" stop-color="#86f7ff" stop-opacity=".95"/><stop offset="1" stop-color="#3f87fa" stop-opacity="0"/></radialGradient>
+    <g id="jet">
+      <path fill="url(#ice)" d="M-310 1-7-10 0 10Z"/><path fill="url(#ice)" d="M-156 1-5-6 2 6Z"/>
+      <path d="M-255 4-10 1M-221-4-4-2" stroke="url(#ice)" stroke-width="2"/>
+      <path d="M-1-13 27-10 36 10-1 12Z" fill="url(#metal)" stroke="#3c4c7c"/>
+      <rect x="-4" y="-12" width="6" height="24" rx="3" fill="#9ad7ff"/>
+      <path d="M7-11 9 11M17-10 19 10" stroke="#6e7dac" stroke-width="3"/>
+      <ellipse cx="-6" rx="38" ry="24" fill="url(#halo)"/><path d="m0-9 1 18" stroke="white" stroke-width="4"/>
+    </g>
+  </defs>
+  <g transform="rotate(-25 266 132)">
+    <path fill="#202844" d="m176 118-27-47 31 1 94 45Z"/>
+    <path fill="url(#ceramic)" d="m158 82-7-17 31 3 79 43-65-6Z"/>
+    <path fill="url(#copper)" d="m152 67 29 3 17 10-29 1Z"/>
+    <use href="#jet" transform="translate(150 111) scale(.83)"/>
+    <path fill="url(#metal)" d="m162 92 64 2 53 22-112 9Z"/>
+    <path fill="url(#ceramic)" d="m164 93 23-5 66 13 29 9-113 4Z"/>
+    <path fill="#f79d4d" d="m168 93 11-2 9 19-13 2Z"/>
+    <use href="#jet" x="132" y="140"/>
+    <path d="m150 117 112-11 70 6 61 26q6 8-15 13l-91 10-134 1Z" fill="url(#metal)"/>
+    <path d="m156 112 79-12 53 3 30 8c29-1 54 11 76 27l-44 7-119-3-67 2Z" fill="url(#ceramic)" stroke="#faf4e7" stroke-width="2"/>
+    <path d="m302 116 26 1 21 5 13 9-48-3Z" fill="#172540"/>
+    <path d="m309 118 20 1 6 8-20-2Zm24 2 14 4 8 5-16-2Z" fill="url(#glass)"/>
+    <path d="m318 113 17 1 15 5" stroke="white" stroke-width="3"/>
+    <path d="m358 135 16 2 19 1-22-11Z" fill="url(#copper)"/>
+    <path d="m183 111 13 27 6 18M242 102l17 21 6 22m5-42 16 22 12 17" stroke="#4c5874" stroke-width="2"/>
+    <path d="M208 105l11 21 15-2-13-20Z" fill="url(#copper)"/>
+    <path d="m170 113-15-41 22 1 58 41Z" fill="url(#ceramic)" stroke="#536087"/>
+    <path d="m155 72 22 1 11 8-29 2Z" fill="url(#copper)"/>
+    <path d="m167 90 13-2 21 19-26 3Z" fill="#3a4871"/>
+    <path d="m261 133 83 6-42 13-95 5Z" fill="#4d5370"/>
+    <path d="m157 146 109-16 74 12-138 45-61 2Z" fill="url(#ceramic)"/>
+    <path d="m141 189 60-2 139-45-31 15-114 37-57-1Z" fill="url(#metal)"/>
+    <path fill="#29335a" d="m161 165 72-15 34 5-71 26-51 2Z"/>
+    <path d="m144 179 46-3 12 11-61 2Z" fill="url(#copper)"/>
+    <path d="m228 145 61-2 25 2-75 13Z" fill="#657396"/>
+    <use href="#jet" transform="translate(150 158) scale(.83)"/>
+    <path d="m166 142 70-9 37 6-28 22-79 11Z" fill="url(#metal)"/>
+    <path fill="url(#ceramic)" d="m167 140 55-12 42 11-35 14-60 10Z"/>
+    <path d="m172 139 13-3 11 23-14 2Z" fill="url(#copper)"/>
+    <path d="m199 140 24-6 17 5-36 8Z" fill="#27344e"/>
+    <path d="m282 163 40-11m-120 13 16-3" stroke="#c3faff" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

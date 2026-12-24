@@ -1,12 +1,12 @@
 'use strict';
 // Three ready-made questions for a first try without an exam paper. All written for
-// this site. Each has hints and two changed versions, like a question read by the AI.
+// this site. Each includes a spare challenge for a retry as well as delayed recall.
 const Demo=(()=>{
   const opt=t=>t.map((text,i)=>({key:'ABCD'[i],text}));
   const v=(stem,options,answer,why)=>({kind:'choice',passage:'',stem,options:opt(options),text:'答案：'+answer+'\n'+why,seen:''});
   const q=(n,sub,why,stem,options,answer,text,more)=>({demo:n,sub,why,exam:false,imgs:[],answers:[],text:'答案：'+answer+'\n'+text,more,
     doc:{ai:false,no:'體驗 '+n,kind:'choice',passage:'',stem,options:opt(options),told:'',page:''}});
-  return [
+  const items=[
     q(1,'數學','看錯','小安有一條長 $\\frac{9}{4}$ 公尺的緞帶，用掉[[全長的]] $\\frac{2}{3}$。剩下的緞帶長多少公尺？',
       ['$\\frac{3}{4}$','$\\frac{3}{2}$','$\\frac{19}{12}$','$\\frac{35}{12}$'],'A',
       '用掉全長的 $\\frac{2}{3}$，剩下全長的 $1-\\frac{2}{3}=\\frac{1}{3}$。\n$\\frac{9}{4}\\times\\frac{1}{3}=\\frac{3}{4}$（公尺）。\nB 是用掉的長度。C 把「全長的 $\\frac{2}{3}$」看成「$\\frac{2}{3}$ 公尺」直接相減了。\n下次注意：先看分數後面有沒有單位。',
@@ -27,5 +27,29 @@ const Demo=(()=>{
         v('細胞分解養分、釋放能量供生命活動使用，主要在下列哪一個構造中進行？',['葉綠體','細胞壁','粒線體','液胞'],'C','粒線體是細胞的發電機，負責分解養分、釋放能量。'),
         v('下列哪一種細胞通常[[沒有]]葉綠體？',['葉肉細胞','保衛細胞','洋蔥鱗葉的表皮細胞','水蘊草的葉細胞'],'C','洋蔥鱗葉長在土裡，照不到光，表皮細胞沒有葉綠體。另外三種都是照得到光的綠色部位。')]})
   ];
+  // The first two variants are unchanged. Biology has one extra scheduled
+  // stage. Keep one spare per subject in case the first attempt needed help.
+  items[0].more.vs.push(v('一條木條長 $\\frac{15}{8}$ 公尺，鋸掉 $\\frac{4}{5}$ [[公尺]]，還有多長？',
+    ['$\\frac{3}{8}$ 公尺','$\\frac{43}{40}$ 公尺','$\\frac{11}{40}$ 公尺','$\\frac{3}{2}$ 公尺'],'B',
+    '鋸掉的是一段實際長度，兩個長度可以直接相減。$\\frac{15}{8}-\\frac{4}{5}=\\frac{75-32}{40}=\\frac{43}{40}$（公尺）。'));
+  items[1].more.vs.push(v('My brother and I ＿＿＿ breakfast together every Sunday.',
+    ['has','having','have','is having'],'C','My brother and I 可以換成 we。每週的習慣用現在簡單式，主詞是 we 時，動詞用 have。'));
+  items[2].more.vs.push(
+    v('綠葉的葉肉細胞可以行光合作用，也可以行呼吸作用。這兩個作用的主要場所依序是哪一組？',
+      ['葉綠體、粒線體','粒線體、葉綠體','細胞核、液胞','細胞壁、細胞膜'],'A',
+      '先看順序。葉綠體利用光能製造養分，粒線體則是有氧呼吸的主要場所。兩種構造可以在同一個細胞裡。'),
+    v('比較人的肌肉細胞和綠葉的葉肉細胞，哪一項是兩者都有、能藉由有氧呼吸供應能量的構造？',
+      ['細胞壁','葉綠體','大型中央液胞','粒線體'],'D',
+      '肌肉細胞和葉肉細胞都需要能量，兩者都有粒線體。肌肉細胞沒有葉綠體。'));
+  return items;
 })();
+// An older demo might have used both of its original variants. Offer just
+// the next unused sample, without changing the stored book during preview.
+function reviewFace(q,day){
+  const existing=Core.face(q,day);
+  if(existing||!q.demo||!q.step||!q.more?.vs?.length||q.doc?.ai||q.track==='done'||q.track==='retired'||q.due>day)return existing;
+  const sample=Demo.find(x=>x.demo===q.demo&&q.doc?.stem===x.doc.stem);
+  if(!sample)return null;
+  return sample.more.vs.find(v=>!q.more.vs.some(old=>old.stem===v.stem))||null;
+}
 if(typeof module!=='undefined')module.exports=Demo;

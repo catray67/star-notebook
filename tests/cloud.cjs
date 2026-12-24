@@ -119,7 +119,7 @@ await a.go('add');await a.see('.circleGuide');assert.equal(await a.l('#aiKey').c
 const [chooser]=await Promise.all([a.p.waitForEvent('filechooser'),a.click('[data-a="pickPage"]')]);
 await chooser.setFiles({name:'p.jpg',mimeType:'image/jpeg',buffer:Buffer.from(await sheet(a.p))});
 await a.see('[data-a="read"]');await a.click('[data-a="read"]');await a.see('[data-a="keep"]');await a.shot('07-AI讀好的題目');
-assert.equal(await a.l('section.item').count(),2);await a.click('[data-a="keep"]');await a.see('.cityscape');
+assert.equal(await a.l('section.item').count(),2);await a.click('[data-a="keep"]');await a.p.waitForFunction(()=>!document.querySelector('[data-a="keep"]'));await a.p.waitForTimeout(600);
 await b.synced();
 await a.p.waitForFunction(async()=>{const s=await Vault.open('2026-12-24');return s.qs.filter(q=>q.doc?.ai&&q.id>4).every(q=>!q.issue&&q.more?.vs?.length===4);},null,{timeout:30000});
 await a.synced();await b.synced();await b.p.waitForTimeout(600);await a.synced();await b.synced();await alike(a,b,'answers arrive on the other device');
@@ -201,7 +201,7 @@ await a.go('book');await a.click('[data-a="detail:1"]');await a.click('header .r
 await a.click('[data-report="kind:1"]');await a.l('#reportQuestion').check();await a.click('[data-report=send]');await a.see('text=收到了');await a.click('#reportBox [data-report=close]');
 await a.c.setOffline(true);await a.click('header .reportBtn');await a.fill('#reportNote','沒網路時寫的');await a.click('[data-report=send]');await a.see('text=先幫你記下了');await a.click('#reportBox [data-report=close]');await a.c.setOffline(false);
 await a.p.waitForFunction(()=>!localStorage['star-outbox'],null,{timeout:15000});
-const g=await device('visitor');await g.open('#i=ABCDEFGH23');await g.see('#familyLogin');await g.click('header .reportBtn');await g.fill('#reportNote','邀請碼打不進去');await g.fill('#reportName','阿明');assert.equal(await g.l('#reportShot').count(),0);await g.shot('22-沒登入也能回報');await g.click('[data-report=send]');await g.see('text=收到了');
+const g=await device('visitor');await g.open('#i=ABCDEFGH23');await g.see('#familyLogin');await g.p.locator('header .reportBtn:visible').first().click();await g.fill('#reportNote','邀請碼打不進去');await g.fill('#reportName','阿明');assert.equal(await g.l('#reportShot').count(),0);await g.shot('22-沒登入也能回報');await g.click('[data-report=send]');await g.see('text=收到了');
 // A page without red circles is recorded by itself, with no content.
 await a.go('add');await a.see('.circleGuide');await a.l('#pages').setInputFiles({name:'b.jpg',mimeType:'image/jpeg',buffer:Buffer.from(await a.p.evaluate(async()=>{const c=document.createElement('canvas');c.width=600;c.height=800;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,600,800);const b=await new Promise(r=>c.toBlob(r,'image/jpeg'));return [...new Uint8Array(await b.arrayBuffer())];}))});
 await a.click('[data-a="read"]');await a.see('.scanPage [role=status]');await a.p.waitForTimeout(3000);await a.click('[data-a="dropPage:0"]');

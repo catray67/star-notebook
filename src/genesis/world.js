@@ -57,19 +57,31 @@ function start(host,state={},opt={}) {
     renderer.setSize(px,py,false);
     dirty=true;return true;
   }
-  function compose(car) {
+  // The signal gets its own shot before cutting to the descending capsule.
+  const signalTime=1.62;
+  function compose(car,film) {
     const wide=smooth(.52,1.64,aspect);
-    if(top){
+    if(job?.delivered&&ctx.count()){
+      camera.fov=43;
+      camera.position.set(-34,8.7,49+Math.max(0,1.62-aspect)*18);
+      camera.lookAt(-36.72,2.17,26.6);
+    }else if(top){
       camera.fov=54;
       const h=clamp(30/aspect,32,65);
       camera.position.set(car.x,h+car.y*.38,car.z+2);
       camera.lookAt(car.x,0,car.z);
-    }else if(opt.landing&&!drive){
-      // Follow the capsule down, then settle into the valley at the new window.
-      const easeOut=smooth(0,2.6,time);
-      camera.fov=47;
-      camera.position.set(-37+easeOut*2,10.8+10*(1-easeOut),18.8+mix(29,20,easeOut)+Math.max(0,1-aspect)*9);
-      camera.lookAt(-35,4.15+14*(1-easeOut),18.8);
+    }else if(ctx.landing&&film<0){
+      camera.fov=45;
+      camera.position.set(-29.3+.5*time,4.4,34.23+.87*time);
+      camera.lookAt(-28.67,2.58,26.26);
+    }else if(ctx.landing||ctx.dock){
+      // Approach from the south. Pull back for the ramp and the rover.
+      const v=ctx.landing?1-smooth(.28,4.84,film):0;
+      const sweep=ctx.landing?1-smooth(3.5,7.36,film):0;
+      const wideBack=Math.max(0,1.33-aspect)*13;
+      camera.fov=49;
+      camera.position.set(-31-10*sweep,7.36+4.9*v,43.7+wideBack-4.8*sweep);
+      camera.lookAt(-34.46-4.3*v,2.77+16.81*v-.92*wide*(1-sweep),21.4-2.6*sweep);
     }else if(!drive){
       const arc=(opt.preview?.041:.112)*sin(time*.071);
       const theta=mix(-.055,-.112,wide)+arc;
@@ -103,16 +115,24 @@ function start(host,state={},opt={}) {
       Object.assign(car,{x,z:ordinate(x),y:height(x),h:yaw(x,false),v:.737*cos(a),low:false});
       rotation=5.38*sin(a)/.631;
     }
-    model.root.visible=drive||(ctx.count()>0&&(ctx.demo?ctx.count()>=10:!!state.own?.garage));
+    const film=ctx.landing?time-signalTime:time;
+    const parked=(ctx.landing||ctx.dock)&&!state.own?.garage;
+    if(parked){
+      const roll=ctx.landing?smooth(6.05,7.56,film):1;
+      Object.assign(car,{x:-43.92+4.85*roll,y:-.147,z:27.44,h:.14,v:0,low:false});
+      rotation=4.85*roll/.631;
+    }
+    model.root.visible=parked?(!ctx.landing||film>=6.05):drive||(ctx.count()>0&&(ctx.demo?ctx.count()>=10:!!state.own?.garage));
     model.pose(car,rotation,drive?!!job.phase:car.low,input.brake>0||keys.brake,input.steer+(keys.right?1:0)-(keys.left?1:0));
     if(rival){
       const p=sampleTrip(state.ghost,job.time);
       rival.root.visible=!!p&&job.time>.12&&Math.hypot(p.x-car.x,p.z-car.z)>1.3;
       if(rival.root.visible)rival.pose(p,rotation);
     }
-    ctx.update(time);
-    compose(car);sky.update(renderer,time);
+    ctx.update(Math.max(0,film));
+    compose(car,film);sky.update(renderer,time);
     renderer.render(scene,camera);dirty=false;
+    if(ctx.landing&&opt.onLanding)opt.onLanding(film);
   }
   function active(){return !dead&&!lost&&!paused&&visible&&!document.hidden;}
   function frame(now) {

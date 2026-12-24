@@ -1,0 +1,287 @@
+/* The landing signal is tied to an existing correction. Street lamps track later practice. */
+.receipt,.practicePage,.finishPage{
+  --space:#152344;--main-action:linear-gradient(110deg,#574aca,#4138ad);--teal:#0b665e;
+}
+.receipt .primary,.practicePage .primary,.finishPage .primary{background:var(--main-action)}
+.receipt button,.practicePage button,.finishPage button{min-height:44px;min-width:44px}
+.receipt,.finishPage .finished{box-shadow:0 10px 26px #15274709}
+.beacon{
+  display:block;position:absolute;aspect-ratio:160/220;isolation:isolate;
+  background:url("prologue/beacon.svg") center / contain no-repeat;pointer-events:none;
+}
+.beacon.glowing:before,.beacon.glowing:after,.beacon.glowing i{
+  position:absolute;content:"";left:50%;top:23%;transform:translate(-50%,-50%);
+}
+.beacon.glowing:before{
+  width:176%;aspect-ratio:1;border-radius:50%;
+  background:radial-gradient(ellipse,#fff 0 6%,#fff4bb 9%,#ffc752b0 18%,#ff9d3866 39%,#ff8b2600 70%);
+}
+.beacon.glowing:after{
+  width:425%;height:7%;background:radial-gradient(ellipse,#fffbd2 5%,#ffd983a8 27%,#ffc56700 70%);
+}
+.beacon.glowing i{
+  width:415%;height:58%;transform-origin:center;
+  background:linear-gradient(90deg,transparent 1%,#ffedaf75 43%,#fffae5 50%,#ffedaf89 57%,transparent 99%);
+  clip-path:polygon(0 0,50% 48%,100% 0,100% 100%,50% 52%,0 100%);mix-blend-mode:screen
+}
+.receipt{
+  width:min(100%,590px);margin:0 auto;overflow:hidden;background:white;
+  border-radius:24px;border:1px solid #d8deef;color:var(--space)
+}
+.receiptSky{
+  position:relative;isolation:isolate;width:100%;aspect-ratio:1.72;max-height:290px;overflow:hidden;
+  background:linear-gradient(0deg,#09193695,transparent 32%),url("prologue/nova.webp") center 21%/cover no-repeat #0b1430;
+}
+.receiptSky .beacon{width:21%;right:13%;bottom:8%;filter:drop-shadow(0 7px 7px #151129c4)}
+.signalPath{
+  position:absolute;left:44%;width:21%;top:55%;height:2px;
+  background:linear-gradient(90deg,transparent,#7de8ffad,transparent);transform:rotate(6deg)
+}
+.signalPath i{position:absolute;top:50%;width:6px;height:6px;transform:translate(-50%,-50%) rotate(45deg);background:#ebffff;box-shadow:0 0 8px 2px #6fdfff}
+.signalPath i:first-child{left:15%}.signalPath i:nth-child(2){left:50%}.signalPath i:last-child{left:85%}
+.receiptBody{padding:clamp(16px,5vw,30px);padding-bottom:12px}
+.receiptTop,.receiptTop span,.nextCorrection{display:flex;align-items:center;gap:7px}
+.receiptTop{justify-content:space-between;flex-wrap:wrap;font-weight:650;font-size:15px}
+.receiptTop span{color:var(--teal)}
+.receiptTop svg{background:#daf3e9;color:var(--teal);border-radius:50%;width:23px;height:23px;padding:3px}
+.solveCount{font-size:14px;color:#525f7f}
+.receiptBody h1{font-size:clamp(22px,6vw,28px);margin:13px 0 5px}
+.receiptBody p{color:#4a5671;line-height:1.65;text-wrap:pretty;font-size:16px}
+.receiptBody .alsoPending,.receipt details p{margin-top:10px;font-size:14px}
+.nextCorrection{margin-top:13px;padding:10px 13px;border-radius:12px;background:#f4f6fc;overflow-wrap:anywhere}
+.nextCorrection .subject{font-weight:700;flex:none}
+.analysisBeam{
+  margin-top:19px;height:5px;background:#e2e6f8;overflow:hidden;border-radius:8px
+}
+.analysisBeam:after{display:block;content:"";width:50%;height:100%;border-radius:inherit;margin:auto;
+  background:linear-gradient(110deg,transparent,#554fc7,#29bdd0,transparent)}
+.receiptActions{margin:18px 0 3px}
+.receiptActions button{width:100%;min-height:52px;font-size:18px}
+.receiptBody>.link{display:flex;margin:0 auto;color:#515b7a}
+.receipt details{padding:2px 0}
+.receipt summary{min-height:44px;padding:10px 0;font-size:15px;text-align:center;color:#4d49aa;font-weight:600}
+.receipt details p{padding:0 3px 10px;margin:0}
+.paused .receiptBody h1,.attention .receiptBody h1{color:#8e470b}
+@media(prefers-reduced-motion:no-preference){
+  .waiting .analysisBeam:after{animation:analysisScan 2.4s ease-in-out infinite alternate}
+  .waiting .signalPath i{animation:signalPulse 1.75s ease-in-out infinite}
+  .waiting .signalPath i:nth-child(2){animation-delay:.26s}
+  .waiting .signalPath i:nth-child(3){animation-delay:.52s}
+  .beacon.glowing:before{animation:lightBeacon 2.8s ease-in-out infinite}
+  .beacon.glowing i{animation:aimBeacon 5.8s ease-in-out infinite alternate}
+}
+@keyframes analysisScan{from{transform:translateX(-75%)}to{transform:translateX(75%)}}
+@keyframes signalPulse{0%,80%,100%{opacity:.35}35%{opacity:1;box-shadow:0 0 8px 3px #6fdfff}}
+@keyframes lightBeacon{0%,100%{opacity:.78}45%{opacity:1;transform:translate(-50%,-50%) scale(1.12)}}
+@keyframes aimBeacon{from{transform:translate(-50%,-50%) rotate(-12deg) scaleX(.78)}to{transform:translate(-50%,-50%) rotate(9deg) scaleX(1.24)}}
+@media(min-width:950px), (max-height:500px) and (orientation:landscape){
+  .receipt{display:grid;grid-template-columns:43% minmax(0,1fr);align-items:center;max-width:920px;width:100%}
+  .receiptSky{aspect-ratio:auto;align-self:stretch;max-height:none;background-position:35% 20%}
+}
+@media(max-height:700px) and (orientation:portrait){
+  .receiptSky{aspect-ratio:2.15;background-position:50% 22%}
+  .receiptSky .beacon{width:18%;bottom:6%}
+  .receiptBody h1{margin:6px 0 3px}
+  .receiptBody{padding:12px 15px 6px}
+  .receiptBody p{font-size:15px;line-height:1.45}
+  .receiptTop{font-size:14px}
+  .nextCorrection,.analysisBeam,.receiptActions{margin-top:10px}
+  .nextCorrection{padding:6px 8px}
+  .receiptActions button{font-size:16px;min-height:46px}
+}
+
+/* One obvious next step, with an exit even on a small phone. */
+.practicePage{max-width:780px;padding-top:16px;color:var(--space);padding-bottom:calc(150px + var(--safe))}
+.practicePage:has(.dock.wrong){padding-bottom:calc(185px + var(--safe))}
+.practicePage:has(.dock.show),.practicePage:has(.ratings){padding-bottom:calc(244px + var(--safe))}
+.practicePage .practiceHead{gap:6px;flex-wrap:wrap;margin-bottom:11px}
+.practiceHead h2{display:flex;gap:9px;align-items:center;font-size:19px;min-width:0;overflow-wrap:anywhere}
+.practiceHead .subject{flex:none}
+.practiceHead small{font-size:14px;color:#535d7c}
+.missionLine{
+  border-radius:17px 17px 0 0;display:flex;gap:13px;align-items:center;padding:14px 19px;color:white;
+  background:linear-gradient(92deg,#101d3b 12%,#152449f7 43%,#1524499c 77%,#13224644),url("prologue/valley.webp") right 8% / 70% auto no-repeat #152449;
+}
+.guideNOVA{flex:none;width:50px;height:50px;border-radius:50%;border:1px solid #8fa6c3;
+  background:#121e3f url("prologue/nova.webp") 14% 27%/242% auto;box-shadow:0 0 12px #62ebfc33}
+.missionLine strong{display:block;font-size:16px;line-height:1.45;text-wrap:pretty}
+.missionLine p{font-size:15px;line-height:1.5;margin-top:2px;color:#e0eeff;text-shadow:0 1px 3px #0d2141}
+.practicePage .sheet{padding:clamp(14px,4vw,25px);border-radius:0 0 18px 18px;overflow-wrap:anywhere}
+.practicePage .typed{font-size:19px;line-height:1.8}
+.practicePage .options{gap:8px;margin-top:14px}
+.practicePage .option{display:flex;padding:9px 13px;font-size:18px;min-height:52px;line-height:1.55;gap:11px}
+.practicePage .option>span{overflow-x:auto;scrollbar-width:thin}
+.practicePage .option.good>svg{color:#0b7153}
+.practicePage .option.bad>svg{color:#a53248}
+.practicePage .option b{font-size:15px;width:30px;height:30px}
+.practicePage .option.on{color:#37318e;box-shadow:inset 0 0 0 1px #6556d4}
+.practicePage button.option.on:after{content:"";flex:none;width:11px;height:6px;border:solid #5347c6;border-width:0 0 2.5px 2.5px;transform:rotate(-45deg);margin-right:4px}
+.practicePage .tips{margin:14px 0 0;display:block}
+.practicePage .tipbox{background:#fff9e9;color:#55370e;font-size:17px;padding:12px 15px}
+.practicePage .tipbox b{display:flex;align-items:center;gap:6px;font-size:15px;line-height:1.6;color:#80500e;margin-bottom:4px}
+.practicePage .tipbox p{color:#51350f;line-height:1.6}
+.practicePage .tips summary{padding:10px 0;min-height:44px;color:#65518d;font-size:15px;font-weight:600}
+.practicePage .tips details .tipbox{margin-bottom:5px;background:#faf9f7;border-color:#ece4d3}
+.answerState{display:flex;align-items:flex-start;gap:10px;margin-top:15px;border-radius:14px;padding:14px;background:#eef3ff;color:#3e4687}
+.answerState svg{background:white;border-radius:50%;padding:4px;width:28px;height:28px}
+.answerState strong{font-size:18px}
+.answerState p{font-size:15px;line-height:1.6;color:inherit}
+.answerState.rethink{background:#fff4e2;color:#80431c}
+.answerState.correct{background:#e5f6f1;color:#0a6354}
+.practicePage .solution{border:0;margin-top:16px;padding-top:0}
+.practicePage .solution.typed{display:block}
+.practicePage .solution.typed p{line-height:1.72;font-size:17px}
+.practicePage .solution.typed .hint{font-size:14px;line-height:1.55;color:#555e77;align-items:flex-start;border-top:1px solid #e0e5ed;padding-top:12px}
+.practicePage .solution.typed .hint svg{margin-top:2px}
+.practicePage .solution.typed h3{font-size:19px;color:#116c56}
+.practicePage :is(.answerState,.latestClue,.solution){scroll-margin-top:94px;outline:none}
+.practicePage :is(.option,.options,summary){scroll-margin-block:88px calc(130px + var(--safe))}
+.practicePage .dock{border:0;border-top:1px solid #dce2ee;box-shadow:0 -7px 26px #1f2e4b0b;padding-top:12px}
+.practicePage .dock>div{width:min(780px,calc(100% - 32px))}
+.practicePage .dock .duo,.practicePage .dock .ratings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row;gap:9px}
+.practicePage .dock .duo>:only-child{grid-column:1/-1}
+.practicePage .dock .duo>:nth-child(3):last-child{grid-column:1/-1}
+.practicePage .dock .duo button,.practicePage .dock .ratings button{padding:8px;gap:6px;font-size:16px;min-height:48px;line-height:1.45}
+.practicePage .dock .primary:disabled{background:#e5e8f3;color:#5e6782;opacity:1;box-shadow:none}
+.practicePage .dock .retire{font-size:15px;color:#525e77;background:#fff;border-color:#d6dceb}
+.practicePage .dock .ask{font-weight:600;font-size:15px;margin-bottom:8px}
+.practicePage .dock.show:has(.duo>:only-child){padding-top:10px}
+.practicePage .dock .other{margin:0}
+.practicePage .dock .smallbuttons{margin:4px 0 0;gap:18px}
+.practicePage .dock .smallbuttons button{color:#515b75;padding:6px 3px;font-size:15px}
+.practicePage span.tipWait{color:#53617b;display:grid;place-items:center;text-align:center;font-size:15px}
+.practicePage .preHint{display:block;color:#70573c;margin-top:6px;font-size:14px}
+@media(max-width:650px){
+  .practicePage{padding-top:10px}
+  .practicePage .practiceHead{margin-bottom:9px}
+  .missionLine{padding:11px 14px;gap:10px}
+  .missionLine .guideNOVA{width:44px;height:44px}
+  .practicePage .typed{font-size:18px;line-height:1.72}
+  .practicePage .option{font-size:17px;min-height:49px;padding:8px 11px}
+  .practicePage .dock{padding-top:9px}
+  .practicePage .option b{width:28px;height:28px}
+  .practicePage .dock .duo,.practicePage .dock .ratings{gap:7px}
+}
+@media(max-width:365px){
+  .practiceHead h2{font-size:17px}
+  .missionLine{padding:9px 10px;gap:8px}
+  .missionLine .guideNOVA{width:37px;height:37px}
+  .missionLine p,.practicePage .dock .ask,.practicePage .dock .smallbuttons button{font-size:14px}
+  .missionLine strong{font-size:15px}
+  .practicePage .options{gap:6px;margin-top:10px}
+  .practicePage .sheet{padding:12px}
+  .practicePage .typed,.practicePage .tipbox,.practicePage .solution.typed p{font-size:16px;line-height:1.65}
+  .practicePage .answerState,.practicePage .tipbox{padding:11px}
+  .practicePage .option{min-height:44px;padding:6px 10px}
+  .practicePage .dock :is(.duo,.ratings) button{font-size:15px;padding:6px 4px;gap:4px;min-height:46px}
+  .practicePage .dock .smallbuttons{margin-top:2px}
+}
+@media(min-width:760px){
+  .practicePage .dock .duo:has(>:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}
+  .practicePage .dock .duo>:nth-child(3):last-child{grid-column:auto}
+  .practicePage .dock .ratings:has(>:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-height:500px) and (orientation:landscape){
+  .practicePage .dock{padding:5px 0 var(--safe)}
+  .practicePage .dock .smallbuttons{margin:0}
+  .practicePage .dock .duo button,.practicePage .dock .ratings button{font-size:14px;min-height:44px;padding:5px}
+  .practicePage .dock .duo:has(>:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}
+  .practicePage .dock .duo>:nth-child(3):last-child{grid-column:auto}
+  .practicePage .dock .ratings:has(>:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}
+  .practicePage .dock .ratings button svg{display:none}
+  .practicePage .dock .answerButtons:has(.other){display:grid;grid-template-columns:2fr 1fr}
+}
+
+.finishPage .arrival{border-radius:22px;background:#111c35;aspect-ratio:2;min-height:270px;max-height:398px}
+.arrival .beacon{width:clamp(68px,20%,133px);right:6%;bottom:19%}
+.arrival .arrivalCopy{
+  position:absolute;bottom:0;left:0;right:0;text-align:left;padding:65px 20px 19px;
+  background:linear-gradient(transparent,#0b1126b8 46%,#0a122eee 95%)
+}
+.arrivalCopy h2{position:static;background:none;font-size:clamp(22px,5.6vw,30px);padding:0;text-align:left;line-height:1.4;color:#fff3cc}
+.arrivalCopy p{color:#fff;font-weight:500;margin-top:3px;font-size:16px}
+.finishPage .finished{padding:26px 18px}
+.finishPage .finished h1{font-size:clamp(20px,5.5vw,25px);color:#192645}
+.finishPage .finished p{margin:8px auto 12px;line-height:1.7;font-size:16px;text-wrap:pretty;color:#465475}
+.finishPage .gains{gap:7px;margin:15px auto 0}
+.finishPage .gains span{font-size:15px;padding:7px 11px}
+.finishPage .actions{margin-top:20px;gap:9px}
+.finishPage .actions .plain{min-height:44px}
+@media(max-width:650px){
+  .finishPage .arrival{aspect-ratio:1.1;min-height:244px;max-height:346px;margin-bottom:12px}
+  .arrival .beacon{bottom:24%;width:20%}
+  .arrival .arrivalCopy{padding:47px 15px 14px}
+  .arrivalCopy p{font-size:15px}
+  .arrivalTag{font-size:13px;top:12px;left:12px}
+  .finishPage .finished{padding:17px 13px}
+  .finishPage .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .finishPage .actions button{padding-inline:6px;gap:5px;font-size:16px}
+  .finishPage .actions .primary:first-child,.finishPage .actions button:only-child{grid-column:1/-1}
+  .finishPage .actions:has(>.primary:first-child):not(:has(>:nth-child(3))) button{grid-column:1/-1}
+  .finishPage .gains{gap:4px}
+  .finishPage .gains span{font-size:14px;padding:6px 8px}
+}
+@media(max-width:365px){
+  .arrival .beacon{bottom:26%;right:5%}
+  .arrivalCopy p{font-size:14px}
+  .finishPage .gains span{font-size:13px;padding:6px 4px}
+  .finishPage .finished p{font-size:15px}
+}
+@media(max-height:705px) and (orientation:portrait){
+  .finishPage{padding-top:10px}
+  .finishPage .arrival{aspect-ratio:auto;min-height:174px;height:33svh;margin-bottom:9px}
+  .arrival .beacon{width:16%;bottom:29%;right:7%}
+  .arrival .arrivalCopy{padding:22px 12px 8px}
+  .arrival .arrivalCopy h2{font-size:19px}
+  .arrival .arrivalCopy p{font-size:14px;margin-top:0}
+  .arrivalTag{padding:4px 8px;font-size:12px;top:8px;left:8px}
+  .finishPage .finished{padding:12px 9px}
+  .finishPage .finished h1{font-size:19px}
+  .finishPage .finished p{margin:6px 0;line-height:1.45}
+  .finishPage .finished .gains,.finishPage .finished .actions{margin-top:9px}
+  .finishPage .finished .actions button{min-height:44px;padding:6px 3px;gap:4px;font-size:15px}
+  .practicePage :is(.answerState,.latestClue,.solution){scroll-margin-top:18px}
+}
+@media(max-height:500px) and (orientation:landscape){
+  .cityPage:has(.receipt),.practicePage,.finishPage{padding-top:7px}
+  .receipt{grid-template-columns:39% minmax(0,1fr);background:linear-gradient(90deg,#0d1834 39%,white 39%)}
+  .receiptSky{
+    height:auto;align-self:start;aspect-ratio:1.16;
+    background:linear-gradient(0deg,#0d1834,transparent 25%),url("prologue/nova.webp") 50% 45% / cover no-repeat;
+  }
+  .receiptSky .beacon{bottom:19%}
+  .receiptBody{display:flex;flex-direction:column;padding:10px 13px 6px}
+  .receiptTop{font-size:14px;gap:3px}
+  .receiptBody h1{font-size:19px;margin:4px 0 1px}
+  .receiptBody p,.receiptBody .alsoPending{font-size:14px;line-height:1.5}
+  .receiptActions{margin:8px 0 2px}
+  .receiptActions button{min-height:44px;padding:7px;font-size:16px}
+  .receipt .nextCorrection,.receipt .alsoPending,.receiptBody>.link{order:1}
+  .receipt .nextCorrection{margin-top:7px;padding:6px 10px;font-size:15px}
+  .receipt .analysisBeam{margin-top:8px}
+  .practiceBar .bar{height:48px}
+  .practicePage .practiceHead{margin-bottom:6px}
+  .practicePage .practiceHead h2{font-size:16px}
+  .missionLine{padding:6px 11px;gap:9px}
+  .missionLine .guideNOVA{width:31px;height:31px}
+  .missionLine>div{display:flex;align-items:center;gap:12px}
+  .missionLine p,.missionLine strong{font-size:14px;margin:0}
+  .practicePage .sheet{padding:10px 12px}
+  .practicePage .options{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .practicePage .option{min-width:0;min-height:44px;padding:5px 8px}
+  .practicePage :is(.answerState,.solution,.latestClue){scroll-margin-top:12px}
+  .practicePage :is(.option,.options){scroll-margin-block:8px calc(105px + var(--safe))}
+  .finishPage:has(.arrival){display:grid;grid-template-columns:40% 1fr;gap:10px}
+  .finishPage .arrival{min-height:168px;height:100%;max-height:248px;aspect-ratio:auto;margin-bottom:0}
+  .arrival .beacon{bottom:32%;width:18%;right:8%}
+  .arrival .arrivalTag{font-size:12px;top:8px;left:8px;padding:3px 6px}
+  .arrival .arrivalCopy{padding:22px 10px 8px}
+  .arrival .arrivalCopy h2{font-size:18px}
+  .arrival .arrivalCopy p{font-size:13px;margin:0}
+  .finishPage .finished{padding:10px}
+  .finishPage .finished h1{font-size:19px}
+  .finishPage .finished p{font-size:14px;line-height:1.4;margin:4px 0}
+  .finishPage .finished .gains,.finishPage .finished .actions{margin:7px 0 0;gap:5px}
+  .finishPage .gains span{font-size:13px;padding:4px 6px}
+  .finishPage .actions button{font-size:14px;min-height:44px;padding:5px}
+}

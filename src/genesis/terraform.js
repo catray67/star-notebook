@@ -7,6 +7,7 @@ function township(renderer,scene,kit,state,opt){
   const ctx={scene,groundScene:scene,kit,state,P,K,random,growth,flow,drive,demo,moving};
   const snapshot=progress(state);
   ctx.landing=!!opt.landing&&!drive&&!demo&&snapshot.n===1;
+  ctx.dock=!!opt.base&&!drive&&!demo&&snapshot.n>0&&!snapshot.own.garage;
   const initial=demo?sampleAt(clamp(Math.round(opt.initial||0),0,96)):snapshot;
   let n=-1,now=0,goal=0,from=0,began=0,duration=0;
   function reveal(batch,key){
@@ -46,13 +47,18 @@ function township(renderer,scene,kit,state,opt){
     now=time;
     if(duration)growth.value=mix(from,goal,smooth(0,duration,time-began));
     let building=false;
-    for(const l of layers)if(l.up&&time-l.first<(ctx.landing?3.34:1.55)){
-      const d=(time-l.first)/(ctx.landing?2.15:1);
-      const scale=.004+.996*smooth(ctx.landing?.22:0,.66,d);
+    for(const l of layers)if(l.up&&time-l.first<(ctx.landing?7.2:1.55)){
+      const d=time-l.first;
+      const scale=.004+.996*(ctx.landing?smooth(4.85,6.15,d):smooth(0,.66,d));
       if(l.landing){
-        const v=1-smooth(0,1.23,d);
-        l.group.position.y=19*v*v;
+        if(ctx.landing){
+          // Brake, align with the beacon, then let the landing gear take the weight.
+          const v=1-smooth(.28,4.84,d);
+          l.group.position.set(-3.9*(1-smooth(1.05,3.9,d)),
+            18.6*v-.12*sin(PI*sat((d-4.84)/.46)),0);
+        }else l.group.position.y=19*(1-smooth(0,1.23,d))**2;
       }else{
+        if(ctx.landing)l.group.visible=d>=4.85;
         l.group.scale.y=scale;
         l.group.position.y=(1-scale)*l.floor;
       }

@@ -32,7 +32,7 @@ function windowsOf(ctx){
   const scene=ctx.landing?new T.Group():ctx.scene;
   if(ctx.landing){
     ctx.scene.add(scene);
-    ctx.moving.push(t=>{scene.visible=t>.47;scene.scale.y=.004+.996*smooth(.22,.66,t/2.15);});
+    ctx.moving.push(t=>{scene.visible=t>4.85;scene.scale.y=.004+.996*smooth(4.85,6.15,t);});
   }
   const frames=kit.batch(scene),tracker=reveal(frames,'bays');
   const mat=kit.keep(new T.MeshBasicMaterial({color:0xffffff}));
@@ -98,7 +98,7 @@ function windowsOf(ctx){
     flash=-90;
     if(animate&&s.n){
       const {x,y,z,a}=bay(s.n-1);
-      flash=now+(ctx.landing?2.27:0);light.position.set(x+1.26*sin(a),y,z+1.26*cos(a));
+      flash=now+(ctx.landing?6.2:0);light.position.set(x+1.26*sin(a),y,z+1.26*cos(a));
       ring.position.set(x+.64*sin(a),y,z+.64*cos(a));ring.rotation.y=a;
     }
   });
@@ -162,7 +162,7 @@ function lander(ctx){
     b.box(...pt(3.074,1.943),.364,.165,.482,warmWhite,.05,'light',a);
     b.glow(...pt(3.219,1.946),1.871,flame,.7);b.pool(...pt(3.44,.016),4.136,3.764,flame);
   }
-  if(!ctx.demo){b.shadow(x,-.024,z,13,12);b.shadow(x,-.02,z,9,8);}
+  if(!ctx.demo&&!ctx.landing){b.shadow(x,-.024,z,13,12);b.shadow(x,-.02,z,9,8);}
   if(ctx.demo||ctx.landing){
     // The capsule carries the descent plumes. Dust expands on the valley floor.
     const burn=new T.Group(),dust=new T.Group();ctx.scene.add(burn);
@@ -185,12 +185,12 @@ function lander(ctx){
       plume.plane(cos(a)*d,r()*.73,sin(a)*d,3.66+r()*2.43,2.33+r()*2.13,0xffffff,haze,r()*.61);
     }
     plume.done(false);
-    ctx.moving.push(()=>{
+    ctx.moving.push(t=>{
       const h=ctx.scene.position.y;
       burn.visible=ctx.scene.visible&&h>.15;
-      dust.visible=ctx.scene.visible&&h>.001&&h<9;
+      dust.visible=ctx.scene.visible&&h<9&&(ctx.landing?t<5.86:h>.001);
       if(dust.visible){
-        const q=1-Math.pow(h/9,.32);
+        const q=ctx.landing?smooth(2.65,5.86,t):1-Math.pow(h/9,.32);
         dust.scale.setScalar(.45+1.47*q);
         haze.opacity=.84*sin(q*PI);
       }
