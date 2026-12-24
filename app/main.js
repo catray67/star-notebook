@@ -22,7 +22,7 @@
   const ib=(a,label,i)=>btn(a,'','iconbtn',i,`aria-label="${label}" title="${label}"`);
   const tip=(m,i='lock')=>`<p class="hint">${icon(i,16)}<span>${m}</span></p>`;
   const image=(key,alt='題目照片',zoom=true)=>zoom?`<button class="zoom" data-a="zoom:${key}" aria-label="放大${alt}"><img data-src="${key}" alt="${alt}"><span>${icon('zoom',18)}</span></button>`:`<img data-src="${key}" alt="${alt}">`;
-  const banner=Art.scene();
+
   let s,day,page='home',busy=false,answer=false,activeId=0,backPage='book',draft=null,side='imgs',dirty=false,editFrom='home';
   let filter='全部',subject='',batch=0,cityPage=0,shine=0,notice='',timer,epoch=0,started=0,lastTick=0;
   let pendingRestore=null,protectedStore=false;
@@ -37,8 +37,17 @@
     if(panel.open)popup('這次無法完成',`<p>${esc(m)}</p>`,btn('dismiss','知道了','primary'));
     else msg(m,true);
   }
+  // The AI saves its work in the background. A tap that lands in that moment
+  // waits its turn instead of being lost. Double taps are still ignored.
+  let background=false,queued=false;
   async function safe(fn){
-    if(busy)return;
+    if(busy){
+      if(!background||queued)return;
+      queued=true;
+      while(background)await new Promise(r=>setTimeout(r,20));
+      queued=false;
+      if(busy)return;
+    }
     busy=true;
     try{await fn();}catch(e){error(e);}finally{busy=false;}
   }
@@ -99,94 +108,492 @@
   }
   const messages=[
     "每次寫對一題曾經不會的題目，你又離自己的理想更近一步。",
-    "考卷發回來了，你最想親手拿回哪一題的分數？",
-    "昨天連第一步都想不到，今天知道怎麼下筆，這就是進步。",
-    "拍下你最不甘心的那一題，留給下次的自己再挑戰。",
-    "把「我太粗心」說得更清楚，下次才知道該多看哪一眼。",
-    "翻過答案覺得很簡單？蓋起來，換你試試看。",
-    "從「我整題都不懂」到「只差這一步」，你已經走了很遠。",
-    "上次那個選項怎麼騙過你的？這次抓得到它的破綻嗎？",
-    "考試有時間限制，弄懂一道題可以慢慢來。",
-    "別急著擦掉算錯的那一行，線索就藏在那裡。",
-    "想像明天又考到這題。你希望今天的自己做什麼？",
-    "這次少看了一個「不」字，下次你就知道要圈起來了。",
-    "有些題目要見好幾次，才會從「好像懂」變成「我會了」。",
-    "上次猜對了，這次能說出其他選項錯在哪裡嗎？",
-    "會問「為什麼這一步可以這樣做」，也是一種本事。",
-    "你花了 60 分鐘考試，卻連自己錯在哪裡都不想知道？",
-    "你的城市裡，每一盞燈都曾經是一道難住你的題目。",
-    "同一題又錯了？比一比兩次的寫法，看看是不是卡在同一步。",
-    "把「我不會數學」縮小成「這一步我還不懂」，就有地方下手了。",
-    "數字換了，題目換了說法，你還能認出同一個觀念嗎？",
-    "敢按「還不會」，就是給自己多一次學會的機會。",
-    "如果只能問老師一句話，你最想問這題的哪一步？",
-    "下次在考場遇到老對手，讓它聽見你說「這題我練過」。",
-    "你能用自己的話，講出這題為什麼要這樣解嗎？",
-    "一個負號跑丟了，整題都會變。能把它找回來也很厲害。",
-    "偶爾停幾天，城市裡為你亮起的燈也不會熄滅。",
-    "看懂詳解很過癮，隔幾天還能自己寫出來，更過癮。",
-    "讀完題目，先說說它到底要你找什麼。說得出來，就有方向了。",
-    "如果能回到考試那天，你會在這題旁邊留哪一句提醒？",
-    "沒有人看見你重寫了幾次，但你知道這一題是怎麼練會的。",
-    "翻回最早存的那道錯題，現在的你會怎麼教當時的自己？",
-    "總有一天，你會指著以前最怕的題目說「這題我來教你」。",
-    "同一題錯兩次太可惜，今天先解決它。",
-    "考卷上的紅字，是老師幫你畫好的重點。",
-    "現在弄懂，段考再看到它，你會偷笑。",
-    "會的題目寫十遍，比不上弄懂一題不會的。",
-    "一集影片都還沒看完，你已經弄懂一題了。",
-    "粗心也有固定的樣子，抓到它，下次就騙不了你。",
-    "今天卡住的地方，就是你接下來會進步的地方。",
-    "學霸也會寫錯，只是他們會回頭看。",
-    "你存下的每一題，都是專屬於你的題庫。",
-    "忘記很正常，再想起來一次，就會記得更久。",
-    "先自己想一分鐘，再看答案，差很多。",
-    "每一扇亮著的窗，都是你曾經不會的題目。",
-    "敢看自己的錯題，就已經很勇敢了。",
-    "看得懂答案，和自己寫得出來，是兩回事。",
-    "上次錯在哪一步？找到那一步就好。",
-    "分數是上次的事，這一題是現在的事。",
-    "題目沒有變簡單，是你變強了。",
-    "今天的你，正在幫段考那天的你。",
-    "不會的先存起來，它跑不掉，你也不用怕。",
-    "覺得自己會了？寫一次就知道。",
-    "弄懂一題，就少一題能難倒你。",
+    "那個紅色的叉，是你留給自己的座標。",
+    "把兩道題的故事拿掉，剩下的算式像不像？",
+    "先有人相信這裡會發光，這裡才開始發光。",
+    "把選項蓋起來，看看自己的答案會長什麼樣子。",
+    "今天只有五分鐘，也算前進。",
+    "聽完別人的解法，換你接手最後一段。",
     "題目再多，一次也只要面對一題。",
-    "這題以前贏過你，今天換你贏回來。",
-    "錯題不丟臉，假裝會才吃虧。",
+    "繞了一圈回到同一題，你已經站在更高的地方。",
+    "下課鐘響了還想算完的那一題，後來怎麼了？",
+    "「啊，原來是這樣！」是學習裡最好聽的聲音。",
+    "第一次試著自己解的那一行，就是你在荒地踩下的腳印。",
+    "這份光亮，是你一筆一筆寫出來的。",
+    "你花了 60 分鐘考試，卻連自己錯在哪裡都不想知道？",
+    "重練時換支顏色不同的筆，看看哪一步寫得更順了。",
+    "難，代表它值得你認真一次。",
+    "把一長串算式切成三段，哪一段最需要你照顧？",
+    "時間站在願意回頭複習的人這一邊。",
+    "考場上能陪你走進去的，還有你練過的每個方法。",
+    "每一座發亮的城市，都曾經是一片黑。",
+    "今天卡住的地方，就是你接下來會進步的地方。",
+    "有沒有哪一題，你想把「大概會」改成「我確定」？",
+    "從「我不會」走到「我會了」，中間那段路就叫成就。",
+    "等水壺裝滿的空檔，想想早上那個單字怎麼拼。",
+    "你正在長出自己的想法，這比答案更珍貴。",
+    "再讀一次當時的草稿。寫錯以前，你有幾步走對了？",
+    "不管今天做對幾題，你都值得被好好對待。",
+    "如果只能問老師一句話，你最想問這題的哪一步？",
+    "把這週學會的事排成一列，原來已經這麼長了。",
+    "荒地不會自己長出路，總要有人先走進去。",
+    "你在地面上點的一盞燈，從飛船上看，是家的方向。",
+    "放棄只要一句話，堅持也只要一句：「再一題。」",
+    "練過又忘了？先找回你還記得的那一小段。",
+    "能說給別人聽，才是真的住進你心裡了。",
     "一個月後再看這題，你會想：我當時怎麼會錯？",
-    "理想的學校很遠嗎？從手上這一題開始走。",
-    "每天 5 分鐘，一年就超過 30 個小時。",
+    "第一次沒看提示就寫完的那一題，值得你替它畫顆星。",
+    "敢翻開考錯的那一頁，你已經贏過昨天的自己。",
+    "今天只架好一根梁，也讓明天的橋有地方接上去。",
+    "你看見的星光，很久以前就出發了。你的努力也是。",
+    "如果今天輪到你出題，你會把陷阱藏在哪裡？",
+    "你存下的每一題，都是專屬於你的題庫。",
+    "不用跟別人的時鐘比，你有自己的軌道。",
+    "閱讀題裡繞了好幾圈？帶著問題回文章找一句證據。",
+    "用自己的話補上漏掉的那一步，這份解答就有了你的筆跡。",
+    "你走到哪顆星球，都可以回來看看出發的地方。",
+    "鋼琴家也天天彈音階，厲害的人從不嫌基本功煩。",
+    "選了正確答案，理由卻說不出口？這題值得收藏。",
+    "弄懂一題，就少一題能難倒你。",
+    "一年後的你，正在等今天的你動筆。",
+    "把最常漏看的字寫在書籤上，讓它下次先跟你打招呼。",
+    "你不用完美，你只要誠實。",
+    "今天挑一條背熟的公式，試著把它的來歷畫出來。",
+    "這一關過不去？退一步看，門可能在旁邊。",
+    "每天弄懂一小步，月底再回頭看看走了多遠。",
+    "存下自己的錯題，練會一題，就為城市點亮一盞燈。",
+    "你可以隨時停下，也可以隨時再出發。",
+    "想了很久還沒解開？先帶走一個你確定的新發現。",
+    "換個樣子，我還是會。",
+    "不急著翻下一頁。今天這一頁，你最想記住什麼？",
+    "你還不會的那一科，是一顆等你登陸的星球。",
+    "總有一天，你會指著以前最怕的題目說「這題我來教你」。",
+    "上次想放棄的地方，這次帶著新學的一招回去。",
+    "卡關的時候先深呼吸，再找第一個你看得懂的字。",
+    "問問同學「你怎麼想到要從這裡開始？」",
+    "自己想出來的答案，特別甜。",
+    "先在草稿上分兩欄，左邊放已知，右邊放想知道的事。",
+    "第一次靠提示，第二次只看開頭，這次想試試全程自己來嗎？",
+    "昨天連第一步都想不到，今天知道怎麼下筆，這就是進步。",
+    "差一分的那一題，你想跟它再約一場嗎？",
+    "今天先到這裡，燈還亮著。",
+    "這個英文單字如果搬到另一句話裡，意思會變嗎？",
+    "你現在覺得慢，是因為根正在往下長。",
+    "考前翻翻曾經難倒你的題目，看看已經能解開幾題。",
+    "擋住你的那塊石頭，等一下會變成你的台階。",
+    "敢按「還不會」，就是給自己多一次學會的機會。",
+    "訂正完先闔上書，試著在白紙上寫下第一步。",
+    "把兩個容易搞混的觀念放在一起，找出分得清它們的線索。",
+    "答案算出來了，單位也跟著你一起抵達了嗎？",
+    "從一顆荒星到一片燈海，靠的是很多個像今天這樣的日子。",
+    "以前要問三次的地方，這回你自己接下去了。",
+    "題目換了衣服，你一眼認出它，這就是舉一反三。",
+    "上次那個選項怎麼騙過你的？這次抓得到它的破綻嗎？",
+    "全班都說懂了，你也可以再問一次。",
+    "明天見，記得帶著你的好奇心來。",
+    "開始前先清出桌上一張考卷的空間。",
+    "今天先不躲，看著那一題，問它：你到底難在哪裡？",
+    "那兩行之間少的那一步，終於被你找到了！",
+    "先自己想一分鐘，再看答案，差很多。",
+    "第二次遇見，我認得你了。",
+    "替這題寫一句導航提示，到了哪一步該轉彎？",
+    "每訂正一題，你的天空就少一個洞。",
+    "你可以喜歡一門科目，也可以被它難倒。",
+    "停下來喝口水，宇宙不會跑掉。",
+    "寫了半頁還找不到方向？把最後一句問話抄到最上面。",
     "願意再試一次的人，最難被打敗。",
+    "一盞燈不多，可是黑夜從此不一樣了。",
+    "上次空著的那一格，今天想填上什麼？",
+    "每一個突然變強的人，都悄悄準備了很久。",
+    "先把這題講成生活裡會發生的事，再回來看算式。",
+    "今天翻開一小塊土，明天就有地方種下種子。",
+    "喜歡畫圖就畫圖，喜歡列表就列表，選你看得懂的方式。",
+    "會問「為什麼這一步可以這樣做」，也是一種本事。",
+    "沒有人鼓掌的時候還在寫，那就是毅力的樣子。",
+    "當年那幾張小考卷，後來成了城市裡的一整條街。",
+    "你認得自己的弱點，它就開始怕你了。",
+    "解答裡那個「所以」，你能替它補上理由嗎？",
+    "別急著看還剩多少，先看看你已經點亮多少。",
+    "同一題又錯了？比一比兩次的寫法，看看是不是卡在同一步。",
+    "一個答案背得再熟，也值得追問一次它怎麼來的。",
+    "笑一個，難題看到也會愣一下。",
+    "把那口不服氣，寫成一個你非弄懂不可的問題。",
+    "願意修補自己的人，手裡都握著一顆星星。",
+    "同學也卡在這一行。你會給他什麼提示，又不說破答案？",
+    "給自己一點時間，也給時間一點努力。",
+    "你的城市裡，每一盞燈都曾經是一道難住你的題目。",
+    "今天，讓那道最想藏起來的題目先出場。",
+    "不急著往下寫，先想一想，它跟哪一題是兄弟？",
+    "故事裡的人名太多，畫幾個箭頭就有路了。",
+    "忘了，就再見一次面。老朋友總有聊不完的新發現。",
+    "那句「這個我會」，是你一次次親手驗算出來的。",
+    "山不會變矮，但你會越來越會爬。",
+    "你能用自己的話，講出這題為什麼要這樣解嗎？",
+    "敢說「我是從這裡開始亂猜的」，就找到起點了。",
+    "好的東西都需要等：麵包、果實，還有實力。",
+    "有人正要走進你走過的迷宮。你會在哪個轉角放個記號？",
+    "把「差一點」補上，就是「剛剛好」。",
+    "曾經空白的格子，今天有了你自己的解法。",
+    "慢火熬出來的，才有味道。",
+    "錯題不丟臉，假裝會才吃虧。",
+    "三個選項都對？回頭看題目要找的是對還是錯。",
+    "你的鋤頭是筆，你的土地是那些還不會的題目。",
+    "讀完一段，抬頭看看窗外。還記得哪個畫面？",
+    "一題通，一片通，整座城都亮了。",
+    "你可以先挑一題有把握的，替今天暖暖手。",
+    "不用一次全會，今天多懂一點就好。",
+    "熟，是重複送給你的禮物。",
+    "今天的地理圖表，用得上數學課的哪一招？",
+    "一張一弛，是為了走得更遠。",
+    "隔幾天再碰面，看看哪個觀念還叫得出名字。",
+    "每個厲害的人，都曾經坐下來面對自己的錯。",
+    "如果城裡的第一條路要用一道題命名，你會挑哪一題？",
+    "粗心也有固定的樣子，抓到它，下次就騙不了你。",
+    "分數會過去，學會的本事會留下來。",
+    "哪一題讓你看了解答，反而更想問為什麼？",
+    "太空船飛向遠方，也是一路修正方向才到得了。",
+    "把考卷收進書包前，先拍下最想再試的那一題。",
+    "專心的五分鐘，勝過發呆的一小時。",
+    "帶著草稿去問老師，你走過的路也能幫上忙。",
+    "想像明天又考到這題。你希望今天的自己做什麼？",
+    "最貧瘠的地方，也在等一個肯彎下腰的人。",
+    "你隨時能從停下的地方繼續，前面走過的路都算數。",
+    "把錯的那一步擦亮，整條路都看得清楚了。",
+    "數字太大看不出規律？把它們換成二和三試試。",
+    "重複很安靜，可是它正在你腦子裡蓋一座橋。",
+    "看得懂答案，和自己寫得出來，是兩回事。",
+    "找到真正的主詞，整句英文突然讀通了。你也有過這一刻嗎？",
+    "一天一滴，石頭也會讓路。",
+    "上次輸給時間，今天慢慢解，看看誰厲害。",
+    "黑暗的地方也有路，只是還沒有人點燈。",
+    "把這週的錯題攤開，也許好幾題都在等同一塊拼圖。",
+    "補好的地方，會比原本更亮。",
+    "翻回最早存的那道錯題，現在的你會怎麼教當時的自己？",
+    "今天的目標可以很特別，像是把一道題講得更簡單。",
+    "懂一個道理，就能打開好幾扇門。",
+    "睡前想一題，早上看看腦袋替你留住了哪一步。",
+    "出發吧，開墾員，這顆星球在等你。",
+    "想像好朋友也犯了這個錯。你會怎麼安慰他？也說給自己聽。",
+    "昨天的牆，今天推推看，也許是一扇門。",
+    "這次少看了一個「不」字，下次你就知道要圈起來了。",
+    "第二遍找原因，第三遍試方法。每一遍都有自己的任務。",
+    "每一盞亮起來的燈裡，都有你的名字。",
+    "有一天，你會從月球回望今天站的這片荒地。",
+    "遠方很遠，可是下一步很近。",
+    "題目像一團毛線，先拉出你最確定的那一條。",
+    "錯題像一面鏡子，不罵你，只告訴你現在站在哪裡。",
+    "今天的你，正在幫段考那天的你。",
+    "把蘋果換成星球，看看你學會的比例還管不管用。",
+    "老對手又來了，這次換你先打招呼。",
+    "第一艘探勘船出發前，也得先決定要去哪裡。你選哪題？",
+    "風越大，越知道自己站得多穩。",
+    "忙碌的一天，也可以留一小段時間給最在意的那一題。",
+    "讀完題目，先說說它到底要你找什麼。說得出來，就有方向了。",
+    "上次等著聽解答的你，今天也能走上台寫給大家看了。",
+    "別人的城市再漂亮，也沒有你那天解開難題的故事。",
+    "把今天學的放一放，讓它慢慢沉澱成你的。",
+    "算到一半，替每個數字取個名字，看看誰是誰。",
+    "隔了好久才回來？歡迎回家，燈還留著。",
+    "把最想弄懂的問題寫在頁首，今天由你出題。",
+    "看懂詳解很過癮，隔幾天還能自己寫出來，更過癮。",
+    "荒星上的第一抹綠，來自一個不肯放棄的人。",
+    "有一題讓你放學了還在想？把它帶回來吧。",
+    "你不必跑得快，今天比昨天多一步就好。",
+    "翻翻舊考卷，有哪一個紅圈現在可以換成笑臉？",
+    "五色石要煉過才會發光，你也是。",
+    "今天再做這一題，試試能不能少看一個提示。",
     "寫錯沒關係，要弄清楚為什麼錯。",
-    "不用一次全會，今天多懂一點就好。"
+    "公式是前人留下的地圖，你要親自走一次。",
+    "想送給六年後的自己哪一份本事？今天先挑一題練。",
+    "前面有荊棘，表示這條路正等你親自走過。",
+    "剛才還在猜，現在能說出理由了。這一刻值得記住。",
+    "慢慢來，星星也要等天黑了，才看得見。",
+    "如果能回到考試那天，你會在這題旁邊留哪一句提醒？",
+    "新單元像一片陌生大陸。先替你看懂的地方取個名字。",
+    "上次算錯的地方，今天多了一道你親手設的防線。",
+    "沒把握也可以下筆。先寫出你相信的第一步。",
+    "種子在土裡的時候，也沒有人看見它在努力。",
+    "卡在「我知道，可是講不出來」？先舉個例子。",
+    "最勇敢的探險，是走進自己還不會的地方。",
+    "題目沒有變簡單，是你變強了。",
+    "歷史課背過的兩個年份，中間發生了什麼事？",
+    "你走過的荒地，會變成後來的人的路。",
+    "今天有點累，先在讀到的地方畫一顆小星星就好。",
+    "燈火連成一片的那天，記得你是從第一盞開始的。",
+    "留一點安靜，讓自己的解法有機會冒出來。",
+    "多問一個「為什麼」，世界就多亮一塊。",
+    "不會的先存起來，它跑不掉，你也不用怕。",
+    "算到一半迷路了？退回最後一行你確定看得懂的地方。",
+    "兩週後還記得，才真的是我的。",
+    "你辛苦找出的捷徑，說不定正好是朋友缺的那一步。",
+    "修好一個觀念，後面好幾題都跟著通了。",
+    "考差的那天，也可以是你弄懂一件事的那天。",
+    "篳路藍縷，說的就是你現在走的這一段。",
+    "敢看自己的錯題，就已經很勇敢了。",
+    "先找出第一行對不上的地方，後面的紅字等一下再看。",
+    "你今天點的一盞小燈，會照亮下一個難題。",
+    "從答案該有的樣子倒著想，也許能找到入口。",
+    "每重逢一次，它就弱一點，你就強一點。",
+    "今天哪個小發現，讓你忍不住想拉個人來聽？",
+    "學霸也會寫錯，只是他們會回頭看。",
+    "好好睡一覺，腦袋會在夜裡幫你整理今天學的。",
+    "跟著老師點頭很順，換你用一句話講給自己聽聽。",
+    "熱情會退，習慣會留下來陪你。",
+    "明明就差最後一步。好，今天從最後一步開始。",
+    "別只問答案是什麼，問它為什麼非這樣不可。",
+    "上次照著例題做，這次讓例題在旁邊休假。",
+    "每一扇亮著的窗，都是你曾經不會的題目。",
+    "你可以累，可以停，但別急著說自己不行。",
+    "有時最有勇氣的一句話，是「老師，可以再講一次嗎？」",
+    "你解開的那一秒，整個宇宙都安靜下來聽。",
+    "這裡可以留下算錯的草稿，也可以留下你後來的妙招。",
+    "今天的小小一步，累積起來會嚇到明年的你。",
+    "這題有句「由圖可知」。你是從圖的哪裡知道的？",
+    "拍下你最不甘心的那一題，留給下次的自己再挑戰。",
+    "荒地不會一直是荒地。",
+    "空白了好幾天的那一頁，今天可以從任何一行寫起。",
+    "慢下來看看，你已經走了這麼遠。",
+    "還記得當初最想聽見哪句提示嗎？把它留給下一個人。",
+    "一次補一塊，天就是這樣補起來的。",
+    "忘記很正常，再想起來一次，就會記得更久。",
+    "有時候，往前走的第一步，是把書翻回上一頁。",
+    "火箭離開地面的那一段最費力，你現在就在那一段。",
+    "「啊，難怪要先畫這條線！」快把這個發現記下來。",
+    "當你看得出題目在想什麼，你就贏了。",
+    "走去裝水的路上，試著用一句話說完剛才的發現。",
+    "沒有地圖？那就由你來畫第一張。",
+    "考試有時間限制，弄懂一道題可以慢慢來。",
+    "試著把一個條件反過來，看看答案往哪裡跑。",
+    "溫故知新：舊題目裡，藏著你上次沒看見的東西。",
+    "今天挑一道長題目，替它取個五個字以內的名字。",
+    "抬頭看，那片天空有你的份。",
+    "飛往火星的路很長，今天先把眼前的航線算清楚。",
+    "厚積薄發：你現在存的，都在等一個發光的日子。",
+    "數字換了，題目換了說法，你還能認出同一個觀念嗎？",
+    "你看，連太空站也是一個艙接一個艙蓋起來的。",
+    "把一道大難題切成三小步，它就沒那麼大了。",
+    "需要提示時，先問第一步，把下一步留給自己。",
+    "水滴沒有力氣，它只是沒有離開。",
+    "解答寫了半頁，你用三行講清楚了。好俐落！",
+    "說出「這裡我不懂」的那一刻，學習才真正開始。",
+    "同一題錯兩次太可惜，今天先解決它。",
+    "算到滿頁都是擦痕？換張白紙，帶走有用的那一行。",
+    "你休息的時候，亮過的燈會替你守著。",
+    "當你能陪別人解開那道題，你也成了引航員。",
+    "今天你解的是一題，學會的是一種眼光。",
+    "試卷翻到背面了，還有一題值得你翻回去。",
+    "一集影片都還沒看完，你已經弄懂一題了。",
+    "天才讓人羨慕，毅力讓人尊敬。",
+    "順著這個數字往回找，你還記得它從哪裡來嗎？",
+    "為自己驕傲一下，這一步你真的做到了。",
+    "弧光灣的第一張施工圖，可能就夾在你的作業簿裡。",
+    "盲點最怕一件事：你回頭看它。",
+    "五分鐘夠做什麼？試試把一個單字放進你會說的話裡。",
+    "考卷上的紅字，是老師幫你畫好的重點。",
+    "深呼吸，抬頭，今天的天空也在等你。",
+    "遇到沒見過的題目，你也有一招，先找熟悉的部分。",
+    "懂了的感覺，像在黑暗裡摸到開關。",
+    "你小時候問過的「為什麼」，也許會帶你飛得很遠。",
+    "卡住不是停住，是路在轉彎。",
+    "以前整段都要查，現在只剩兩個生字。這就是累積。",
+    "覺得自己會了？寫一次就知道。",
+    "把藏起來的考卷攤開，光才照得進去。",
+    "暫時想不通，先把問題寫清楚，留給明天的自己。",
+    "今天多開一吋土，星球就多一吋家。",
+    "同一把鑰匙還能開哪扇門？去錯題本裡找找看。",
+    "樹不會一夜長高，可是它每天都在長。",
+    "沒有人看見你重寫了幾次，但你知道這一題是怎麼練會的。",
+    "上次在兩個答案之間猶豫，這次多了哪條線索？",
+    "難題站在那裡，等的是不肯走開的人。",
+    "把這題的訣竅寫成一張小紙條，收件人是下個月的你。",
+    "錯一次是經驗，弄懂它，就變成本事。",
+    "有些題目值得改天再約。今天，你準備好見它了嗎？",
+    "這盞燈，是我自己點的。",
+    "分數是上次的事，這一題是現在的事。",
+    "你敢把解法寫下來，就有機會親手改變結局。",
+    "月亮圓了又缺，缺了又圓，練習也值得再來一次。",
+    "題目裡的「只有」出現了。看看它把哪些可能排除了。",
+    "背起來的容易忘，想通的會跟著你走。",
+    "今天想練哪一科？把第一個選擇留給自己。",
+    "開墾很慢，可是每一吋都是你的。",
+    "上次錯在哪一步？找到那一步就好。",
+    "把第一題選好再休息，回來就知道從哪裡開始。",
+    "錯的地方，就是我下一個要去的地方。",
+    "有一天，整頁密密麻麻的字裡，你會一眼看見關鍵。",
+    "真正弄懂的東西，時間也很難偷走。",
+    "翻開上一次的解法，找找看少了哪個中間步驟。",
+    "你也在披荊斬棘，只是手上拿的是一枝筆。",
+    "理想的學校很遠嗎？從手上這一題開始走。",
+    "會檢查自己的答案，就多了一個可以信任的隊友。",
+    "跟舊題目說：好久不見，這次我準備好了。",
+    "畢業那天，書包可以收起來，你的星圖還能繼續畫。",
+    "別人看見分數，你看見原因，你會走得比分數更遠。",
+    "試著出一道題，讓昨天學會的方法再上場一次。",
+    "現在弄懂，段考再看到它，你會偷笑。",
+    "今天不想動？那就只做一題，一題就好。",
+    "問人之前，先用筆尖指出你想問的地方。",
+    "你害怕的那一題，其實只比你多走了一步。",
+    "計畫被打亂了？今天替自己排一個小小的新開始。",
+    "知識像星星，連起來才變成星座。",
+    "有些人走得慢，因為他們沿途還替別人點了燈。",
+    "每天 5 分鐘，一年就超過 30 個小時。",
+    "反求諸己，就是把方向盤拿回自己手上。",
+    "一道題改了三次，第四次可以換個方法。",
+    "第一個腳印最孤單，也最了不起。",
+    "解開一題的快樂，常常從「等一下，我有個想法」開始。",
+    "弓一直拉著會斷，懂得休息也是本事。",
+    "實驗中只換掉一樣東西，你猜結果會有什麼不同？",
+    "這題以前贏過你，今天換你贏回來。",
+    "今天的複習只有幾分鐘，卻能把前面的努力留下來。",
+    "那一步是同學提醒的。下次，換我自己想起來。",
+    "弄懂的道理會跟著你，在考卷上，也在生活裡。",
+    "把學過的觀念排在一起，看看哪兩個能搭成一座橋。",
+    "隔幾天還想得起來，就是時間幫你蓋的章。",
+    "一個負號跑丟了，整題都會變。能把它找回來也很厲害。",
+    "試著教一個剛學的人，你會從哪個例子說起？",
+    "女媧補的是天，你補的是自己的天空。",
+    "那道大題，正被你一小問、一小問地拆開。",
+    "拓荒的人不問有沒有路，他問路要從哪裡開始。",
+    "把「我怎麼又錯了」換成「這次我漏了什麼？」",
+    "堅持的人，連背影都在發亮。",
+    "下次在考場遇到老對手，讓它聽見你說「這題我練過」。",
+    "地圖上短短的一公分，換成你每天上學的路有多遠？",
+    "潮水來了一遍又一遍，才把石頭磨成圓的。",
+    "讀懂這句英文後，換成你自己的故事再說一遍。",
+    "學習是你的，步伐也是你的。",
+    "今天練到哪裡，由你決定。到了就安心收工。",
+    "承認不會只要一秒，假裝會卻要撐很久。",
+    "翻過答案覺得很簡單？蓋起來，換你試試看。",
+    "弧光灣有一扇窗，只有你知道它為哪一題亮起。",
+    "明天會來，帶著你今天放進去的東西。",
+    "當時讓你煩惱了一整晚的題目，現在讀起來是什麼感覺？",
+    "最好的獎品，是發現自己比想像中厲害。",
+    "就算答案還不對，排除一條走不通的路也有收穫。",
+    "裂縫不可怕，可怕的是假裝沒看見。",
+    "從「我整題都不懂」到「只差這一步」，你已經走了很遠。",
+    "拿張紙遮住下一行，猜猜作者接著會怎麼寫。",
+    "重寫這一題時，哪一行已經不用停下來想那麼久了？",
+    "圈一個題號，替今天的探索選個降落點。",
+    "今天心情不好也沒關係，星星也有被雲遮住的晚上。",
+    "給今天的自己一個任務，分清楚哪裡會、哪裡還要問。",
+    "上次猜對了，這次能說出其他選項錯在哪裡嗎？",
+    "記憶像沙灘上的字，再寫一遍，就深一點。",
+    "從考卷、作業或自修裡，選一道你覺得值得留下的題。",
+    "再給自己十分鐘，也許答案就在第九分鐘。",
+    "這次錯在不同的地方？也許上次那一關你已經過了。",
+    "真正的強，是錯了還願意再看一眼。",
+    "課本說可以省略的那一步，你有沒有偷偷想過為什麼？",
+    "偶爾停幾天，城市裡為你亮起的燈也不會熄滅。",
+    "同一顆星，每晚看都會更認識一點。",
+    "如果 NOVA 也看錯了，這一次，換你指給它看。",
+    "孔子稱讚顏回不犯同樣的錯。這件事，你今天就能開始。",
+    "第一次學，給自己留幾格可以寫錯的空白。",
+    "今天埋下的種子，不必今天開花。",
+    "有人問起這題時，你可以先說「我也在這裡繞過路」。",
+    "把「我太粗心」說得更清楚，下次才知道該多看哪一眼。",
+    "別怕它現在一片空白，空白就是你可以動手的地方。",
+    "留一張最早的草稿，給未來的自己當進步的證據。",
+    "沒有人能替你點亮，也沒有人能把它熄掉。",
+    "兩個選項都很像？只圈出它們說得不一樣的幾個字。",
+    "累了就慢一點，慢也是往前。",
+    "考卷發回來了，你最想親手拿回哪一題的分數？",
+    "連問題都說不清楚時，就從「我懂到這裡」開始。",
+    "走熟的路，沒有燈也認得。",
+    "「至少五個」和「超過五個」，差的那一個躲在哪裡？",
+    "開竅的前一秒，看起來都很像卡住。",
+    "一頁自修裡，也可能藏著一座還沒動工的太空站。",
+    "今天的你，有沒有勇氣見一見那天寫錯的你？",
+    "會的題目寫十遍，比不上弄懂一題不會的。",
+    "如果這題能畫成一張圖，你會先畫什麼？",
+    "你認真過的每一天，都會變成天上的一點光。",
+    "下一站想去哪裡？讓你的好奇心替飛船掌舵。",
+    "那個曾經漏風的地方，現在由你守住。",
+    "會背公式了，再問問自己，什麼時候該用它？",
+    "功夫到了，自然水到渠成。",
+    "有些題目要見好幾次，才會從「好像懂」變成「我會了」。",
+    "先替那題畫上問號。等你準備好了，再把它拉直成驚嘆號！",
+    "留一點空白，明天才有地方寫新的東西。",
+    "再往前找一步，今天的難題也許藏著上學期的小疑問。",
+    "你以為沒有進步，其實水已經滲進石頭裡了。",
+    "想像帶朋友逛你的城市，你會先介紹哪座建築背後的題目？",
+    "看清楚自己在哪裡，才知道星星在哪個方向。",
+    "把「我不會數學」縮小成「這一步我還不懂」，就有地方下手了。",
+    "每天都在看同一座山，偶爾也看看腳下升高了多少。",
+    "今天的訂正，是你為未來鋪好的一塊石頭。",
+    "選好答案，還能替它說出理由。這一票投得踏實。",
+    "現在的你點的燈，三年後的你會看見。",
+    "題目說「一定」，你找得到讓它破例的情況嗎？",
+    "別急著擦掉算錯的那一行，線索就藏在那裡。",
+    "滿城燈火裡，總有一盞是為你自己亮的。",
+    "回頭數數，這座城有多少地方，曾讓你說過「我再試試」？",
+    "上次你追著它跑，這次它追不上你。",
+    "一張考卷裝得下幾道錯題，裝不下全部的你。",
+    "會錯的人很多，會修的人很少，你正在學會修。",
+    "看看圖表最左邊，刻度的起點藏著什麼線索？"
   ];
   function dailyMessage(date){
     // Both inputs are calendar dates, independent of the time of day or daylight saving.
     const n=(Date.parse(date)-Date.UTC(2026,11,23))/86400000;
     return messages[((n%messages.length)+messages.length)%messages.length];
   }
+  // Reflect the existing queue, including any paused attempt. Never reschedule
+  // or consume a new question just to display the home page.
+  function situation(waiting,fix){
+    if(!s.qs.length)return ['這裡還是一片荒地。訂正第一題，運輸艙就能找到你。','收第一題','go:add','camera'];
+    if(C.isRest(s,day))return ['今天休息，弧光灣會等你回來。','看看弧光灣','go:city','city'];
+    if(s.run||s.daily?.started)return ['上次練到的地方已經留好了。','繼續練習','start','book'];
+    const daily=C.plan(s,day);
+    const todo=daily.length?daily:C.plan(s,day,true);
+    const action=daily.length?'start':'extra';
+    if(todo.length){
+      const pool=todo.map(id=>C.byId(s,id)).filter(Boolean);
+      const fresh=pool.filter(q=>C.face(q,day));
+      const recall=q=>q.step===C.ladder(q).length-1;
+      const novel=fresh.filter(q=>!recall(q));
+      const next=pool[0];
+      if(novel.length)return ['今天有 '+novel.length+' 題換了新樣子，自己解開就能點亮路燈。',novel.includes(next)?'解開它':'開始練習',action,'book'];
+      if(fresh.length)return ['有 '+fresh.length+' 題到了兩週後的回想日，還記得怎麼解嗎？',fresh.includes(next)?'試一題':'開始練習',action,'book'];
+      if(!hasLanding())return ['錯題收好了，訂正第一題就能引導運輸艙降落。','開始訂正',action,'book'];
+      if(!next.step)return ['今天有 '+pool.filter(q=>!q.step).length+' 題可以訂正，挑戰下一步吧。','開始訂正',action,'book'];
+      return ['今天的練習已準備好，試著自己寫一次。',daily.length?'開始練習':'再一題',action,'book'];
+    }
+    if(fix)return ['有 '+fix+' 題需要先確認題目或答案。','去看看','fixes','fix'];
+    if(waiting)return [aiTrouble?'題目已收好，解析還沒寫完。':'錯題已收好，等解析完成就可以開始。','看錯題本','go:book','book'];
+    if(!hasLanding()){
+      const next=s.qs.filter(q=>q.track==='live'&&q.due>day).map(q=>q.due).sort()[0];
+      return [next?'錯題收好了，'+md(next)+' 再來訂正，帶運輸艙回家。':'錯題收好了，下一次訂正就能引導運輸艙降落。','看錯題本','go:book','book'];
+    }
+    const p=C.playTime(s,day);
+    const done=s.finished===day||s.history.some(h=>h.day===day);
+    const text=done?'今天的練習告一段落，改天再試試還記不記得。':'今天沒有到期的題目，看看弧光灣的變化吧。';
+    return p.left?[text,p.trial?'先開車試試':'開車','drive','car']:[text,'看看弧光灣','go:city','city'];
+  }
   function home(){
-    const empty=!s.qs.length, rest=C.isRest(s,day), resume=(s.run || s.daily?.started) && !rest;
-    const due=resume||C.plan(s,day).length>0,extra=!rest&&!due&&C.plan(s,day,true).length>0;
-    const practice=due||extra;
-    const title=empty?'從第一題開始':rest?'今天休息':resume?'接著上次的練習':due?'今天的練習':s.finished===day?'今天練好了':'今天沒有到期的題目';
-    const desc=!empty&&rest?'放輕鬆，今天不排練習。':!empty&&!due&&s.finished===day?'今天的進度已保存，辛苦了。':dailyMessage(day);
-    const lit=s.qs.filter(q=>q.lit).length;
+    const empty=!s.qs.length,lit=s.qs.filter(q=>q.lit).length;
     const waiting=s.qs.filter(q=>q.issue==='AI 解題中').length,fix=s.qs.filter(q=>q.issue).length-waiting;
     const recent=s.qs.slice(-4).reverse();
-    return `<section class="hero"><div class="stage">${banner}</div><div class="intro">
-      <div class="dateline">${icon('calendar',17)}${md(day)}　星期${weekday[C.dow(day)]}<i></i>${icon('clock',17)}每天 ${s.settings.mins} 分鐘</div>
-      <h1>${title}</h1><p>${desc}</p><div class="buttons">
-      ${empty?driveButton('gold')+btn('go:add','存第一題','glass','camera'):(practice?btn(extra?'extra':'start',extra?'再一題':resume?'繼續練習':'開始練習','gold','book'):btn('go:add','存新題','gold','camera'))+driveButton('glass')}
-      </div></div>
-      <button class="skycount" data-a="go:city" aria-label="前往我的城市，已亮燈 ${lit} 盞">${icon('bulb',18)}已亮燈 ${lit} 盞 ${icon('right',14)}</button></section>
+    const [status,label,action,symbol]=situation(waiting,fix);
+    return `<section class="hero journey" aria-labelledby="now">
+        <div class="stage">${scenery()}</div>
+        <div class="intro">
+          <div class="dateline"><span id="now">現在的情況</span><i></i>${md(day)}　星期${weekday[C.dow(day)]}</div>
+          <h1>${status}</h1>
+          <div class="buttons">${btn(action,label,'gold',symbol)}</div>
+        </div>
+        <div class="lamps">${icon('bulb',17)} 弧光灣　已亮燈 ${lit} 盞</div>
+      </section>
+      <div class="baytools">
+        ${btn('replay','重看片頭','link','undo')}
+        ${action!=='drive'?driveButton('link'):''}
+        ${action!=='go:city'?btn('go:city','我的世界','link','city'):''}
+      </div>
+      <div class="dailyLine"><span>每日一句</span><p>${esc(dailyMessage(day))}</p></div>
       ${waiting?`<p class="note">${icon('spark',16)} ${aiTrouble?esc(aiTrouble):'AI 正在寫 '+waiting+' 題的解析，寫好就會排進練習。'}</p>`:''}
-      ${!empty&&fix?btn('fixes',`<span>有 ${fix} 題待修理</span> <small>前往補照片或答案</small>${icon('right',16)}`,'repair','fix'):''}
+      ${!empty&&fix&&action!=='fixes'?btn('fixes',`<span>有 ${fix} 題待修理</span> <small>前往補照片或答案</small>${icon('right',16)}`,'repair','fix'):''}
       ${empty?`<section class="guide"><h2>第一次怎麼用？</h2><div class="tiles">${[
-        ['拍下考卷','拍整頁就好，AI 會把題目讀出來，重新排好。'],
-        ['勾選錯題','勾要存的題目，AI 會寫好答案和解析。'],
-        ['點亮城市','今天訂正，隔天換一題新的。自己解開，路燈就會亮。']
+        ['拍下考卷','圈起錯題題號，拍進完整題目。也可以直接存照片。'],
+        ['收下錯題','有接上 AI 時，先裁掉個人資料，再讓 AI 讀題、排版。'],
+        ['引導運輸艙降落','訂正第一題，運輸艙就會降落。改天換新題也會，路燈就會亮。']
       ].map(([title,text],i)=>`<div class="tile">${Art.guide(i)}<div><h3><b>${i+1}</b>${title}</h3><p>${text}</p></div></div>`).join('')}</div></section>`:
       `<div class="sectionline"><h2>最近存的題目</h2>${btn('go:book','全部錯題 '+icon('right',16),'link')}</div>${rows(recent)}`}
       ${tip(apple&&!standalone()?'題目只存在這支手機的瀏覽器裡。超過 7 天沒打開，系統可能會清掉，請常用並到「家長」備份。':'照片和紀錄只在這台裝置的瀏覽器裡。可以到「家長」備份。')}`;
@@ -331,8 +738,8 @@
   let solving=false;
   async function quiet(fn){
     while(busy)await new Promise(r=>setTimeout(r,120));
-    busy=true;
-    try{return await fn();}finally{busy=false;}
+    busy=background=true;
+    try{return await fn();}finally{busy=background=false;}
   }
   async function solveAll(){
     if(solving||!AI.ready())return;
@@ -350,6 +757,7 @@
           const made=await AI.lesson({...q.doc,sub:q.sub,text:q.text},figures,q.more?.vs||[]);
           await quiet(()=>change(t=>{const z=C.byId(t,q.id);if(z)z.more={concept:made.concept,hints:made.hints,other:made.other,vs:[...(z.more?.vs||[]),...made.vs]};}));
           if(page==='practice'&&s.run?.ids[0]===q.id&&!panel.open&&phase==='try'&&!picked.length)render('practice',true);
+          else if(page==='home'&&!panel.open)render('home',true);
         }catch(e){if(e.kind)aiTrouble=e.message;else console.error(e);}
       }
     };
@@ -543,7 +951,7 @@
     dirty=false;draft=null;
     if(fresh){
       shine=q.id;cityPage=Math.floor((s.qs.length-1)/24);
-      notice=q.issue?'已加一扇窗。補上答案，就能開始排練習。':q.track==='wait'?'已存好，先放進排隊區。':'已存好，城市多了一扇窗！';
+      notice=q.issue?'錯題已收好。補上答案，就能開始排練習。':q.track==='wait'?'已存好，先放進排隊區。':hasLanding()?'已存好，城市多了一扇窗！':'已收好，等到複習日訂正第一題，運輸艙就會降落。';
       render('city');
     }else{
       activeId=q.id;render('detail');
@@ -609,12 +1017,15 @@
   }
   const asking=()=>`<p class="ask">這次做得怎麼樣？</p><div class="ratings">${C.rates.map((r,i)=>btn('rate:'+i,r,'rate')).join('')}</div>`;
   function finish(){
-    if(last)return result();
+    if(last)return (landing?arrival():'')+result();
+    if(landing&&s.run)return arrival()+`<section class="card finished"><h1>第一題訂正好了</h1>
+      <div class="actions">${btn('next','下一題','primary','right')}${btn('stop','今天先停','soft','pause')}</div>
+      ${btn('undo','復原上次自評','link','undo')}</section>`;
     const q=s.undo && C.byId(s,s.undo.q.id);
     const newLight=q?.lit && !s.undo.q.lit;
     const text=s.undo?.early?earlyNotice:newLight?'一扇窗亮起來了！':q?'這次練好了':'已放進待修理';
     const desc=newLight?'這一題已經練會了。':q?(q.due?'下次在 '+md(q.due)+' 再試一次。':'已記下這次練習。'):'修好後，會從原來的進度繼續。';
-    return `<section class="card finished"><div class="success ${newLight?'on':''}">${icon(newLight?'bulb':q?'check':'fix',48)}</div>
+    return (landing?arrival():'')+`<section class="card finished"><div class="success ${newLight?'on':''}">${icon(newLight?'bulb':q?'check':'fix',48)}</div>
       <h1>${text}</h1><p>${desc}</p><div class="actions">${btn('go:home','回到今天','primary','home')}
       ${newLight?btn('go:city','去看亮燈','soft','city'):''}${C.plan(s,day,true).length?btn('extra','再一題','soft','add'):''}</div>
       ${s.undo?btn('undo','復原上次自評','link','undo'):''}</section>`;
@@ -622,30 +1033,75 @@
 
   // ---- The 3D street. One view is kept alive while the page around it changes. ----
   let view=null,drive=null,memory=null,loading=null;
-  const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motion=matchMedia('(prefers-reduced-motion: reduce)');
+  let calm=motion.matches;
+  motion.addEventListener('change',()=>{
+    calm=motion.matches;
+    if(page==='finish'&&landing){view?.world.stop();view=null;showStreet();}
+    else if(view&&['home','city'].includes(page)&&!Opening.active)view.world.pause(calm);
+  });
   const load3D=()=>loading||=new Promise((ok,no)=>{
     const t=document.createElement('script');t.src='app/world.js';t.onload=()=>window.World.ok()?ok(window.World):no(Error('no webgl'));t.onerror=()=>no(Error('load'));document.head.append(t);
   });
+  // Use real correction evidence from the current book. A later miss must
+  // not make an earlier landing disappear. Undo and restore work automatically.
+  function correctedIds(){
+    const ids=new Set();
+    for(const q of s.qs)if(q.step>0||q.lit)ids.add(q.id);
+    for(const h of s.history){
+      if(h.stage===0?h.rate!==C.rates[2]:h.stage==null&&h.rate===C.rates[0])ids.add(h.id);
+    }
+    return ids;
+  }
+  function hasLanding(){return correctedIds().size>0;}
+  function scenery(landed=hasLanding()){
+    return `<img class="landscape" src="app/prologue/${landed?'landed':'valley'}.webp" alt="${landed?'弧光灣的拓荒基地':'月光下的弧光灣荒地'}">`;
+  }
+  let landing=false,initialized=false;
+  function arrival(){
+    return `<section class="arrival" aria-label="第一次訂正完成，運輸艙降落">
+      <div class="stage">${scenery(true)}</div>
+      <div class="arrivalTag">弧光灣　·　第一座拓荒基地</div>
+      <h2>運輸艙找到你了！</h2>
+    </section>`;
+  }
   function street(){
     const gold=q=>q.doc?q.step>=C.ladder(q).length:!!q.lit&&q.track==='done';
-    return {windows:s.qs.slice(-96).map(q=>gold(q)?'gold':q.lit?'lit':q.step>0?'fixed':'saved'),lamps:s.qs.filter(q=>q.lit).length,gold:s.qs.filter(gold).length,
+    const ids=correctedIds(),active=[],saved=[];
+    for(const q of s.qs){
+      if(ids.has(q.id))active.push(gold(q)?'gold':q.lit?'lit':'fixed');
+      else saved.push('saved');
+    }
+    // The geometry holds 96 panes. Newly stored photos never displace corrections.
+    return {windows:active.slice(-96).concat(saved).slice(0,96),lamps:s.qs.filter(q=>q.lit).length,gold:s.qs.filter(gold).length,
       own:s.world.own,mat:s.world.mat,color:s.world.color,trace:memory?.run,ghost:memory?.run};
+  }
+  function showOpening(){
+    if(Opening.active||page!=='home'||panel.open)return;
+    view?.world.pause(true);
+    Opening.show(load3D,()=>{
+      if(page==='home')showStreet();
+    });
+    Vault.note('prologueSeen',true).catch(()=>{});
   }
   async function showStreet(){
     const spot=$('.stage');
-    if(!spot)return;
+    if(!spot||Opening.active||!initialized)return;
+    const showLanding=!!spot.closest('.arrival');
     try{
-      const W=await load3D(),st=street(),sign=JSON.stringify([st.windows,st.lamps,st.own,st.mat,st.color,memory?.time]);
-      if(!spot.isConnected||page==='drive')return;
+      const W=await load3D(),st=street(),sign=JSON.stringify([showLanding,st.windows,st.lamps,st.gold,st.own,st.mat,st.color,memory?.time]);
+      if(!spot.isConnected||Opening.active||page==='drive')return;
       if(view&&view.sign!==sign){view.world.stop();view=null;}
       if(!view){
         const el=document.createElement('div');el.className='live';spot.append(el);
-        view={el,sign,world:W.start(el,st)};
-        if(calm)setTimeout(()=>view?.world.pause(true),400);
-        setTimeout(()=>el.classList.add('ready'),120);
+        const world=W.start(el,st,{landing:showLanding&&!calm});
+        view={el,sign,world};
+        el.querySelector('canvas')?.addEventListener('webglcontextlost',()=>el.classList.remove('ready'));
+        el.querySelector('canvas')?.addEventListener('webglcontextrestored',()=>el.classList.add('ready'));
+        requestAnimationFrame(()=>el.classList.add('ready'));
       }else spot.append(view.el);
       view.world.pause(calm);
-    }catch{/* The drawn city stays. */}
+    }catch{/* The still uses the same state as the live scene. */}
   }
   const minutes=n=>n>=60?Math.floor(n/60)+' 分'+(n%60?' '+n%60+' 秒':'鐘'):n+' 秒';
   function driveButton(cls){
@@ -717,7 +1173,7 @@
   }
   function worldBar(){
     const w=s.world,all=s.qs.filter(q=>q.doc),L=q=>C.ladder(q).length;
-    const steps=[['收進來',s.qs.length],['訂正好',s.qs.filter(q=>q.step>0).length],['換題也會',s.qs.filter(q=>q.lit).length],['長期記得',all.filter(q=>q.step>=L(q)).length]];
+    const steps=[['收進來',s.qs.length],['訂正好',correctedIds().size],['換題也會',s.qs.filter(q=>q.lit).length],['長期記得',all.filter(q=>q.step>=L(q)).length]];
     return `<div class="purse"><span><b>${w.mat}</b>建材</span><span><b>${w.rp}</b>研究點</span><span><b>${w.xp}</b>經驗</span></div>
       <div class="growth">${steps.map(([t,n],i)=>`<div class="g${i}"><b>${n}</b><small>${t}</small></div>`).join('')}</div>`;
   }
@@ -727,8 +1183,8 @@
     const group=s.qs.slice(cityPage*24,cityPage*24+24);
     const flash=shine;shine=0;
     const line=notice;notice='';
-    return heading('我的世界',line||'弧光灣　一題一扇窗，換新題也會就亮路燈。')+
-      `<section class="cityscape big"><div class="stage">${banner}</div><div class="cityintro"><h2>${icon('bulb',25)} ${lit} 盞燈</h2><p>共 ${total} 扇窗</p></div></section>
+    return heading('我的世界',line||(hasLanding()?'弧光灣　一題一扇窗，換新題也會就亮路燈。':'弧光灣　訂正第一題，引導運輸艙降落。'))+
+      `<section class="cityscape big"><div class="stage">${scenery()}</div><div class="cityintro"><h2>${icon('bulb',25)} ${lit} 盞燈</h2><p>共 ${total} 扇窗</p></div></section>
       ${worldBar()}${garage()}
       ${total?`<section class="card tower"><h2>我的錯題大樓<small>點一扇窗，看那一題</small></h2>
       <div class="windows">${group.map(q=>btn('detail:'+q.id,`<span>${q.id}</span>`,'window '+(q.lit?'on ':'')+(q.doc&&q.step>=C.ladder(q).length?'gold ':q.doc&&q.step>0?'fixed ':'')+(q.id===flash?'newwin':''),'',`aria-label="${name(q)} ${q.sub} ${q.lit?'已亮燈':'尚未亮燈'}" title="${name(q)} · ${q.sub}"`)).join('')}</div></section>`:''}
@@ -848,6 +1304,7 @@
     cleanup();
     if(page!==to)toast.classList.remove('visible');
     page=to;
+    if(to!=='finish')landing=false;
     if(page!=='practice'){answer=false;started=0;}
     else if(!started && !document.hidden){started=performance.now();lastTick=started;}
     if(to!=='drive')parkCar();
@@ -856,7 +1313,7 @@
     const pos=scrollY;
     root.innerHTML=page==='drive'?driving():nav()+`<main class="${page}Page">${pages[page]()}</main>`;
     document.body.classList.toggle('driving',page==='drive');
-    if(page==='home'||page==='city')showStreet();
+    if(page==='home'||page==='city'||(page==='finish'&&landing))showStreet();
     document.body.classList.toggle('practicing',page==='practice');
     if(page==='add')pending();
     showImages(root);
@@ -922,6 +1379,7 @@
     }
     switch(a){
       case 'go':leave(x);break;
+      case 'replay':showOpening();break;
       case 'resumeDraft':resumeDraft();break;
       case 'dropDraftYes':await Vault.writeDraft(null);recovered=null;break;
       case 'discard':await Vault.writeDraft(null);dirty=false;draft=null;go(x);break;
@@ -1013,8 +1471,9 @@
       case 'redo':phase='try';picked=[];render('practice');break;
       case 'finish':{
         tally();
-        const ok=x!=='no',solo=x==='solo'&&!help();
+        const ok=x!=='no',solo=x==='solo'&&!help(),wasLanded=hasLanding();
         last=await change(t=>{const r=C.done(t,day,{ok,solo});if(t.run){for(const k of ['tip','miss','shown','right','seen'])delete t.run[k];}return r;});
+        landing=!wasLanded&&last.ok&&!last.early&&last.stage===0&&last.mat>0&&hasLanding();
         if(last.lamp){shine=last.id;cityPage=Math.floor(s.qs.findIndex(z=>z.id===last.id)/24);}
         picked=[];phase='try';render('finish');solveAll();break;
       }
@@ -1048,12 +1507,14 @@
       }
       case 'rate':{
         if(!answer||page!=='practice')return;
+        const wasLanded=hasLanding();
         tally();const q=await change(t=>C.mark(t,day,C.rates[Number(x)]));
+        landing=!wasLanded&&!s.undo.early&&x==='0'&&hasLanding();
         if(q.lit&&!s.undo.q.lit){
           shine=q.id;cityPage=Math.floor(s.qs.findIndex(z=>z.id===q.id)/24);
           if(s.run)msg('練會了，城市多亮了一盞燈！');
         }
-        continueRun();break;
+        if(landing){last=null;render('finish');}else continueRun();break;
       }
       case 'undo':
         await change(t=>C.undo(t));answer=false;picked=[];
@@ -1187,7 +1648,7 @@
     let refreshing=false;
     sw.addEventListener('controllerchange',()=>{
       // An initial installation needs no reload. Never interrupt editing or practice.
-      if(controlled && !refreshing && sw.controller && page==='home' && !busy && !panel.open && !draft){
+      if(controlled && !refreshing && sw.controller && page==='home' && !busy && !panel.open && !Opening.active && !draft){
         refreshing=true;
         location.reload();
       }
@@ -1218,12 +1679,17 @@
       const prev=JSON.stringify(s);
       C.refresh(s,day);
       if(s.rev===0 || prev!==JSON.stringify(s))await Vault.commit(s);
+      const seen=await Vault.note('prologueSeen').catch(()=>true);
       if(s.run && !s.run.paused && !C.isRest(s,day)){
         if(s.run.day!==day)await change(t=>C.start(t,day));
         render(s.run?'practice':'home');
       }else render('home');
       events();
       await offerDraft();
+      initialized=true;
+      if(!seen&&page==='home'&&!panel.open){
+        try{showOpening();}catch{showStreet();}
+      }else if(page==='home')showStreet();
       solveAll();
       navigator.storage?.persisted?.().then(v=>protectedStore=v).catch(()=>{});
     }catch(e){

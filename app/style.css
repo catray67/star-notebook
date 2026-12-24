@@ -395,3 +395,107 @@ dialog{padding:17px}.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:
 @media(hover:hover) and (pointer:fine){.pad{opacity:.55}}
 @media(max-width:650px){.hero{min-height:470px;align-items:flex-start}.hero:before{background:linear-gradient(#1b194cf0,#1b194c99 45%,transparent 64%)}.cityscape.big{min-height:330px}.clock.left2{order:3}.hud>div{padding:4px 9px}.hud b{font-size:18px}.pad{width:70px;height:74px}.site{align-items:flex-end}}
 @media(max-height:480px) and (orientation:landscape){.order{top:62px;font-size:15px;padding:8px 14px}.extra{bottom:auto;top:66px;display:flex}.pad{width:66px;height:62px}.pad.gas{height:84px}.finishBox{padding:12px 18px;bottom:8px}.finishBox .big{font-size:32px}}
+
+/* Chapter zero — one decision in front of the real Arc Bay scene. */
+.stage .landscape{width:100%;height:100%;object-fit:cover;object-position:54% 49%}
+.journey.hero{min-height:clamp(390px,41vw,496px);align-items:center;background:#10172f;padding:40px 4.6%}
+.journey.hero:before{background:linear-gradient(90deg,#071127f2,#0b1634c9 23%,transparent 55%),linear-gradient(0deg,#170e2338,transparent 44%);pointer-events:none}
+.journey .intro{width:39%}
+.journey .intro h1{font-size:clamp(25px,2.4vw,33px);line-height:1.53;margin:17px 0 0;text-wrap:pretty;letter-spacing:.02em}
+.journey .dateline{font-size:14px;letter-spacing:.04em;color:#ebf4ff;flex-wrap:wrap}
+.journey .dateline span{display:inline-flex;align-items:center;gap:9px;font-weight:700;color:#acfaee}
+.journey .dateline span:before{content:'';width:7px;height:7px;background:#85f7e1;box-shadow:0 0 10px #69e2e8;border-radius:50%}
+.journey .buttons{margin-top:24px}
+.journey .gold{border-radius:16px;min-width:164px;background:linear-gradient(130deg,#ffe4a2,#ffc16b);color:#2f2035}
+.lamps,.arrivalTag{position:absolute;display:flex;align-items:center;gap:5px;background:#071528bb;border:1px solid #fff3;border-radius:22px;padding:7px 13px;font-size:14px;font-weight:600;color:#ffe6b4}
+.lamps{right:20px;bottom:20px}
+.baytools{display:flex;align-items:center;gap:12px;margin:8px 0;flex-wrap:wrap}
+.baytools .link{color:#3d4a73;gap:6px}
+.baytools .link:first-child{margin-right:auto}
+.baytools .link:hover{background:var(--light)}
+.dailyLine{display:flex;align-items:baseline;gap:16px;border-radius:15px;background:#edebfc;padding:16px 22px}
+.dailyLine span{font-weight:700;color:#585198;font-size:14px;letter-spacing:.09em;white-space:nowrap}
+.dailyLine p{font-size:17px;line-height:1.75;font-weight:500;color:#363756}
+.arrival{width:min(820px,100%);margin:0 auto 15px;position:relative;isolation:isolate;overflow:hidden;border-radius:22px;color:#fff;background:#0d1930;aspect-ratio:2.2;min-height:240px;max-height:354px}
+.arrivalTag{top:14px;left:14px;font-size:13px;letter-spacing:.06em}
+.arrival h2{position:absolute;inset:auto 0 0;padding:56px 14px 16px;text-align:center;font-size:24px;text-shadow:0 1px 8px #19152e;background:linear-gradient(transparent,#110e23b3)}
+.arrival .live{transition:none}.arrival .stage{background:#181833}.arrival .landscape{animation:arrivalFallback .14s ease .32s backwards}
+@keyframes arrivalFallback{from{opacity:0}}.arrival+.finished{margin-top:0;padding-block:18px}
+.arrival+.finished .success{display:none}
+.arrival+.finished .actions{margin-bottom:0}
+.cityscape.big .cityintro{background:#0b12397a;border-radius:16px;padding:10px 15px}
+@media(max-width:940px){
+  .journey .intro h1{font-size:24px}
+  .journey .intro{width:45%}
+  .journey .dateline{gap:5px}
+}
+@media(max-width:710px){
+  .journey.hero{min-height:0;padding:0;display:block;border-radius:22px}
+  .journey.hero:before{display:none}
+  .journey .stage{position:relative;inset:auto;height:clamp(236px,33svh,333px);z-index:0}
+  .journey .stage:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#10172f,transparent 20%)}
+  .journey .intro{width:100%;padding:2px 21px 22px;position:relative}
+  .journey .intro h1{margin:10px 0 0;font-size:clamp(20px,5.1vw,25px);line-height:1.48;letter-spacing:.018em}
+  .journey .dateline{font-size:14px}
+  .journey .buttons{margin-top:16px}
+  .journey .gold{width:100%;min-height:48px}
+  .lamps{left:12px;top:12px;bottom:auto;right:auto;font-size:13px;padding:5px 10px}
+  .baytools{gap:2px;justify-content:space-between}
+  .baytools .link:first-child{margin:0}
+  .baytools .link{font-size:14px;gap:4px;padding:5px 4px}
+  .baytools svg{width:17px}
+  .dailyLine{display:block;padding:13px 17px}
+  .dailyLine p{font-size:16px;margin-top:3px}
+  .arrival{aspect-ratio:1.2}
+  .arrival h2{font-size:21px}
+  .cityscape.big .cityintro{left:12px;top:12px;padding:6px 12px}
+}
+@media(max-width:365px){.baytools svg{display:none}.journey .intro{padding-inline:17px}}
+body.watching{overflow:hidden}
+dialog.chapter{position:fixed;inset:0;overflow:hidden;width:100%;max-width:none;height:100%;height:100dvh;max-height:none;margin:0;padding:0;border:0;border-radius:0;color:#fff;background:#08152d;isolation:isolate}
+.chapter::backdrop{background:#08152d}
+.chapter .film,.chapter canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.chapter .film{background:#0b1734 url('prologue/valley.webp') 75% 35% / cover no-repeat}
+.chapter .film.withNova{background:#07132a url('prologue/nova.webp') 5% 37% / cover no-repeat}
+.film.orbit:not(.rendered){background:#060c20}
+.film.orbit:not(.rendered):before{content:"";position:absolute;left:50%;top:49%;width:min(108vw,78dvh);aspect-ratio:394/604;transform:translate(-50%,-50%);background:url('prologue/moon.webp') center / cover;mask-image:radial-gradient(ellipse 50% 50%,#000 65%,transparent)}
+.chapter:not(.playing) .film.orbit:before{top:34%}
+.chapter .film:not(.rendered) canvas{visibility:hidden}
+.chapter .film.rendered{background:#040917}
+.chapter:not(.playing) .film.rendered canvas{transform:translateY(-16%)}
+.preface{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;text-align:center;gap:clamp(14px,2.6dvh,32px);padding:0 15px max(8vh,calc(22px + var(--safe)));background:linear-gradient(180deg,#060b1a35,transparent 31%,#050c2261 45%,#060c20ed 76%,#050c1e)}
+.preface p{font:600 clamp(20px,3.35dvh,38px)/1.74 "Songti TC","Noto Serif TC",PMingLiU,"PingFang TC",serif;color:#fffbf0;letter-spacing:.07em;text-shadow:0 1px 11px #000}
+.preface p+p{color:#ffdc9e}
+.openingLabel{font-size:clamp(14px,1.65dvh,20px);font-weight:600;letter-spacing:.22em;display:flex;align-items:center;gap:18px;color:#cbf9ff}
+.openingLabel i{width:36px;height:1px;background:#abebfa94}
+.filmControls{position:absolute;inset:0 0 auto;display:flex;align-items:center;gap:9px;background:linear-gradient(#02081e82,transparent);padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 14px max(16px,env(safe-area-inset-left))}
+.filmControls button{font-size:15px;color:#fff;background:#071128ba;border:1px solid #ffffff52;border-radius:28px;min-width:46px;min-height:46px;padding:9px 16px}
+.filmControls .skip{margin-left:auto}
+.filmControls .skip span{font:24px/1 system-ui}
+.filmControls .sound{color:#ffdf97}
+.filmCaption{position:absolute;inset:auto 0 0;padding:8vh 18px max(9vh,calc(var(--safe) + 16px));background:linear-gradient(transparent,#07112bce 52%);font-size:clamp(17px,2.25vw,27px);line-height:1.7;font-weight:600;text-align:center;text-wrap:balance}
+.film.rendered~.filmCaption,.filmCaption:empty{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:710px){
+ .preface p{font-size:clamp(17px,5.3vw,25px)}
+ .filmControls{gap:6px}
+ .filmControls button{font-size:14px;padding:7px 13px}
+ .filmControls .skip{gap:5px}
+}
+@media(max-height:510px) and (orientation:landscape){
+ .homePage{padding-top:9px}
+ .journey.hero{position:relative;min-height:clamp(158px,calc(100svh - 156px - var(--safe)),330px);display:flex;align-items:center;padding:12px 3.4%}
+ .journey .stage{position:absolute;inset:0;height:auto;z-index:-2}
+ .journey .stage:after{content:none}
+ .journey.hero:before{display:block;background:linear-gradient(90deg,#071127f5,#0b1634be 35%,transparent 63%)}
+ .journey .intro{width:50%;padding:0}
+ .journey .intro h1{margin:6px 0;font-size:clamp(16px,2.35vw,21px);line-height:1.42}
+ .journey .buttons{margin:9px 0 0}
+ .journey .gold{width:auto;min-height:44px;min-width:150px}
+ .journey .dateline{font-size:13px;gap:4px}
+ .lamps{inset:auto 13px 10px auto;font-size:13px;padding:4px 8px}
+ .preface{justify-content:center;padding:52px 0 8px;gap:9px;background:linear-gradient(90deg,#03091bbd,#07122798,#03091bbd)}
+ .preface p{font-size:clamp(16px,4.7dvh,23px);line-height:1.55}
+ .filmControls{padding-top:max(6px,env(safe-area-inset-top))}
+ .chapter:not(.playing) .film.rendered canvas{transform:none}
+}
+@media(prefers-reduced-motion:reduce){.journey .live,.arrival .live,.cityscape .live{transition:none}.arrival .landscape{animation:none}}

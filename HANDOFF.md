@@ -4,7 +4,7 @@
 
 - 正式網站：https://catray67.github.io/star-notebook/
 - 全部程式：https://github.com/catray67/star-notebook （ZIP：`/archive/refs/heads/main.zip`）
-- 開場和引導的文字：[docs/opening.md](docs/opening.md)
+- 故事以 `world-gpt/prologue` 的章節為準。[docs/opening.md](docs/opening.md) 的女媧和五色石先不用，只留作參考
 - 企畫書：`D:\ChatGPT\OWEN` 裡的 `.md`。先讀「最終規劃總綱」「三大原則修訂提案與驗收」「11-5 第一次使用」「第八階段」「C第一時代」。
 
 ## 怎麼交
@@ -13,11 +13,17 @@
 2. 每一輪都把 `app/version.js` 的版本加一號，否則使用者看不到新版。
 3. 做完用白話告訴家長改了什麼，附手機直向截圖。Claude 檢查後上傳。
 
-## 這一輪只做三件事
+## 已完成：第零章（3.0.3，2026-12-24）
 
-1. **開場和引導**：照 `docs/opening.md`。
-2. **首頁「現在的情況」**：照 `docs/opening.md` 的表。
-3. **全站畫風一致**：首頁、存題、錯題本、練習、車庫、家長頁，改成和你的弧光灣同一種風格。題目和作答區保持乾淨、清楚、好讀。
+片頭、NOVA、荒地、第一題訂正後運輸艙降落、首頁「現在的情況」、423 句每日激勵詞都已上線。
+Claude 檢查時補了一處：AI 在背景存檔的瞬間，使用者按按鈕會沒反應，現在會等它存完再執行（`app/main.js` 的 `safe` 和 `quiet`）。
+
+**下一輪動工前，一定要重新下載整個專案**，不要沿用電腦裡的 3.0.2。
+
+## 下一輪
+
+等家長說。先讓孩子用真的考卷收題，再照他遇到的問題決定。
+備選：存題、錯題本、練習、車庫、家長頁，改成和首頁同一種畫風。
 
 畫風的底線：介於真實和可愛童真之間，不要太卡通。家長說的寫實是「幻想中的寫實」。核心設定是**開墾荒星荒地的天文遊戲**。你在窗戶上用打勾和菱形分辨狀態很好，請保留。
 
@@ -58,16 +64,17 @@
 | `app/vault.js` | IndexedDB 存取、備份和還原 |
 | `app/ai.js` | 讀題、解題、出新題 |
 | `app/photo.js` | 照片裁切和縮小 |
-| `app/main.js` | 所有頁面和操作。每日激勵詞也在這裡，62 句 |
+| `app/main.js` | 所有頁面和操作。每日激勵詞也在這裡，423 句 |
 | `app/style.css`、`app/art.js` | 畫面和圖示 |
-| `app/world.js` | **你做的弧光灣**。介面不變：`World.ok()`、`World.start(host,state,opt)` |
+| `app/opening.js`、`app/prologue/` | 第零章片頭和 NOVA。原始檔在 `src/prologue/` |
+| `app/world.js` | **你做的星際拓荒**，由 `src/genesis/build.cjs` 產生。介面不變：`World.ok()`、`World.start(host,state,opt)` |
 | `look.html` | 風格比較頁，用示範資料。`app/world-model.js`、`world-real.js`、`world-nova.js` 只給這頁用 |
 
 ## 交出來之前請確認
 
 - iPhone Safari 直向和橫向都能用，按鈕至少 44px，字不要太小。
 - 第一次打開、按跳過、關掉再開、換到「減少動態」，都走得通。
-- 從 3.0.1 版更新上來，原本的題目和進度都在。
+- 從 3.0.3 版更新上來，原本的題目和進度都在。
 - 沒接 AI 金鑰時，仍可以自己打題目、練習、開車、備份。
 - 中斷網路後重新打開，除了 AI 以外都能用。
 - 開場加上的檔案合計不超過 3 MB。
