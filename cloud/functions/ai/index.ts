@@ -14,9 +14,9 @@ const cors = (req: Request) => {
 };
 const roles = new Map([["circled_questions", "read"], ["answer", "solve"], ["check", "check"],
   ["same", "check"], ["lesson", "read"], ["review", "solve"]]);
-const fields: Record<string, string> = {
-  answer: "answer,explanation,problem,solvable", check: "my_answer,problem,same,solvable",
-  same: "same", lesson: "concept,hints,other_way,questions", review: "results",
+const fields: Record<string, string[]> = {
+  answer: ["answer,explanation,problem,solvable"], check: ["my_answer,problem,same,solvable", "card,my_answer,problem,same,solvable"],
+  same: ["same"], lesson: ["concept,hints,other_way,questions"], review: ["results"],
 };
 const limit = Number(env("AI_SECONDS") || 142) * 1000;
 
@@ -25,7 +25,7 @@ function checked(b: any) {
   const keys = Object.keys(b.schema.properties || {}).sort();
   if (b.name === "circled_questions") {
     if (!keys.length || !keys.every(k => /^r[1-9]\d*$/.test(k)) || !b.schema.$defs?.question) return null;
-  } else if (fields[b.name] !== keys.join(",")) return null;
+  } else if (!fields[b.name].includes(keys.join(","))) return null;
   if (!Array.isArray(b.content) || !b.content.length || b.content.length > 12) return null;
   const content = [];
   for (const c of b.content) {

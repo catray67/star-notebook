@@ -124,11 +124,15 @@ const Cloud=(()=>{
   }
   async function dropPhotos(ids){
     const owner=session().id;
-    for(let i=0;i<ids.length;i+=200)await call('/storage/v1/object/photos',{...json({prefixes:ids.slice(i,i+200).map(id=>owner+'/'+id+'.jpg')}),method:'DELETE'});
+    for(let i=0;i<ids.length;i+=200){
+      const r=await call('/storage/v1/object/photos',{...json({prefixes:ids.slice(i,i+200).map(id=>owner+'/'+id+'.jpg')}),method:'DELETE'});
+      if(!r.ok)throw later();
+    }
   }
   // The answer is streamed, so only the wait for the first byte is limited here.
   const ai=body=>call('/functions/v1/ai',json(body),160000);
-  return {session,keep,lose,rpc,account,enter,leave,me,mail,norm,putPhoto,getPhoto,dropPhotos,ai,problem,
+  const bank=body=>call('/functions/v1/bank',json(body),20000);
+  return {session,keep,lose,rpc,account,enter,leave,me,mail,norm,putPhoto,getPhoto,dropPhotos,ai,bank,problem,
     usage:()=>usage,ready:()=>{const s=session();return !!s&&!s.lost;}};
 })();
 
@@ -144,6 +148,21 @@ const Sync=(()=>{
     host?.show();
   }
   const hex=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+  // Photos that may have to leave the cloud. The list is kept until it is certain that they are gone,
+  // so a lost connection never leaves a deleted photo behind.
+  async function watch(ids){
+    if(!ids.length)return;
+    await Vault.note('cloudDrop',[...new Set([...(await Vault.note('cloudDrop')||[]),...ids])]);
+  }
+  async function sweep(mine){
+    const list=await Vault.note('cloudDrop')||[];
+    if(!list.length)return;
+    const used=Merge.allPictures(mine),gone=list.filter(id=>!used.has(id));
+    if(gone.length!==list.length)await Vault.note('cloudDrop',gone.length?gone:null);
+    if(!gone.length)return;
+    try{await Cloud.dropPhotos(gone);await Vault.note('cloudDrop',null);}
+    catch(e){if(e.kind==='lost')throw e;/* tried again at the next sync */}
+  }
   async function round(){
     for(let n=0;n<6;n++){
       const saved=await Vault.note('cloudBase'),sent=await Vault.note('cloudPush')||[];
@@ -167,9 +186,11 @@ const Sync=(()=>{
         base=theirs;
       }else if(landed||got.rev!==(saved?.rev||0))await Vault.note('cloudBase',Merge.freeze(theirs.head?theirs:base,got.rev));
       const mine=Merge.split(host.book()),change=Merge.diff(base,mine);
-      if(!change.head&&!change.items.length){if(sent.length)await Vault.note('cloudPush',null);return true;}
-      const there=Merge.allPictures(base);
-      for(const id of new Set(change.items.flatMap(x=>x.data?Merge.pictures(x.data):[])))if(!there.has(id)){
+      if(!change.head&&!change.items.length){if(sent.length)await Vault.note('cloudPush',null);await sweep(mine);return true;}
+      const there=Merge.allPictures(base),left=Merge.allPictures(mine);
+      const fresh=[...new Set(change.items.flatMap(x=>x.data?Merge.pictures(x.data):[]))].filter(id=>!there.has(id));
+      await watch([...fresh,...[...there].filter(id=>!left.has(id))]);
+      for(const id of fresh){
         const blob=await Vault.localPhoto(id);
         if(blob)await Cloud.putPhoto(id,blob);
       }
@@ -179,8 +200,7 @@ const Sync=(()=>{
       if(!r.ok)continue;
       await Vault.note('cloudBase',Merge.freeze(mine,r.rev));
       await Vault.note('cloudPush',null);
-      const left=Merge.allPictures(mine),gone=[...there].filter(id=>!left.has(id));
-      if(gone.length)Cloud.dropPhotos(gone).catch(()=>{});
+      await sweep(mine);
       return true;
     }
     throw Cloud.problem('','later');

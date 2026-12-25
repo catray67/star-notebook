@@ -200,6 +200,8 @@ ${JSON.stringify(note)}
   const plain=q=>(q.passage?'【文章或說明】\n'+q.passage+'\n\n':'')+'【題目】\n'+q.stem+(q.options.length?'\n\n【選項】\n'+q.options.map(o=>'('+o.key+') '+o.text).join('\n'):'');
   const solved=obj({solvable:B,answer:S,explanation:S,problem:S});
   const checked=obj({my_answer:S,same:B,solvable:B,problem:S});
+  // What the question is about, without a word of the question itself.
+  const cardOf=sub=>obj({unit:{type:'string',enum:Units.of(sub)},concept:S,skill:S,trap:S,level:{type:'integer',enum:[1,2,3]}});
   const answerRule=q=>q.kind==='choice'?'answer 只寫一個選項代號，例如 B。':q.kind==='multi'?'answer 只寫選項代號，用逗號分開，例如 A,C。':'answer 只寫最後答案。';
   const letters=t=>t.toUpperCase().replace(/[^A-Z甲乙丙丁戊己]/g,'').split('').sort().join('');
   // One strong model answers. A second model works it out on its own first, then compares.
@@ -217,12 +219,20 @@ ${plain(q)}
 
 ${format}`},...pics];
     const first=await ask({role:'solve',effort:'medium',name:'answer',schema:solved,content:write('')});
-    const second=await ask({role:'check',effort:'medium',name:'check',schema:checked,content:[{type:'input_text',text:`請檢查這一題台灣國中${q.sub}題目。
+    const second=await ask({role:'check',effort:'medium',name:'check',schema:conf.cloud?obj({...checked.properties,card:cardOf(q.sub)}):checked,content:[{type:'input_text',text:`請檢查這一題台灣國中${q.sub}題目。
 
 ${plain(q)}
 
 先完全靠自己解，把結果寫在 my_answer。寫完之後，才和這個答案比較：「${first.answer}」。
-意思或數值相同，same 給 true，寫法不同沒關係。題目缺少條件或沒有合理答案時，solvable 給 false，原因寫在 problem，否則 problem 給空字串。`},...pics]});
+意思或數值相同，same 給 true，寫法不同沒關係。題目缺少條件或沒有合理答案時，solvable 給 false，原因寫在 problem，否則 problem 給空字串。${conf.cloud?`
+
+最後把這一題的考點寫在 card，只寫觀念，讓沒看過這題的老師也看得懂：
+- unit：從清單選最接近的單元，都不像才選「其他」。
+- concept：考的一個觀念，12 個字以內，用課本上的說法。
+- skill：學生要會做的一件事，30 字以內。
+- trap：這類題目最容易錯在哪裡，30 字以內。
+- level：1 基礎、2 中等、3 較難。
+card 不可以抄題目的句子，也不可以寫出題目裡的人名、校名、店名和數字。`:''}`},...pics]});
     const agree=x=>picky?letters(x.answer)===letters(second.my_answer):second.same;
     let best=first,sure=first.solvable&&second.solvable&&agree(first);
     if(!sure){
@@ -235,12 +245,13 @@ ${plain(q)}
     }
     // The answer already corrected on the paper wins an argument with the AI only by asking a person.
     if(sure&&picky&&q.told&&letters(q.told)&&letters(q.told)!==letters(best.answer))sure=false;
-    return {sure,answer:best.answer.trim(),explanation:best.explanation.trim(),problem:(best.solvable?'':best.problem||first.problem||second.problem).trim()};
+    return {sure,answer:best.answer.trim(),explanation:best.explanation.trim(),problem:(best.solvable?'':best.problem||first.problem||second.problem).trim(),card:second.card?Share.tidy(second.card,q):null};
   }
   const lessonSchema=obj({concept:S,hints:arr(S),other_way:S,questions:arr(obj({
     kind:{type:'string',enum:['choice','blank']},passage:S,stem:S,options:arr(obj({key:S,text:S})),answer:S,explanation:S}))});
   // A writer makes the new questions. The strongest model solves them without seeing the answers.
-  async function lesson(q,figures,old=[]){
+  // With enough questions from the shared bank, only the hints are needed.
+  async function lesson(q,figures,old=[],enough=false){
     const pics=await Promise.all(figures.map(async b=>({type:'input_image',image_url:await url(b),detail:'high'})));
     const made=await ask({role:'read',effort:'medium',name:'lesson',schema:lessonSchema,content:[{type:'input_text',text:`你是台灣國中${q.sub}老師。一個國一學生做錯了這一題，請準備教他的材料。
 
@@ -252,16 +263,16 @@ ${q.text}
 1. concept：這題在考的一個觀念，12 個字以內。
 2. hints：3 個由淺到深的提示。第 1 個只提醒要注意題目的哪裡。第 2 個問一個小問題，帶他想出第一步。第 3 個做到一半，把關鍵的最後一步留給他。都不可以說出答案。每個不超過 50 字。
 3. other_way：換一種講法，用生活例子、畫圖或另一種解法說明這個觀念，不超過 120 字，不要說出這題的答案。
-4. questions：出 4 題新的題目，考同一個觀念，難度差不多，之後不同天各考一題。
+4. questions：${enough?'這次不用出題，給空陣列。':`出 4 題新的題目，考同一個觀念，難度差不多，之後不同天各考一題。
    - 第 1 題換數字或句子。第 2 題換問法。第 3 題換情境。第 4 題放進最容易搞混的地方。
    - 每題都要自己完整，不能需要看圖，也不能提到原本那一題。
    - 優先出單選題（choice），剛好 4 個選項 A、B、C、D，只有一個正確，錯的選項要是學生真的會犯的錯，正確答案的位置要輪流換。不適合選擇題才用 blank，答案要短而且唯一。
    - 只能用台灣國一學過的內容。國文、英文的句子和短文請自己寫。歷史、地理、公民、生物只用課本上確定的事實，不要用會變動的數字或法規。
    - answer 只寫選項代號或最短的答案。explanation 不超過 120 字，寫給國一學生看。
-${old.length?'\n不可以和這些已經出過的題目相同或太像：\n'+old.map(v=>'- '+v.stem).join('\n'):''}
+${old.length?'\n不可以和這些已經出過的題目相同或太像：\n'+old.map(v=>'- '+v.stem).join('\n'):''}`}
 
 ${format}`},...pics]});
-    const set=made.questions.slice(0,4).map(v=>({...v,options:v.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()}))}))
+    const set=(enough?[]:made.questions).slice(0,4).map(v=>({...v,options:v.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()}))}))
       .filter(v=>v.stem.trim()&&(v.kind==='blank'||v.options.length===4));
     if(!set.length)return {concept:made.concept,hints:made.hints.slice(0,3),other:made.other_way,vs:[]};
     const {results}=await ask({role:'solve',effort:'medium',name:'review',

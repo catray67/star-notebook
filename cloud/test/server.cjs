@@ -34,7 +34,10 @@ function answer(b){
   const n=b.text.format.name,s=b.text.format.schema,one=(k,i)=>({main_no:String(4+i),sub_no:'',parent_circle:'',subject:'數學',kind:'choice',passage:'',stem:'第 '+(4+i)+' 題：計算 $1+'+(i+1)+'$ 的值',options:['A','B','C','D'].map((x,j)=>({key:x,text:String(j+1)})),figures:[],corrected_answer:'',complete:true});
   if(n==='circled_questions')return Object.fromEntries(Object.keys(s.properties).map((k,i)=>[k,one(k,i)]));
   if(n==='answer')return {solvable:true,answer:'B',explanation:'把兩個數加起來。下次注意：先看清楚符號。',problem:''};
-  if(n==='check')return {my_answer:'B',same:true,solvable:true,problem:''};
+  if(n==='check')return {my_answer:'B',same:true,solvable:true,problem:'',...(s.properties.card?{card:{unit:'正負數的運算',concept:'兩個正數相加',skill:'把兩個數加起來',trap:'漏看符號',level:1}}:{})};
+  // The second new question looks like the original, the third one is judged to be wrong.
+  if(n==='bank_write')return {questions:[1,2,3,4].map(i=>{const r=randomBytes(3).toString('hex');return {passage:'',stem:i===2?'第 9 題：計算 $1+7$ 的值':`小安有 ${i} 顆石頭，又撿到 2 顆，現在一共有幾顆？（${r}）`,options:['A','B','C','D'].map((x,j)=>({key:x,text:i===2?String(j+1):(i+j+1)+' 顆'})),answer:'B',explanation:'把兩次的石頭加起來。',level:1};})};
+  if(n==='bank_review')return {results:[1,2,3].map(i=>({n:i,my_answer:i===2?'C':'B',good:true,problem:''}))};
   if(n==='same')return s.properties.same.type==='boolean'?{same:true}:{same:[true,true,true,true]};
   if(n==='lesson')return {concept:'整數加法',hints:['看符號','先算什麼？','再加一次'],other_way:'用數線想。',questions:[1,2,3,4].map(i=>({kind:'choice',passage:'',stem:'新題 '+i+' '+randomBytes(3).toString('hex'),options:['A','B','C','D'].map(x=>({key:x,text:x+i})),answer:'B',explanation:'同樣的方法。'}))};
   return {results:[1,2,3,4].map(i=>({n:i,my_answer:'B',good:true,problem:''}))};
@@ -82,6 +85,7 @@ const server=http.createServer(async(req,res)=>{
         return say(r.status,r.status===204?undefined:r.body);
       }
       if(p==='/cloud/storage/v1/object/photos'&&req.method==='DELETE'){
+        if(world.keep&&!secret)return req.socket.destroy();
         const list=j().prefixes;
         if(secret){await pool.query("delete from storage.objects where bucket_id='photos' and name=any($1)",[list]);return say(200,[]);}
         const r=await as(req,c=>c.query("delete from storage.objects where bucket_id='photos' and name=any($1)",[list]).then(()=>[]));return say(r.status,r.body);
@@ -96,10 +100,10 @@ const server=http.createServer(async(req,res)=>{
         const r=await as(req,c=>c.query("select data from storage.objects where bucket_id='photos' and name=$1",[m[2]]).then(q=>q.rows[0]?.data));
         return r.status===200&&r.body?say(200,r.body,{'Content-Type':'image/jpeg'}):say(400,{statusCode:'404',error:'not_found'});
       }
-      const f=/^\/cloud\/functions\/v1\/(account|ai)$/.exec(p);
+      const f=/^\/cloud\/functions\/v1\/(account|ai|bank)$/.exec(p);
       if(f){
         const headers={...req.headers};delete headers.host;delete headers['content-length'];
-        const r=await fetch('http://127.0.0.1:'+(port+(f[1]==='ai'?2:1)),{method:'POST',headers,body:raw});
+        const r=await fetch('http://127.0.0.1:'+(port+({account:1,ai:2,bank:3})[f[1]]),{method:'POST',headers,body:raw});
         res.writeHead(r.status,{'Content-Type':r.headers.get('content-type')});
         for await(const x of r.body)res.write(x);
         return res.end();
@@ -108,10 +112,11 @@ const server=http.createServer(async(req,res)=>{
     }
     if(p==='/openai/responses/input_tokens')return say(200,{input_tokens:world.cost.input_tokens});
     if(p==='/openai/responses'){
-      const b=j();world.asks++;world.calls.push({model:b.model,name:b.text.format.name,effort:b.reasoning.effort,store:b.store,detail:b.input[0].content.filter(c=>c.type==='input_image').map(c=>c.detail).join(),text:b.input[0].content.map(c=>c.text||'').join('\n').slice(0,3000)});
+      const b=j();world.asks++;world.calls.push({model:b.model,name:b.text.format.name,effort:b.reasoning.effort,store:b.store,images:b.input[0].content.filter(c=>c.type==='input_image').length,detail:b.input[0].content.filter(c=>c.type==='input_image').map(c=>c.detail).join(),text:b.input[0].content.map(c=>c.text||'').join('\n').slice(0,3000)});
       if(world.ai==='quota')return say(429,{error:{code:'insufficient_quota',message:'You exceeded your current quota, balance US$0.00'}});
       if(world.ai==='nomodel'&&b.model==='gpt-6.2-sol')return say(404,{error:{code:'model_not_found',message:'no'}});
       if(world.ai==='detail'&&b.input[0].content.some(c=>c.detail==='original'))return say(400,{error:{code:'invalid_value',message:"Invalid value for 'detail'"}});
+      if(!b.stream)return say(200,{id:'resp_'+id(),model:b.model,status:'completed',service_tier:'default',usage:world.cost,output:[{type:'reasoning'},{type:'message',content:[{type:'output_text',text:JSON.stringify(answer(b))}]}]});
       res.writeHead(200,{'Content-Type':'text/event-stream'});
       const out=JSON.stringify(answer(b));
       for(let i=0;i<out.length;i+=400){res.write('data: '+JSON.stringify({type:'response.output_text.delta',delta:out.slice(i,i+400)})+'\n\n');await new Promise(r=>setTimeout(r,world.ai==='hang'?60000:15));}
@@ -126,9 +131,9 @@ const kids=[];
 async function start(){
   await new Promise(r=>server.listen(port,r));
   const base=home+'/cloud';
-  for(const [name,n] of [['account',1],['ai',2]])kids.push(spawn(process.env.DENO||'deno',['run','--allow-net','--allow-env',path.join(root,'cloud/functions',name,'index.ts')],
+  for(const [name,n] of [['account',1],['ai',2],['bank',3]])kids.push(spawn(process.env.DENO||'deno',['run','--allow-net','--allow-env',path.join(root,'cloud/functions',name,'index.ts')],
     {stdio:['ignore','ignore','inherit'],env:{...process.env,DENO_NO_UPDATE_CHECK:'1',NO_PROXY:'localhost,127.0.0.1',no_proxy:'localhost,127.0.0.1',DENO_SERVE_ADDRESS:'tcp:127.0.0.1:'+(port+n),SUPABASE_URL:base,SUPABASE_SERVICE_ROLE_KEY:'sb_secret_test',OPENAI_API_KEY:'sk-test',AI_BASE:home+'/openai/',AI_SECONDS:process.env.AI_SECONDS||'20',SITE_ORIGINS:home}}));
-  for(let i=0;i<100;i++){try{await fetch('http://127.0.0.1:'+(port+1));await fetch('http://127.0.0.1:'+(port+2));break;}catch{await new Promise(r=>setTimeout(r,200));}}
+  for(let i=0;i<100;i++){try{await fetch('http://127.0.0.1:'+(port+1));await fetch('http://127.0.0.1:'+(port+2));await fetch('http://127.0.0.1:'+(port+3));break;}catch{await new Promise(r=>setTimeout(r,200));}}
   return {home,base,pool,world,stop(){kids.forEach(k=>k.kill());server.close();server.closeAllConnections();return pool.end();}};
 }
 module.exports={start};

@@ -20,7 +20,7 @@ function sync(d,srv){
 }
 const settle=(srv,...ds)=>{for(let i=0;i<12;i++)if(!ds.map(d=>sync(d,srv)).some(Boolean))return i;throw Error('never settles');};
 function act(d,log){
-  const s=d.s,k=rnd(16),any=()=>s.qs[rnd(s.qs.length)];
+  const s=d.s,k=rnd(19),any=()=>s.qs[rnd(s.qs.length)];
   if(k<4||!s.qs.length){
     const ai=rnd(4)>0,q=C.save(s,d.day,{sub:C.subjects[rnd(9)],why:C.reasons[rnd(4)],exam:!!rnd(2),text:ai?'':'答案：'+rnd(99),imgs:ai?[]:[hex()],answers:[],
       ...(ai?{doc:{ai:true,no:String(rnd(30)),kind:'choice',passage:'',stem:'題 '+hex(),options:[{key:'A',text:'1'},{key:'B',text:'2'}],told:'',page:hex()}}:{})});
@@ -38,6 +38,9 @@ function act(d,log){
   else if(k===12){const q=any(),was=s.history.length;if(rnd(3)===0){log.dropped.add(q.doc?.stem||q.imgs[0]);C.remove(s,q.id,d.day);log.practised-=was-s.history.length;log.loose=true;}}
   else if(k===13&&s.world.mat>=10&&!s.world.own.garage){C.build(s,d.day,'garage');log.loose=true;}
   else if(k===14){const w=s.world.trips||={},n=['panel','pipe','tow'][rnd(3)];w[n]=(w[n]||0)+1;log.trips=(log.trips||0)+1;}
+  else if(k===16){const q=s.qs.find(x=>x.doc?.page);if(q){log.bare.add(q.doc.stem);C.dropPage(s,q.doc.page);}}
+  else if(k===17){const q=s.qs.find(x=>x.doc&&!x.card);if(q)q.card={unit:'其他',concept:'觀念',skill:'',trap:'',level:1,sent:''};}
+  else if(k===18){const q=s.qs.find(x=>x.card&&!x.card.sent);if(q){q.card={...q.card,sent:d.day};log.sent.add(q.doc.stem);}}
   else if(k===15){(s.world.home||={planet:'',window:''}).planet='星'+rnd(99);}
 }
 const check=s=>{
@@ -49,7 +52,7 @@ const check=s=>{
 };
 let most=0;
 for(let game=0;game<400;game++){
-  const srv=server(),a=device(),b=device(),c=device(),log={made:[],dropped:new Set(),practised:0,mat:0,loose:false};
+  const srv=server(),a=device(),b=device(),c=device(),log={made:[],dropped:new Set(),bare:new Set(),sent:new Set(),practised:0,mat:0,loose:false};
   for(let i=0;i<3;i++)act(a,log);
   settle(srv,a,b,c);
   for(let round=0;round<4;round++){
@@ -61,11 +64,13 @@ for(let game=0;game<400;game++){
   const kept=new Set(a.s.qs.map(q=>q.doc?.stem||q.imgs[0]));
   for(const x of log.made)assert.equal(kept.has(x),!log.dropped.has(x),'every question kept, every deletion kept');
   assert.equal(kept.size,a.s.qs.length,'no duplicates');
+  for(const q of a.s.qs){if(log.bare.has(q.doc?.stem))assert.equal(q.doc.page,'','a deleted page photo stays deleted');else if(q.doc)assert.ok(q.doc.page,'other page photos stay');
+    if(log.sent.has(q.doc?.stem))assert.ok(q.card.sent,'a card is sent once');}
   if(!log.loose){assert.equal(a.s.history.length,log.practised,'practice kept once');assert.equal(a.s.world.mat,log.mat,'materials counted once');}
   assert.equal(Object.values(a.s.world.trips||{}).reduce((x,y)=>x+y,0),log.trips||0,'every drive counted once');
 }
 // A guest book joining an account that already has questions.
-{const srv=server(),a=device(),g=device(),log={made:[],dropped:new Set(),practised:0,mat:0};
+{const srv=server(),a=device(),g=device(),log={made:[],dropped:new Set(),bare:new Set(),sent:new Set(),practised:0,mat:0};
  const put=(d,t)=>C.save(d.s,day0,{sub:'數學',why:'不會',exam:true,text:'答案：1',imgs:[hex()],answers:[]});
  put(a);put(a);settle(srv,a);put(g);C.start(g.s,day0,true,1);C.mark(g.s,day0,C.rates[2]);g.s.settings.mins=99;settle(srv,g,a);
  assert.equal(a.s.qs.length,3);assert.equal(a.s.settings.mins,5);assert.deepEqual(a.s.history.map(h=>h.id),[3]);assert.ok(M.equal(M.split(a.s),M.split(g.s)));}
@@ -73,6 +78,11 @@ for(let game=0;game<400;game++){
 {const srv=server(),a=device();for(let i=0;i<3;i++)C.save(a.s,day0,{sub:'數學',why:'不會',exam:true,text:'答案：1',imgs:[hex()],answers:[]});
  a.s.world.mat=8;settle(srv,a);const old=M.split(a.s);C.save(a.s,day0,{sub:'數學',why:'不會',exam:true,text:'答案：1',imgs:[hex()],answers:[]});a.s.world.mat=10;
  const j=M.merge(M.none(),M.split(a.s),old,true);assert.equal(j.items.size,4);assert.equal(j.head.world.mat,10);assert.equal(j.ids.size,0);}
+// Words edited on one device, the page photo deleted on the other: both count.
+{const srv=server(),a=device(),b=device(),doc={ai:true,no:'3',kind:'choice',passage:'',stem:'原文',options:[{key:'A',text:'1'},{key:'B',text:'2'}],told:'',page:hex()};
+ const q=C.save(a.s,day0,{sub:'數學',why:'不會',exam:true,text:'答案：A',imgs:[],answers:[],doc});settle(srv,a,b);
+ a.s.qs[0].doc={...doc,stem:'改過'};C.dropPage(b.s);settle(srv,b,a);settle(srv,a,b);
+ for(const d of [a,b]){assert.equal(d.s.qs.length,1);assert.equal(d.s.qs[0].doc.stem,'改過');assert.equal(d.s.qs[0].doc.page,'');assert.equal(d.s.qs[0].doc.was,doc.page);}}
 // Characters that the database refuses.
 {const a=device();C.save(a.s,day0,{sub:'數學',why:'不會',exam:true,text:'a\u0000b\ud83dc \\u0000 😀',imgs:[hex()],answers:[]});
  assert.equal(M.split(a.s).items.get(1).text,'abc \\u0000 😀');}

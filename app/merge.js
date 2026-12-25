@@ -34,7 +34,7 @@ const Merge=(()=>{
   const pictures=q=>[...(q.imgs||[]),...(q.answers||[]),...(q.doc?.page?[q.doc.page]:[])];
   const allPictures=b=>new Set([...b.items.values()].flatMap(pictures));
   // The same photo of the same question is one question, whatever its number is.
-  const print=q=>q.demo?'demo|'+q.demo:q.doc?.page?q.doc.page+'|'+q.doc.no+'|'+q.created:q.imgs?.[0]||'';
+  const print=q=>q.demo?'demo|'+q.demo:q.doc?.page||q.doc?.was?(q.doc.page||q.doc.was)+'|'+q.doc.no+'|'+q.created:q.imgs?.[0]||'';
 
   function take(out,from,keys){for(const k of keys)if(k in from)out[k]=from[k];else delete out[k];}
   const later=(a,b)=>(a||'')>(b||'');
@@ -55,7 +55,14 @@ const Merge=(()=>{
       if(b&&same(g(b),g(t))||mine()){take(out,m,keys);return false;}
       return true;
     };
-    for(const k of ['sub','exam','imgs','answers','doc'])group([k],()=>true);
+    for(const k of ['sub','exam','imgs','answers'])group([k],()=>true);
+    // Deleting the page photo is not an edit of the words, and a deleted photo does not come back.
+    const words=q=>{const {page,was,...d}=q.doc||{};return d;};
+    if(!(b&&same(words(b),words(m))&&t.doc))take(out,m,['doc']);
+    const gone=m.doc?.was||t.doc?.was;
+    if(gone&&out.doc?.page===gone)out.doc={...out.doc,page:'',was:gone};
+    group(['card'],()=>!!m.card);
+    if(out.card&&(m.card?.sent||t.card?.sent)&&!out.card.sent)out.card={...out.card,sent:m.card?.sent||t.card?.sent};
     group(['text','issue'],()=>settled(m)>=settled(t));
     group(progress,()=>further(m,t));
     // A lamp that was lit on either device stays lit.

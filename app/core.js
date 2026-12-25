@@ -92,6 +92,12 @@ const Core = (() => {
     q.text=text;q.issue=sure?'':'答案要確認';
     refresh(s,day);
   }
+  // Take away the photo of the whole page and keep the question. One page can hold several questions.
+  function dropPage(s,page) {
+    const list=s.qs.filter(q=>q.doc?.page&&(!page||q.doc.page===page));
+    for(const q of list)q.doc={...q.doc,page:'',was:q.doc.page};
+    return list.length;
+  }
   function remove(s,id,day) {
     s.qs=s.qs.filter(q=>q.id!==id);
     s.history=s.history.filter(h=>h.id!==id);
@@ -296,6 +302,6 @@ const Core = (() => {
     s.undo=null;
   }
   return {subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,inScope,examTime,isRest,
-    ladder,unseen,face,done,goods,build,playTime,played,hasAnswer,status,fill,refresh,save,answered,remove,plan,start,flag,early,mark,undo};
+    ladder,unseen,face,done,goods,build,playTime,played,hasAnswer,status,fill,refresh,save,answered,remove,dropPage,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;

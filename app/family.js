@@ -39,7 +39,7 @@ const Family=(()=>{
   box.id='family';box.hidden=true;document.body.append(box);
   let who,day,handlers,screen='',state=null,child=null,incoming=[],busy=false,canClaim=false;
   let photos=[],invite='',owner=null,formKept=null;
-  const consentVersion='2026-12-25.2';
+  const consentVersion='2026-12-25.3';
   const revoke=()=>{photos.forEach(p=>URL.revokeObjectURL(p));photos=[];};
   const uri=blob=>{const url=URL.createObjectURL(blob);photos.push(url);return url;};
   const feedback=(text,ok=false)=>{
@@ -49,8 +49,8 @@ const Family=(()=>{
   const signOut=()=>button('leave','登出','link');
   const remote=()=>!!who&&['student','parent'].includes(who.role);
   const tag=(label,kind='')=>`<span class="familyTag ${kind}">${e(label)}</span>`;
-  const places={login:'登入',register:'加入',recover:'重設密碼',code:'救援碼',privacy:'隱私說明',links:'家庭連結',parent:'家長中心',visit:'孩子的近況',settings:'帳號',admin:'邀請與用量',aiAdmin:'會員 AI 權限管理中心',reports:'問題回報',reported:'我的回報'};
-  const screenOf=type=>['code','reports','reported','aiAdmin'].includes(type)?'':Report.button('回報');
+  const places={login:'登入',register:'加入',recover:'重設密碼',code:'救援碼',privacy:'隱私說明',links:'家庭連結',parent:'家長中心',visit:'孩子的近況',settings:'帳號',admin:'邀請與用量',aiAdmin:'會員 AI 權限管理中心',bankAdmin:'公用題庫',reports:'問題回報',reported:'我的回報'};
+  const screenOf=type=>['code','reports','reported','aiAdmin','bankAdmin'].includes(type)?'':Report.button('回報');
   // The on-screen keyboard can shrink the visible area without resizing the page.
   // Keep the active field and the submit bar inside that area, including in Safari.
   const viewport=window.visualViewport;
@@ -171,12 +171,17 @@ const Family=(()=>{
       <h2>會存什麼</h2><ul>${[
         '暱稱和密碼。密碼存成看不出原字的形式。不需要真名、電話、Email 或學校。',
         '你存的題目、照片、答案、練習紀錄和遊戲進度。',
-        'AI 用了多少額度，以及你同意條款的時間。',
+        'AI 用了多少額度、你同意條款的時間，以及你願不願意分享考點。',
         '按「回報問題」時你寫的話、所在的頁面、裝置和版本。題目和截圖，你有加才會送，截圖在處理完後刪除。',
         '網站出錯時，自動記下錯誤原因、頁面和裝置，不含題目、照片和答案。'].map(li).join('')}</ul>
       <h2>存在哪裡，為了什麼</h2><p>存在 Supabase 位於日本東京的資料庫，只用來讓你複習、換裝置同步，以及給你同意的家人看。沒有廣告，不會賣資料。</p>
-      <h2>AI 會看到什麼</h2><p>按下「開始讀題」後，有紅圈的整張照片和補充說明會傳給美國的 OpenAI，寫解析和出新題時會再傳題目。
+      <p>原卷照片可以隨時單獨刪除，題目會留著。也可以在「我的 → 原卷照片」設定以後都不留。刪除後，雲端的那一張也會跟著刪掉。</p>
+      <h2>AI 會看到什麼</h2><p>按下「開始讀題」後，有紅圈的整張照片和補充說明會傳給美國的 OpenAI，寫解析、整理考點和出新題時會再傳題目。
         依 OpenAI 的說明，這些內容不會拿去訓練 AI，最多保留 30 天用來防止濫用。所以拍照後請先裁掉<strong>姓名、班級、座號和學校</strong>。</p>
+      <h2>公用題庫：你同意才會分享</h2><p>一開始不會分享，要你按「願意分享」才開始，不分享也能用全部的功能。
+        會分享的只有考點：科目、單元、觀念、要會做的事、容易錯的地方、題型和難度。照片、原本的題目、你的答案和暱稱都不會放進去。</p>
+        <p>AI 只看考點，另外出全新的題目，再由另一個 AI 檢查，給所有會員練習。你的裝置還會送出一串打亂的比對碼，讓系統丟掉和原題太像的新題，比完就丟掉，不會存下來。</p>
+        <p>題庫不會記下是誰分享的。所以你可以隨時停止分享，但已經分享的考點分不出是誰的，沒辦法單獨收回，刪除帳號後也會留在題庫裡。未滿 18 歲，請先和家長一起決定。</p>
       <h2>誰看得到</h2><p>只有你自己。家長要經過你確認才能看，而且只看得到你勾選的部分，隨時可以收回。
         網站管理者看得到暱稱、AI 用量、最後同步的時間，以及你的回報和錯誤紀錄。除非你在回報時附上，畫面上看不到題目。維修資料庫時技術上可能接觸到資料，只會用來處理故障。</p>
       <h2>你可以做什麼</h2><p>隨時可以查看、修改、下載備份，或在「我的 → 帳號」刪除整個帳號。刪除後題目、照片和紀錄會從雲端移除，無法復原。
@@ -269,11 +274,13 @@ const Family=(()=>{
   }
   const answer=(id,done)=>Cloud.rpc('admin_answer',{report:id,reply:$('#reply-'+id)?.value||'',done});
   const aiAdmin=createAIAdmin({box,layout,button,e,feedback,back:adminPage});
+  const bankAdmin=createBankAdmin({box,layout,button,e,feedback,back:'admin'});
   async function adminPage(){
     owner=await Cloud.rpc('admin_view');
     const v=owner,open=v.invites.filter(i=>i.open);
     layout('admin','邀請與用量','只看得到暱稱和用量，看不到任何人的題目。',`
       ${button('aiOpen','會員 AI 權限管理中心','primary wide','spark')}
+      ${button('bankAdmin','公用題庫','soft wide','book')}
       <section class="card familyLink"><h2>本月 AI 用量（含預留）</h2><p>全站約 ${money(v.used)}，上限 ${money(v.cap)}。到了上限，所有人的 AI 會暫停到下個月。</p>
         <details><summary>調整全站上限</summary>${field('ownerCap','每月上限（美元）','type="number" min="0" max="500" step="1" inputmode="decimal" value="'+v.cap+'"')}
         ${button('ownerCap','儲存','soft')}</details></section>
@@ -492,6 +499,8 @@ const Family=(()=>{
       return;
     }
     if(a==='admin'){await adminPage();return;}
+    if(a==='bankAdmin'&&who.admin){await bankAdmin.open();return;}
+    if(a.startsWith('bank')&&who.admin&&screen==='bankAdmin'){await bankAdmin.act(a,id);return;}
     if(a==='aiOpen'&&who.admin&&screen==='admin'){await aiAdmin.open(owner.people,id);return;}
     if(a.startsWith('ai')&&who.admin&&screen==='aiAdmin'){await aiAdmin.act(a,id);return;}
     if(a==='ownerCap'||a==='memberCap'){

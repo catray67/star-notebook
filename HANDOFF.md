@@ -1,6 +1,6 @@
 # 給 GPT 的交接說明：畫面由你做，雲端和規則由 Claude 做
 
-更新：2026-12-25，版本 4.8.0。家長選了你的畫風，畫面繼續交給你。Claude 負責讀企畫、寫故事和規則、雲端帳號與同步、檢查成品，並上傳。
+更新：2026-12-25，版本 4.8.1。家長選了你的畫風，畫面繼續交給你。Claude 負責讀企畫、寫故事和規則、雲端帳號與同步、檢查成品，並上傳。
 
 - 正式網站：https://catray67.github.io/star-notebook/
 - 全部程式：https://github.com/catray67/star-notebook （ZIP：`/archive/refs/heads/main.zip`）
@@ -52,6 +52,16 @@ GPT 製作，Claude 修正。說明在 [docs/會員AI權限管理中心.md](docs
 - 管理頁把進階設定收起來。
 
 `s.world.trips`（開車任務次數）和 `s.world.home`（星球名字、窗景）的同步規則已經在 `app/merge.js`，欄位格式見給 GPT 的任務。
+
+## 4.8.1 原卷照片、願意分享、公用題庫（Claude 製作）
+
+完整說明在 [docs/公用題庫.md](docs/公用題庫.md)。跟畫面有關的部分：
+
+- **原卷照片**：題目頁可以「只刪原卷照片」。「我的 → 原卷照片」可以改成以後都不留，預設是留著。練原題時有「對照原卷照片」。
+- **願意分享**：預設不分享。首頁只問一次，「我的 → 公用題庫」隨時可改。說明的文字是對使用者的承諾，請不要改。
+- **公用題庫的題目**：`q.more.vs[]` 裡有 `bank` 編號的，就是公用題庫的題目。按「這題怪怪的」會先停用。
+- 新增的欄位：`q.doc.was`（刪掉的原卷編號）、`q.card`（考點）、`s.settings.dropPage`。改設定時請保留不認得的欄位。
+- `app/main.js` 新增的操作名稱：`cutPage`、`cutPages`、`keepPages`、`paperOk`、`shareAsk`、`shareNo`、`shareYes`、`oddBank`。`dropPage` 是讀題時移除照片，兩個不要混用。
 
 ## 畫面的規則
 
@@ -105,15 +115,17 @@ GPT 製作，Claude 修正。說明在 [docs/會員AI權限管理中心.md](docs
 | `app/demo.js` | 3 題體驗題 |
 | `app/start.js` | 打不開時的說明 |
 | `app/profiles.js`、`app/family.js` | 會員、配對、家長授權、家長中心、管理者頁 |
-| `app/ai.js` | 讀題、解題、出新題 |
+| `app/ai.js` | 讀題、解題、出新題、整理考點 |
+| `app/units.js` | 各科單元的固定清單。改了要執行 `node cloud/units.cjs` |
+| `app/share.js`、`app/share.css` | 願意分享、公用題庫的取題和回報、管理者頁 |
 | `app/photo.js` | 照片裁切和縮小、找紅圈 |
 | `app/main.js` | 所有頁面和操作。每日激勵詞也在這裡，423 句 |
 | `app/style.css`、`app/art.js` | 畫面和圖示 |
 | `app/scan.js`、`app/correction.js`、`app/expedition.js`、`app/return.js`、`app/worksheet.js`、`app/paper-pdf.js` | 4.4 到 4.7 的讀題、訂正、開車任務、回訪、試卷 |
 | `app/opening.js`、`app/prologue/` | 第零章片頭和 NOVA。原始檔在 `src/prologue/` |
 | `app/world.js` | **你做的星際拓荒**，由 `src/genesis/build.cjs` 產生。介面不變：`World.ok()`、`World.start(host,state,opt)` |
-| `cloud/` | 雲端的規則（`rules.sql`）和兩個伺服器程式。由 Claude 維護 |
-| `tests/` | `merge.cjs`、`retire.cjs`、`cloud.cjs`。最後一個需要 Postgres 和 Deno |
+| `cloud/` | 雲端的規則（`rules.sql`、`ai-management.sql`、`bank.sql`）和三個伺服器程式。由 Claude 維護 |
+| `tests/` | `merge.cjs`、`retire.cjs`、`cloud.cjs`、`bank.cjs`。最後兩個需要 Postgres 和 Deno |
 | `look.html` | 風格比較頁，用示範資料。`app/world-model.js`、`world-real.js`、`world-nova.js` 只給這頁用 |
 
 ## 交出來之前請確認
@@ -122,7 +134,7 @@ GPT 製作，Claude 修正。說明在 [docs/會員AI權限管理中心.md](docs
 - 救援碼和等待畫面要登入才看得到，請用假資料（例如 `ABCD-2345-EFGH-6789`）叫出來看，交件前把測試用的程式拿掉。
 - iPhone Safari 直向和橫向都能用，按鈕至少 44px，字不要太小。
 - 第一次打開、按跳過、關掉再開、換到「減少動態」，都走得通。
-- 從 4.8.0 版更新上來，原本的題目和進度都在。
+- 從 4.8.1 版更新上來，原本的題目和進度都在。
 - 訪客仍可以存照片、練習、開車、備份。
 - 中斷網路後重新打開，除了 AI 和家庭連結以外都能用。
 - 開場加上的檔案合計不超過 3 MB。

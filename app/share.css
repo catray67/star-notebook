@@ -1,0 +1,27 @@
+/* The original page photo, the sharing choice and the owner's view of the shared bank. */
+.pageLine{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:12px;font-size:15px;color:var(--muted)}
+.pageLine .link{padding:8px 2px;min-height:44px}
+.paperTip{line-height:1.7}
+.paperTip .link{padding:6px 4px;min-height:40px;margin-left:4px}
+.switchLine{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;width:100%;text-align:left;padding:14px;margin-top:14px;border:1px solid var(--line);border-radius:14px;background:white;color:var(--ink)}
+.switchLine i{position:relative;width:48px;height:28px;border-radius:28px;background:#a9afc4;transition:background .15s}
+.switchLine i:after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:white;transition:transform .15s}
+.switchLine[aria-pressed=true] i{background:var(--accent)}
+.switchLine[aria-pressed=true] i:after{transform:translateX(20px)}
+.switchLine strong,.switchLine small{display:block}
+.switchLine small{font-size:14px;font-weight:500;color:var(--muted);margin-top:2px}
+.shareAsk{text-align:left;line-height:1.7}
+.shareAsk p{margin-top:12px}
+.shareAsk ul{margin:12px 0 0;padding:14px 16px;background:#f3f4fc;border-radius:12px;list-style:none;display:grid;gap:8px}
+.bankText{font-size:16px;line-height:1.75;color:var(--ink);overflow-wrap:anywhere;margin-top:10px}
+.bankOptions{list-style:none;margin:12px 0;padding:0;display:grid;gap:8px}
+.bankOptions li{display:grid;grid-template-columns:24px 1fr;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+.bankOptions .right{background:#e8f6ee;border-color:#9ad0b0}
+.bankLook .familyTag.waiting{background:#fff1d9;color:#80511e}
+.bankUnits{list-style:none;margin:8px 0 0;padding:0}
+.bankUnits li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
+.bankUnits small{margin-left:8px;color:var(--muted)}
+.bankUnits li>span:last-child{white-space:nowrap;color:var(--muted)}
+.familyPage>[data-family=bankAdmin]{margin-top:12px}
+@media (prefers-reduced-motion:reduce){.switchLine i,.switchLine i:after{transition:none}}
+.minePage .card>h2+p{margin-top:8px}

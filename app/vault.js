@@ -197,9 +197,10 @@ const Vault=(()=>{
       !list(exam.subs,sub)||!exam.subs.length)throw Error(invalid);
     const word=x=>typeof x==='string'&&x.length<20000;
     const goodDoc=d=>[d.no,d.passage,d.stem,d.told].every(word)&&['choice','multi','blank','work'].includes(d.kind)&&
-      list(d.options,o=>word(o.key)&&word(o.text))&&(d.page===''||imageID(d.page))&&typeof d.ai==='boolean';
+      list(d.options,o=>word(o.key)&&word(o.text))&&(d.page===''||imageID(d.page))&&typeof d.ai==='boolean'&&(d.was===undefined||d.was===''||imageID(d.was));
     const goodMore=m=>m===undefined||word(m.concept)&&word(m.other)&&list(m.hints,word)&&
       list(m.vs,v=>[v.passage,v.stem,v.text].every(word)&&opt(v.seen)&&list(v.options,o=>word(o.key)&&word(o.text)));
+    const goodCard=c=>c===undefined||[c.unit,c.concept,c.skill,c.trap].every(x=>word(x)&&x.length<=60)&&[1,2,3].includes(c.level)&&(opt(c.sent)||c.sent==='no');
     const w=s.world;
     if(w&&(![w.mat,w.xp,w.rp,w.bank,w.used,w.runs].every(n=>Number.isSafeInteger(n)&&n>=0)||!w.own||!Object.entries(w.own).every(([k,d])=>Core.goods[k]&&date(d))||!/^#[0-9a-f]{6}$/.test(w.color)||!Number.isFinite(w.best)||!opt(w.playDay)||
       w.trips!==undefined&&!(w.trips&&Object.entries(w.trips).every(([k,n])=>/^[a-z]{1,12}$/.test(k)&&Number.isSafeInteger(n)&&n>=0))||
@@ -213,7 +214,7 @@ const Vault=(()=>{
         !Number.isInteger(q.step)||q.step<0||q.step>Core.ladder(q).length||
         !Number.isInteger(q.misses)||q.misses<0||!['live','wait','archive','done','retired'].includes(q.track)||
         typeof q.text!=='string'||typeof q.exam!=='boolean'||!['','缺少答案','照片不清楚','答案不對','其他','AI 解題中','答案要確認'].includes(q.issue)||
-        !list(q.imgs,imageID)||(q.doc?!goodDoc(q.doc)||!goodMore(q.more):!q.imgs.length)||!list(q.answers,imageID)||(!q.issue&&!Core.hasAnswer(q)))throw Error(invalid);
+        !list(q.imgs,imageID)||(q.doc?!goodDoc(q.doc)||!goodMore(q.more)||!goodCard(q.card):!q.imgs.length)||!list(q.answers,imageID)||(!q.issue&&!Core.hasAnswer(q)))throw Error(invalid);
       ids.add(q.id);
     }
     if(!list(s.history,h=>ids.has(h.id)&&sub(h.sub)&&date(h.day)&&Core.rates.includes(h.rate))||
