@@ -2184,11 +2184,13 @@
     await Promise.race([register(),new Promise((_,reject)=>setTimeout(reject,12000))]);
   }
   async function init(){
-    if(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1'){
+    const online=location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1';
+    const newcomer=online&&!navigator.serviceWorker?.controller;
+    if(online){
       const link=document.createElement('link');
       link.rel='manifest';link.href='app/offline.webmanifest';document.head.append(link);
       // Open right away. Offline files are prepared in the background.
-      prepareOffline().catch(()=>{});
+      if(!newcomer)prepareOffline().catch(()=>{});
     }
     if(chatApp)return leaveChatApp();
     try{
@@ -2234,6 +2236,9 @@
     }catch(e){
       console.error(e);Report.log('打不開錯題本：'+e.message);
       gate('無法打開本機錯題本','沒有清除任何資料。請用一般的 Chrome 或 Edge 視窗打開，並確認裝置還有空間。');
+    }finally{
+      // On a first visit the film goes first. The offline files are 4 MB and would hold it up.
+      if(newcomer)Promise.race([Opening.loading,new Promise(done=>setTimeout(done,20000))]).then(prepareOffline).catch(()=>{});
     }
   }
   init();

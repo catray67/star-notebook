@@ -1,186 +1,212 @@
 'use strict';
-// Chapter zero is a presentation. Neither replay nor skip can finish a question.
+// The host still owns the existing "seen" flag and all notebook actions.
 const Opening=(()=>{
-  const lines=[
- [1.84,4.11,'弧光灣，測繪完成。'],
- [4.14,7.34,'嗨，我是 NOVA，你的 AI 夥伴。'],
- [7.37,10.47,'你看，兩條航線從這裡分開了。'],
- [10.48,13.21,'寫錯的題目，也能這樣找線索。'],
- [13.22,15.18,'我也會看錯喔。'],
- [15.25,19.5,'哪道錯題，會點亮第一盞燈？']
-];
-  const cues=[
-    [0,2.5,'西元 2187 年　地球・弧光灣'],
-    [2.5,5,'遠方的船，看得見我們嗎？'],
-    [5,8,'訂正第一題，引導運輸艙降落。'],
-    [8,10,'星域創世紀　從錯題出發，打造你的文明。'],
-    ...lines.map(([a,b,txt])=>[10+a,10+b,'NOVA　'+txt])
+  const shots=[
+    [0,'弧光灣，還沒有一盞燈。','你是第一位開墾員。','bay'],
+    [4,'補給船來了，','卻看不見降落的地方。','search'],
+    [7,'你把一道寫錯的題目，','弄懂了。','solved'],
+    [12,'第一盞燈亮了，','船也降落了。','arrival'],
+    [16,'每弄懂一題，','這裡就更像家。','home']
   ];
-  const motion=matchMedia('(prefers-reduced-motion: reduce)');
-  let maps,active=false;
-  function loadSurfaces(){
-    if(!maps)maps=new Promise((resolve,reject)=>{
-      const script=document.createElement('script');
-      script.src='app/prologue/surfaces.js';
-      script.onload=()=>resolve(window.ChapterSurfaces);
-      script.onerror=()=>{maps=null;reject(Error('surfaces'));};
-      document.head.append(script);
-    });
-    return maps;
-  }
+  const titleAt=19, motion=matchMedia('(prefers-reduced-motion: reduce)');
+  let active=false,replayRequested=false,loading=null;
+  // The existing "replay" action and automatic first visit call the same show().
+  document.addEventListener('click',event=>{
+    if(event.target.closest?.('[data-a="replay"]'))replayRequested=true;
+  },true);
+
   function show(loadWorld,onClose){
     if(active)return;
+    const replay=replayRequested;
+    replayRequested=false;
     const box=document.createElement('dialog');
     box.className='chapter';
-    box.setAttribute('aria-label','星域創世紀｜AI 錯題本　第零章');
+    box.setAttribute('aria-label','弧光灣片頭');
     box.innerHTML=`
-      <div class="film orbit" aria-hidden="true"><canvas></canvas><canvas></canvas></div>
-      <section class="preface titleCard">
-        <div class="openingLabel"><i></i>AI 智慧錯題本<i></i></div>
-        <h1>星域創世紀</h1>
-        <p>從錯題出發<br><strong>打造新文明</strong></p>
-      </section>
-      <section class="preface storyCard" hidden>
-        <div class="openingLabel"><i></i>第零章　創世計畫<i></i></div>
-        <p>月球是荒地，火星也是荒地。<br>人類還沒有第二個家。</p>
-        <p>創世計畫的第一課，<br>是把腳下這片荒地變成家。</p>
-      </section>
-      <div class="filmControls">
-        <button type="button" class="sound">開聲播放</button>
-        <button type="button" class="hold">暫停</button>
-        <button type="button" class="skip" autofocus>略過 <span aria-hidden="true">›</span></button>
-      </div>
-      <div class="filmCaption" aria-live="polite" aria-atomic="true"></div>
-      <audio preload="none" src="app/prologue/nova-c.mp3"></audio>`;
-    const [screen,hud]=box.querySelectorAll('canvas');
-    const film=box.querySelector('.film');
-    const title=box.querySelector('.titleCard'),story=box.querySelector('.storyCard');
-    const audio=box.querySelector('audio'),caption=box.querySelector('.filmCaption');
-    const hold=box.querySelector('.hold'),sound=box.querySelector('.sound'),skip=box.querySelector('.skip');
-    let done=false,paused=false,stage=null,ready=false,frame=0,previous=performance.now();
-    let t=-7.5,lastPaint=-99,lastCue=null,voice=false,pending=false,playId=0;
+      <div class="film" aria-hidden="true"></div>
+      <div class="filmCaption" role="status" aria-atomic="true"></div>
+      <button type="button" class="advance" aria-label="下一幕" autofocus></button>
+      <button type="button" class="skip">略過 <span aria-hidden="true">›</span></button>
+      <section class="titleCard" hidden>
+        <header><h1>星域創世紀</h1><p>從錯題出發，打造你的文明。</p></header>
+        <div class="openingActions">${replay?'<button type="button">回首頁</button>':
+          '<button type="button" data-start="go:add">存第一題</button><button type="button" data-start="demo">先試 3 題</button>'}</div>
+      </section>`;
+    const pick=s=>box.querySelector(s);
+    const film=pick('.film'),caption=pick('.filmCaption'),card=pick('.titleCard');
+    const advance=pick('.advance'),skip=pick('.skip');
+    const events=new AbortController();
+    const listen=(el,key,fn)=>el.addEventListener(key,fn,{signal:events.signal});
+    let closed=false,paused=false,still=motion.matches,wide,posters=[];
+    let t=0,previous=performance.now(),raf=0,idx=-1,lastPaint=-1;
+    let stage=null,live=false,generation=0;
+    const opened=performance.now();
     document.body.append(box);
     box.showModal();
     active=true;
     document.body.classList.add('watching');
-    const controller=new AbortController();
-    const listen=(target,event,fn)=>target.addEventListener(event,fn,{signal:controller.signal});
-    function unmount(){
-      ready=false;
-      stage?.dispose();
-      stage=null;
+
+    function release(){
+      ++generation;
+      const old=stage;
+      stage=null;live=false;
       film.classList.remove('rendered');
+      film.querySelectorAll('canvas').forEach(node=>node.remove());
+      old?.dispose();
     }
     function leave(){
-      if(done)return;
-      done=true;active=false;
-      controller.abort();playId++;cancelAnimationFrame(frame);
-      audio.pause();audio.removeAttribute('src');audio.load();
-      unmount();box.close();box.remove();
+      if(closed)return;
+      closed=true;active=false;
+      events.abort();
+      cancelAnimationFrame(raf);
+      release();
+      box.close();box.remove();
       document.body.classList.remove('watching');
       onClose();
     }
-    function draw(force=false){
-      if(done)return;
-      // Share the original silent lead-in so the voice cues and skip time stay unchanged.
-      title.hidden=t>=-4.5;
-      story.hidden=t< -4.5||t>=0;
-      if(t<0){
-        if(ready&&(force||lastPaint< -50)){
-          stage.frame(0);lastPaint=t;film.classList.add('rendered');hud.hidden=true;
-        }
-        return;
-      }
-      hud.hidden=false;
-      box.classList.add('playing');
-      film.classList.toggle('orbit',t<2.5);
-      film.classList.toggle('withNova',t>=10);
-      const cue=cues.find(([a,b])=>a<=t&&t<b);
-      if(cue!==lastCue||force){
-        caption.textContent=cue?.[2]||'';
-        lastCue=cue;
-      }
-      if(ready&&(force||t-lastPaint>=1/30)){
-        try{stage.frame(t);lastPaint=t;film.classList.add('rendered');}
-        catch{unmount();}
-      }
+    function useStills(){
+      still=true;
+      release();
     }
+    function picture(name){
+      const img=new Image();
+      img.alt='';
+      img.src='app/prologue/'+name+((wide&&name!=='pencil')?'-wide':'')+'.webp';
+      return img;
+    }
+    // The stills run from the start and nothing waits for the moving picture. When it
+    // is ready within two seconds it takes over at once. On an ordinary phone line it
+    // comes later, and then it joins at the next cut, so the picture never jumps.
     async function mount(){
-      if(done||motion.matches)return;
+      const id=generation,deadline=performance.now()+2000;
       try{
-        const W=await loadWorld();
-        if(done||motion.matches)return;
-        const surfaces=await loadSurfaces();
-        if(done||motion.matches)return;
-        stage=W.prologue(screen,hud,surfaces);
-        await stage.init();
-        if(done||motion.matches){unmount();return;}
-        ready=true;draw(true);
-      }catch{unmount();}
+        const images={bay:posters[0],page:picture('page'),beacon:picture('beacon'),
+          pencil:picture('pencil'),home:posters[4]};
+        const [world]=await Promise.all([loadWorld(),...Object.values(images).map(img=>img.decode())]);
+        if(id!==generation)return;
+        const built=performance.now();
+        const screen=document.createElement('canvas'),hud=document.createElement('canvas');
+        film.append(screen,hud);
+        listen(screen,'webglcontextlost',()=>{if(id===generation)useStills();});
+        stage=world.prologue(screen,hud,images);
+        // Drawing one hidden frame now prepares the graphics before the cut.
+        const late=performance.now()>=deadline;
+        stage.frame(late?shots[idx+1]?.[0]??t:t);
+        if(performance.now()-built>2000)return useStills();
+        if(!late)join();
+      }catch{if(id===generation)useStills();}
     }
-    function label(){
-      sound.textContent=voice?'靜音':t<0?'開聲播放':'開啟聲音';
-      hold.textContent=paused?'繼續':'暫停';
+    function join(){
+      live=true;
+      film.classList.add('rendered');
     }
-    // A denied autoplay request must never block the film. The same clock runs
-    // the subtitled cut until an explicit gesture starts the original C track.
-    function playAudio(){
-      if(done||pending)return;
-      const id=++playId;
-      pending=true;
-      if(audio.readyState>=1)audio.currentTime=Math.max(0,t);
-      audio.play().then(()=>{
-        if(done||id!==playId)return;
-        pending=false;voice=true;
-        if(Math.abs(audio.currentTime-t)>.28)audio.currentTime=Math.max(0,t);
-        label();
-      }).catch(()=>{
-        if(done||id!==playId)return;
-        pending=false;voice=false;label();
-      });
+    function fit(){
+      const w=box.clientWidth,h=box.clientHeight;
+      if(!w||!h)return;
+      const landscape=w/h>=1;
+      // Limit cropping to the outer margins of each camera; the entire
+      // equation, moon, pencil tip and landing legs stay inside the gate.
+      const ratio=landscape?1672/941:941/1672;
+      const fh=Math.min(h*(landscape?1.09:1.12),w/ratio*(landscape?1.64:1.075));
+      const fw=fh*ratio;
+      film.style.width=fw+'px';film.style.height=fh+'px';
+      film.style.top=Math.min(0,(h-fh)*.45)+Math.max(0,(h-fh)*.32)+'px';
+      film.classList.toggle('sideFade',fw<w-.5);
+      film.classList.toggle('skyFade',fh<h-.5);
+      if(wide!==landscape){
+        wide=landscape;
+        release();
+        posters=shots.map((shot,i)=>{
+          const img=picture(shot[3]);
+          img.hidden=i!==Math.max(0,idx);
+          if(i===0)img.fetchPriority='high';
+          return img;
+        });
+        film.replaceChildren(...posters);
+        if(!still&&t<titleAt)loading=mount();
+      }
+      draw(true);
+    }
+    function finish(){
+      if(!card.hidden)return;
+      cancelAnimationFrame(raf);
+      release();
+      caption.hidden=advance.hidden=skip.hidden=true;
+      caption.textContent='';
+      card.hidden=false;
+      card.querySelector('button').focus({preventScroll:true});
+    }
+    function draw(force=false){
+      let i=0;
+      while(i+1<shots.length&&shots[i+1][0]<=t)i++;
+      if(i!==idx||force){
+        if(stage&&!live&&i!==idx)join();
+        idx=i;
+        box.dataset.shot=String(i+1);
+        posters.forEach((img,k)=>{img.hidden=i!==k;});
+        if(t<titleAt)caption.replaceChildren(shots[i][1],document.createElement('br'),shots[i][2]);
+      }
+      if(t>=titleAt){finish();return;}
+      // Each complete sentence holds for at least 2.6s, then leaves before
+      // the next one. No compositing text into the artwork.
+      const until=(shots[i+1]?.[0]??titleAt)-t;
+      caption.style.opacity=still?'1':String(Math.min(1,Math.max(0,(until-.07)/.23)));
+      if(live&&(force||t-lastPaint>=1/32)){
+        try{stage.frame(t);lastPaint=t;}
+        catch{useStills();}
+      }
     }
     function tick(now){
-      if(done||paused)return;
-      const dt=Math.max(0,(now-previous)/1000);
+      if(closed||paused)return;
+      // The story waits for its first picture, but never for more than four seconds.
+      if(t===0&&!posters[0].complete&&now-opened<4000)previous=now;
+      t=Math.min(titleAt,t+Math.max(0,now-previous)*.001);
       previous=now;
-      if(t<0){
-        t+=dt;
-        if(t>=0){t=0;playAudio();label();}
-      }else if(voice&&!audio.paused&&audio.readyState>=2){
-        t=audio.currentTime;
-      }else t+=dt;
-      if(t>=29){leave();return;}
       draw();
-      frame=requestAnimationFrame(tick);
+      if(t<titleAt)raf=requestAnimationFrame(tick);
+    }
+    function next(){
+      if(t>=titleAt)return;
+      t=shots[idx+1]?.[0]??titleAt;
+      previous=performance.now();
+      draw(true);
     }
     function pause(){
-      if(paused||done)return;
-      paused=true;cancelAnimationFrame(frame);playId++;pending=false;audio.pause();label();
+      paused=true;cancelAnimationFrame(raf);
     }
     function resume(){
-      if(!paused||done)return;
-      paused=false;
-      if(voice&&t>=0)playAudio();
-      previous=performance.now();frame=requestAnimationFrame(tick);label();
+      if(!paused||document.hidden||closed||t>=titleAt)return;
+      paused=false;previous=performance.now();
+      raf=requestAnimationFrame(tick);
     }
-    sound.onclick=()=>{
-      if(voice){playId++;voice=pending=false;audio.pause();label();return;}
-      if(t<0){t=0;draw(true);}
-      playAudio();resume();label();
-    };
-    hold.onclick=()=>paused?resume():pause();
-    skip.onclick=leave;
+    listen(advance,'click',next);
+    listen(skip,'click',leave);
+    listen(card,'click',e=>{
+      const button=e.target.closest('button');
+      if(!button)return;
+      const action=button.dataset.start;
+      leave();
+      // Use the host's ordinary controls, including all access checks and
+      // the existing sample-question flow. No storage reads or writes.
+      if(action){
+        const selector='[data-a="'+action+'"]';
+        (document.querySelector('#app .firstActions '+selector)||document.querySelector('#app '+selector))?.click();
+      }
+    });
     listen(box,'cancel',e=>{e.preventDefault();leave();});
-    listen(audio,'ended',leave);
-    listen(audio,'error',()=>{voice=pending=false;label();});
-    listen(document,'visibilitychange',()=>{if(document.hidden)pause();});
+    listen(box,'pointerdown',()=>box.classList.remove('usingKeys'));
+    listen(box,'keydown',e=>{
+      box.classList.add('usingKeys');
+      if(e.key==='ArrowRight'&&!e.repeat){e.preventDefault();next();}
+    });
+    listen(document,'visibilitychange',()=>document.hidden?pause():resume());
     listen(window,'pagehide',pause);
-    listen(window,'resize',()=>draw(true));
-    listen(motion,'change',()=>{if(motion.matches){unmount();draw(true);}});
-    listen(screen,'webglcontextlost',()=>{if(!done&&ready){unmount();draw(true);}});
-    frame=requestAnimationFrame(tick);
+    listen(window,'pageshow',resume);
+    listen(window,'resize',fit);
+    listen(motion,'change',()=>{if(motion.matches){useStills();draw(true);}});
+    fit();
+    raf=requestAnimationFrame(tick);
     if(document.hidden)pause();
-    mount();
   }
-  return {show,lines,get active(){return active;}};
+  return {show,get active(){return active;},get loading(){return loading;}};
 })();
