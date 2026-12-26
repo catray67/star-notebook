@@ -1,6 +1,6 @@
 'use strict';
 // These views present the existing scan draft. Only the notebook writes to storage.
-function createScanUI({btn,ib,image,esc,typed,instructionField}){
+function createScanUI({btn,ib,image,esc,typed,instructionField,picker}){
   const {icon}=Art;
   const steps=['照片','讀題','確認'];
   function top(step,title){
@@ -126,8 +126,8 @@ function createScanUI({btn,ib,image,esc,typed,instructionField}){
         ${x.figs.length?btn('noFigure:'+i,'拿掉圖','plain','trash'):''}
         ${btn('toggleItem:'+i,'略過這題','plain')}
       </div>
+      ${picker(x,String(i))}
       <div class="why">
-        <label class="scanSubject">科目<select data-sub="${i}" aria-label="科目">${Core.subjects.map(t=>`<option ${t===x.sub?'selected':''}>${t}</option>`).join('')}</select></label>
         <span>為什麼錯？</span>
         <div class="choices" role="group" aria-label="為什麼錯">${Core.reasons.map(r=>btn('itemWhy:'+i+':'+r,r,x.why===r?'chosen':'','',`aria-pressed="${x.why===r}"`)).join('')}</div>
       </div>
@@ -143,7 +143,7 @@ function createScanUI({btn,ib,image,esc,typed,instructionField}){
       ${top(2,'確認錯題')}
       <div class="reviewNote">
         <strong>${n?`讀到 ${list.length} 題${summary}`:'已略過所有題目'}</strong>
-        <p>${n?'核對題號、文字和科目。存好後，AI 會寫解析。':'按「放回這題」就能重新選取。'}</p>
+        <p>${n?'請核對題號、文字和分類。可先存到待分類，稍後再整理。':'按「放回這題」就能重新選取。'}</p>
       </div>
       ${failed.length?`<div class="retryStrip" role="status"><div><strong>${which}沒讀到題目</strong><p>先補讀，或只存已選的題目。沒讀到的照片不會一起存。</p></div>
         ${btn('retryPhotos','補讀','soft','rotate')}</div>`:''}
