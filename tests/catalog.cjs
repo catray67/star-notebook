@@ -26,6 +26,20 @@ const sync=(base,m,t)=>M.compose(m,M.merge(base?M.split(base):M.none(),M.split(m
  assert.throws(()=>L.tags(['x'.repeat(33)],true));
 }
 {
+ // The first questions of a new notebook: a usual subject is made on saving, with the key that the shared bank knows.
+ const s=blank(),hit={subject:'數學',topic:'畢氏定理',confident:true,complete:true,keywords:[]},got=L.classify(s,hit);
+ assert.deepEqual([got.sub,got.folder,L.full(s,got.folder),s.shelf.nodes.length],['數學','數學','數學',0]);
+ for(const x of [{confident:false},{complete:false},{subject:'Biology'},{subject:''}])assert.equal(L.classify(s,{...hit,...x}).folder,L.inbox);
+ C.save(s,day,{text:'',sub:got.sub,folder:got.folder,labels:got.labels,aiClass:got.aiClass,imgs:[img],answers:[],exam:true,why:'不會'});
+ L.refresh(s);L.validate(s);assert.deepEqual(L.keys(s.settings),['數學']);assert.deepEqual(s.settings.exam.subs,['數學']);
+ L.edit(s,'數學','archive');assert.equal(L.classify(s,hit).folder,L.inbox);L.edit(s,'數學','archive');
+ L.edit(s,'數學','name','算數');assert.equal(L.classify(s,hit).folder,L.inbox);
+ const t=blank();assert.equal(L.addPath(t,'',['英文','文法']).startsWith('f'),true);assert.ok(L.find(t,'英文'));assert.equal(L.classify(t,{...hit,subject:'英文',topic:'文法'}).folder,L.byName(t,'英文','文法').id);
+ const u=blank();C.save(u,day,{text:'',sub:'數學',folder:'數學',imgs:['b'.repeat(32)],answers:[],exam:true,why:'不會'});L.refresh(u);
+ const w=blank();C.save(w,day,{text:'',sub:'數學',folder:'數學',imgs:['c'.repeat(32)],answers:[],exam:true,why:'不會'});L.refresh(w);
+ const both=sync(null,u,w);assert.equal(both.qs.length,2);assert.equal(both.shelf.nodes.filter(n=>n.name==='數學').length,1,'two new devices make one folder');
+}
+{
  const s=seed(),before=C.copy(s);L.init(s);L.init(s);L.validate(s);
  assert.deepEqual([s.qs,s.history,s.settings.exam],[before.qs,before.history,before.settings.exam]);
  const top=L.add(s,'','算術');L.edit(s,'數學','move',top);L.refresh(s);

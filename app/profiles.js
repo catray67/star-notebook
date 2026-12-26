@@ -2,7 +2,7 @@
 // Who is using this device, and which notebook here belongs to them.
 // Members sign in to the cloud. A guest, or an old account made on this device
 // only, keeps a notebook here until its owner takes it into a membership.
-function createProfiles(database,readBook,packBook){
+function createProfiles(database,readBook,packBook,steady){
   const directory='local:profiles:1';
   const sessionKey=navigator.webdriver&&window.__WQ_TEST__?'star-session-test':'star-session';
   const bytes=n=>crypto.getRandomValues(new Uint8Array(n));
@@ -33,7 +33,7 @@ function createProfiles(database,readBook,packBook){
     return active;
   }
   function update(fn,write=false){
-    return new Promise((resolve,reject)=>{
+    return steady(()=>new Promise((resolve,reject)=>{
       const tx=database().transaction('book',write?'readwrite':'readonly');
       let result,failed;
       const req=readDir(tx);
@@ -46,7 +46,7 @@ function createProfiles(database,readBook,packBook){
       };
       tx.oncomplete=()=>resolve(result);
       tx.onabort=()=>reject(failed||tx.error||Error('本機資料尚未儲存。'));
-    });
+    }));
   }
   // Reject a stale tab after its notebook has moved to an account.
   function guard(tx){
@@ -131,7 +131,7 @@ function createProfiles(database,readBook,packBook){
   function wipe(){
     const own=k=>typeof k==='string'&&(slot?k.startsWith(slot):!k.includes('/')&&!k.startsWith('local:'));
     const id=active.id;
-    return new Promise((ok,no)=>{
+    return steady(()=>new Promise((ok,no)=>{
       const tx=database().transaction(['book','images'],'readwrite'),book=tx.objectStore('book');
       for(const store of [book,tx.objectStore('images')]){
         const req=store.getAllKeys();
@@ -145,7 +145,7 @@ function createProfiles(database,readBook,packBook){
         book.put(d,directory);
       };
       tx.oncomplete=()=>ok();tx.onabort=()=>no(tx.error);
-    });
+    }));
   }
   async function logout(visit=false,clear=false){
     if(['student','parent'].includes(active?.role)){

@@ -1,17 +1,32 @@
 'use strict';
 const Vault=(()=>{
-  let db;
-  const profiles=createProfiles(()=>db,readBook,packBook);
+  let db,asleep=false,linking=null;
+  // An iPhone can cut the connection to its own store while another app is in front. Nothing was
+  // written then, so connect again and repeat the step. A page that let go on purpose is about to
+  // start again: it only goes on by itself when that did not happen.
+  async function steady(step){
+    if(asleep){
+      if(document.hidden)await new Promise(r=>document.addEventListener('visibilitychange',r,{once:true}));
+      await new Promise(r=>setTimeout(r,4000));
+    }
+    try{return await step();}
+    catch(e){
+      if(e?.name!=='InvalidStateError'&&!(e?.name==='UnknownError'&&/connection|server/i.test(e.message)))throw e;
+      await (linking||=link().finally(()=>{linking=null;}));
+      return step();
+    }
+  }
+  const profiles=createProfiles(()=>db,readBook,packBook,steady);
   const conflict='另一個視窗已有新進度。請關閉這一頁，再重新開啟錯題本。';
   const invalid='這個備份不完整或格式不對，原本的資料沒有被覆蓋。';
   const photos=s=>[...new Set(s.qs.flatMap(q=>q.imgs.concat(q.answers||[],q.doc?.page||[])))];
-  const get=(store,key)=>new Promise((ok,no)=>{
+  const get=(store,key)=>steady(()=>new Promise((ok,no)=>{
     const tx=db.transaction(store==='book'?['book']:['book',store]);
     profiles.guard(tx);
     const req=tx.objectStore(store).get(key);
     tx.oncomplete=()=>ok(req.result);
     tx.onabort=()=>no(tx.error||Error(conflict));
-  });
+  }));
   const imageName=id=>{if(typeof id!=='string'||id.includes('/'))throw Error(invalid);return profiles.scope()+id;};
   const localPhoto=id=>get('images',imageName(id));
   // A photo added on another device is fetched once, then kept here.
@@ -19,28 +34,28 @@ const Vault=(()=>{
     const here=await localPhoto(id),who=profiles.current();
     if(here||who.role!=='student')return here;
     const blob=await Cloud.getPhoto(who.id,id);
-    if(blob)await new Promise((ok,no)=>{
+    if(blob)await steady(()=>new Promise((ok,no)=>{
       const tx=db.transaction(['book','images'],'readwrite');
       profiles.guard(tx);
       tx.objectStore('images').put(blob,imageName(id));
       tx.oncomplete=()=>ok();tx.onabort=()=>no(tx.error||Error('裝置空間不足，照片沒有存下來。'));
-    });
+    }));
     return blob||undefined;
   }
-  const missing=ids=>new Promise((ok,no)=>{
+  const missing=ids=>steady(()=>new Promise((ok,no)=>{
     const tx=db.transaction(['book','images']),store=tx.objectStore('images'),out=[];
     profiles.guard(tx);
     for(const id of ids){const req=store.getKey(imageName(id));req.onsuccess=()=>{if(req.result===undefined)out.push(id);};}
     tx.oncomplete=()=>ok(out);tx.onabort=()=>no(tx.error);
-  });
+  }));
   // Small records beside the question book: the AI settings and a page being read.
-  const note=(key,value)=>value===undefined?get('book',profiles.scope()+'note:'+key):new Promise((ok,no)=>{
+  const note=(key,value)=>value===undefined?get('book',profiles.scope()+'note:'+key):steady(()=>new Promise((ok,no)=>{
     const prefix=profiles.scope();
     const tx=db.transaction('book','readwrite'),store=tx.objectStore('book');
     profiles.guard(tx);
     if(value===null)store.delete(prefix+'note:'+key);else store.put(value,prefix+'note:'+key);
     tx.oncomplete=()=>ok();tx.onabort=()=>no(tx.error);
-  });
+  }));
   function request(){
     return new Promise((ok,no)=>{
       const testing=navigator.webdriver && window.__WQ_TEST__;
@@ -54,11 +69,15 @@ const Vault=(()=>{
       req.onblocked=()=>no(Error(conflict));
     });
   }
-  async function connect() {
-    if(db)return profiles.restore();
+  async function link(){
     // Safari sometimes never answers the first request. Ask again instead of waiting forever.
-    db=await Promise.race([request(),new Promise(r=>setTimeout(r,2500)).then(()=>db||request())]);
-    db.onversionchange=()=>db.close();
+    let next;
+    next=await Promise.race([request(),new Promise(r=>setTimeout(r,2500)).then(()=>next||request())]);
+    next.onversionchange=()=>next.close();
+    db=next;asleep=false;
+  }
+  async function connect() {
+    if(!db)await link();
     return profiles.restore();
   }
   async function open(day){
@@ -67,13 +86,13 @@ const Vault=(()=>{
   }
   async function readBook(day,prefix,guard=false){
     // Read both records at the same revision, even if two windows are open.
-    const [book,answerKey]=await new Promise((ok,no)=>{
+    const [book,answerKey]=await steady(()=>new Promise((ok,no)=>{
       const tx=db.transaction('book'),store=tx.objectStore('book');
       if(guard)profiles.guard(tx);
       const main=store.get(prefix+'current'),answers=store.get(prefix+'answerKey');
       tx.oncomplete=()=>ok([main.result,answers.result]);
       tx.onabort=()=>no(tx.error);
-    });
+    }));
     if(!book)return Core.fresh(day);
     if(book.version!==1)throw Error('請使用新版錯題本。');
     if(book.separate){
@@ -92,7 +111,7 @@ const Vault=(()=>{
   const draftKeys=['draftQuestion','draftAnswer','draftImages'];
   const dropDraft=(store,prefix)=>draftKeys.forEach(k=>store.delete(prefix+k));
   function writeDraft(d,mediaChanged=false){
-    return new Promise((ok,no)=>{
+    return steady(()=>new Promise((ok,no)=>{
       const prefix=profiles.scope();
       const tx=db.transaction('book','readwrite'),store=tx.objectStore('book');
       profiles.guard(tx);
@@ -105,17 +124,17 @@ const Vault=(()=>{
       store.put({text,answers:ids(answers)},prefix+draftKeys[1]);
       // Do not copy the JPEGs again for every keystroke.
       if(mediaChanged)store.put(imgs.concat(answers).filter(p=>p.blob),prefix+draftKeys[2]);
-    });
+    }));
   }
   async function readDraft(){
-    const [q,a,images]=await new Promise((ok,no)=>{
+    const [q,a,images]=await steady(()=>new Promise((ok,no)=>{
       const tx=db.transaction('book'),store=tx.objectStore('book');
       const prefix=profiles.scope();
       profiles.guard(tx);
       const requests=draftKeys.map(key=>store.get(prefix+key));
       tx.oncomplete=()=>ok(requests.map(r=>r.result));
       tx.onabort=()=>no(tx.error);
-    });
+    }));
     if(!q||!a)return null;
     const media=new Map((images||[]).map(p=>[p.id,p]));
     const photo=id=>media.get(id)||{id};
@@ -124,7 +143,7 @@ const Vault=(()=>{
   // Only a successful save or restore clears the draft in the same transaction.
   // notes are written in the same step, so the shared copy and the book always agree.
   function commit(s,add=new Map(),remove=[],replace=false,clearDraft=false,notes={},renamed=new Map()){
-    return new Promise((ok,no)=>{
+    return steady(()=>new Promise((ok,no)=>{
       const prefix=profiles.scope();
       const tx=db.transaction(['book','images'],'readwrite');
       profiles.guard(tx);
@@ -160,7 +179,7 @@ const Vault=(()=>{
           head.put({rev,items},prefix+'answerKey');
         }catch(e){failure=e;tx.abort();}
       };
-    });
+    }));
   }
   async function persist(){
     try {
@@ -283,5 +302,5 @@ const Vault=(()=>{
     await profiles.check();
     return file;
   }
-  return {connect,close:()=>db?.close(),profiles,note,open,commit,writeDraft,readDraft,persist,pack,asText,unpack,validate,photo,localPhoto,missing,photos};
+  return {connect,close:()=>{asleep=true;db?.close();},profiles,note,open,commit,writeDraft,readDraft,persist,pack,asText,unpack,validate,photo,localPhoto,missing,photos};
 })();

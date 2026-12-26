@@ -60,7 +60,9 @@ const Shelf=(()=>{
     if(list.length>=500)fail('這本錯題本的資料夾已達 500 個，請先整理現有分類。');
     if(up&&(!find(s,up)||hidden(s,up)||find(s,up).into))fail('請選擇使用中的上層資料夾。');
     if(up&&path(s,up).length>=12)fail('最多可建立 12 層，請改選上一層。');
-    const n={id:forced||id(),name:nameOK(s,up,name),up,rank:(direct(s,up).at(-1)?.rank||0)+1};
+    const title=nameOK(s,up,name);
+    // The nine usual subjects keep their own key however they are made. The shared bank and older devices know that key.
+    const n={id:forced||(!up&&legacy.includes(title)&&!find(s,title)?title:id()),name:title,up,rank:(direct(s,up).at(-1)?.rank||0)+1};
     list.push(n);return n.id;
   }
   function addPath(s,up,parts){
@@ -159,6 +161,8 @@ const Shelf=(()=>{
     if(rule)return hidden(s,rule.at)?inbox:resolve(s,rule.at);
     const all=walk(s,false),by=x=>all.filter(n=>norm(n.name)===norm(x));
     const candidates=by(h.subject);
+    // A new notebook has no folders yet. Saving the question makes the folder of a usual subject, see refresh().
+    if(!candidates.length){const k=legacy.find(x=>norm(x)===norm(h.subject));return k&&!find(s,k)?k:inbox;}
     if(candidates.length!==1)return inbox;
     const main=candidates[0],units=by(h.topic).filter(n=>path(s,n.id).includes(main));
     return units.length===1?units[0].id:units.length>1?inbox:main.id;

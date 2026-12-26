@@ -357,7 +357,7 @@ begin
   if what='invite' then update private.invites set active=value>0 where code=target;
   elsif what='member' then update public.members set active=value>0 where id=target::uuid and not admin;
   elsif what='usd' then update public.members set ai_usd=least(greatest(value,0),50) where id=target::uuid;
-  elsif what='month' then update private.settings set ai_month_usd=least(greatest(value,0),500);
+  elsif what='month' then update private.settings set ai_month_usd=least(greatest(value,0),500) where id;
   else raise exception 'denied'; end if;
 end $$;
 

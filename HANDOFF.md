@@ -1,6 +1,6 @@
 # 給 GPT 的交接說明：畫面由你做，雲端和規則由 Claude 做
 
-更新：2026-12-25，版本 4.8.1。家長選了你的畫風，畫面繼續交給你。Claude 負責讀企畫、寫故事和規則、雲端帳號與同步、檢查成品，並上傳。
+更新：2026-12-27，版本 4.11.5。家長選了你的畫風，畫面繼續交給你。Claude 負責讀企畫、寫故事和規則、雲端帳號與同步、檢查成品，並上傳。
 
 - 正式網站：https://catray67.github.io/star-notebook/
 - 全部程式：https://github.com/catray67/star-notebook （ZIP：`/archive/refs/heads/main.zip`）
@@ -62,6 +62,14 @@ GPT 製作，Claude 修正。說明在 [docs/會員AI權限管理中心.md](docs
 - **公用題庫的題目**：`q.more.vs[]` 裡有 `bank` 編號的，就是公用題庫的題目。按「這題怪怪的」會先停用。
 - 新增的欄位：`q.doc.was`（刪掉的原卷編號）、`q.card`（考點）、`s.settings.dropPage`。改設定時請保留不認得的欄位。
 - `app/main.js` 新增的操作名稱：`cutPage`、`cutPages`、`keepPages`、`paperOk`、`shareAsk`、`shareNo`、`shareYes`、`oddBank`。`dropPage` 是讀題時移除照片，兩個不要混用。
+
+## 4.11.5 三個修正（Claude 製作）
+
+- **新錯題本不用先建科目**：AI 有把握，而且是常見的九科，就先顯示「存入後自動建立科目」，存題時才建立。九科不管怎麼建立，代號都是科目名稱本身，公用題庫和其他裝置才認得，請不要改成隨機代號。
+- **手機的儲存連線**：iPhone 切到別的 App 再回來，可能會切斷連線。`app/vault.js` 的 `steady()` 會重新連上，再做一次。新增讀寫本機資料的程式，請一樣包在 `steady()` 裡。
+- **資料庫的 `UPDATE` 一定要有 `WHERE`**，寫在函式裡也一樣，不然 Supabase 會拒絕。
+
+新增測試 `tests/wake.cjs`。上線前請先把新版交給 Claude 測試，再放到主線。
 
 ## 畫面的規則
 

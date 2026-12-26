@@ -58,6 +58,12 @@ const scan=async d=>{
   const file=Buffer.from(await sheet(d.p));
   const [pick]=await Promise.all([d.p.waitForEvent('filechooser'),d.click('[data-a="pickPage"]')]);await pick.setFiles({name:'a.jpg',mimeType:'image/jpeg',buffer:file});
   await d.see('[data-a="read"]');await d.click('[data-a="read"]');await d.see('[data-a="keep"]');
+  // The first time: the suggestion makes the subject and its unit, and closing without it changes nothing.
+  if(!scan.tried){
+    scan.tried=true;assert.match(await d.l('.orgPick').first().innerText(),/數學[\s\S]*存入後自動建立科目/);
+    await d.click('[data-a="org:file:0"]');await d.click('[data-a="org:adopt"]');
+    assert.deepEqual(await d.l('#orgBranch input').evaluateAll(x=>x.map(i=>i.value)),['數學','正負數的運算']);assert.equal(await d.l('#orgWhere').inputValue(),'+');await d.click('[data-a=dismiss]');
+  }
   await d.click('[data-a="keep"]');await d.see('.receipt.ready');
   await d.go('home');
 };
@@ -68,7 +74,7 @@ const a=await device('phone');await a.open();await a.skip();await a.go('mine');a
 await a.click(a.f('register'));await a.click(a.f('privacy'));assert.match(await a.l('.privacyText').innerText(),/你同意才會分享/);await a.shot('30-隱私說明');await a.click(a.f('register'));
 await a.join('小星','moon-base-7');await a.skip();await a.synced();const uid=(await sql("select id from public.members where name='小星'"))[0].id;
 await scan(a);await until(async()=>(await a.book()).qs.every(q=>q.more?.vs?.length===4),'lessons');
-let book=await a.book();assert.equal(book.qs.length,2);assert.ok(book.qs.every(q=>q.card.unit==='正負數的運算'&&q.card.sent==='no'));
+let book=await a.book();assert.equal(book.qs.length,2);assert.ok(book.qs.every(q=>q.sub==='數學'&&q.folder==='數學'));assert.deepEqual(book.shelf.nodes.map(n=>n.id),['數學'],'a new member needs no setting up');assert.ok(book.qs.every(q=>q.card.unit==='正負數的運算'&&q.card.sent==='no'));
 assert.equal((await sql('select count(*)::int n from private.bank_cards'))[0].n,0,'nothing shared');assert.ok(!world.calls.some(c=>/^bank/.test(c.name)));
 await a.see('.repair[data-a=shareAsk]');await a.fits();await a.shot('31-首頁詢問');
 await a.click('[data-a=shareAsk]');await a.see('.shareAsk');await a.shot('32-願意分享嗎');await a.click('[data-a=shareNo]');await a.p.waitForTimeout(300);

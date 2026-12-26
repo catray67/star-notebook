@@ -36,7 +36,7 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,reme
   }
   function picker(q,which){
     const s=book(),loc=L.location(s,q),ai=q.aiClass,typed=which.startsWith('q');
-    const status=ai&&!typed?(q.filed?'已指定位置':loc!==wait?'自動歸類':ai.sure?'尚無對應位置':'請確認分類'):'';
+    const status=ai&&!typed?(q.filed?'已指定位置':loc!==wait?(L.find(s,loc)?'自動歸類':'存入後自動建立科目'):ai.sure?'尚無對應位置':'請確認分類'):'';
     const title=loc===wait&&which==='draft'&&!s.shelf.nodes.length?'＋ 建立第一個科目':loc===wait?'選擇或新增科目':'更改位置';
     return `<div class="orgPick">
       <div><strong>${folderIcon}<span>${esc(L.full(s,loc))}</span></strong>
@@ -146,7 +146,8 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,reme
       cancel()+button('apply',many?'確認整理':'確認位置與標籤','primary'));
     const choose=get('orgWhere');
     choose.onchange=()=>{get('orgBranch').replaceChildren();if(choose.value==='+')deeper('',true);};
-    if(loc===wait&&!many&&!s.shelf.nodes.length){choose.value='+';choose.onchange();}
+    if(!many&&loc!==wait&&!L.find(s,loc)){choose.value='+';deeper(L.full(s,loc),true);}
+    else if(loc===wait&&!many&&!s.shelf.nodes.length){choose.value='+';choose.onchange();}
   }
   function deeper(value='',subject=false){
     const branch=get('orgBranch'),row=document.createElement('label');
@@ -207,7 +208,7 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,reme
       if(a==='adopt'){
         const h=item(target).aiClass,at=L.match(book(),{...h,sure:true});
         const sel=get('orgWhere');get('orgBranch').replaceChildren();
-        if(at!==wait){
+        if(at!==wait&&L.find(book(),at)){
           sel.value=at;
           if(h.topic&&L.norm(L.find(book(),at)?.name)===L.norm(h.subject)&&L.norm(h.subject)!==L.norm(h.topic))deeper(h.topic);
         }else{sel.value='+';deeper(h.subject,true);if(h.topic&&L.norm(h.topic)!==L.norm(h.subject))deeper(h.topic);}

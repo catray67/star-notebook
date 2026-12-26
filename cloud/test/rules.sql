@@ -226,6 +226,9 @@ select t.ok((public.bank_add('00000000-0000-4000-8000-00000000000b',t.card('畢�
 select t.ok((select count(*)=0 from information_schema.columns where table_schema='private' and table_name in('bank_cards','bank_questions') and (column_name ~ 'member|student|owner|user' or data_type='uuid')),'the bank has no place for a person');
 set role authenticated; select t.as_user('00000000-0000-4000-8000-00000000000a'); select public.share_set(false); reset role; set role service_role;
 select t.ok(public.bank_add('00000000-0000-4000-8000-00000000000a',t.card('畢氏定理','求斜邊的長'))->>'error'='denied','stopped sharing'); reset role;
+-- Supabase refuses an UPDATE or DELETE without a WHERE, also inside a function. This database does not, so look for them.
+select t.ok(not exists(select from pg_proc p, regexp_split_to_table(p.prosrc,';') st where p.pronamespace in('public'::regnamespace,'private'::regnamespace)
+  and st ~* '(^|\s)(update|delete\s+from)\s+(public|private)\.' and st !~* '\swhere\s'),'every change says which rows');
 -- leaving takes everything along
 delete from auth.users where id='00000000-0000-4000-8000-00000000000a';
 select t.ok((select count(*) from private.bank_cards)=2,'cards stay when a learner leaves');
