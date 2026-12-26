@@ -3,7 +3,7 @@
 // node tests/wake.cjs [folder of another version]
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(process.argv[2]||path.join(__dirname,'..')),mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.svg':'image/svg+xml','.webmanifest':'application/json'};
-const sv=http.createServer((q,r)=>{let p=path.join(root,decodeURIComponent(q.url.split('?')[0]));if(p.endsWith('/'))p+='index.html';fs.readFile(p,(e,b)=>{r.writeHead(e?404:200,{'Content-Type':mime[path.extname(p)]||'application/octet-stream'});r.end(b);});});
+const sv=http.createServer((q,r)=>{let p=path.join(root,decodeURIComponent(q.url.split('?')[0]));if(/[\\/]$/.test(p))p+='index.html';fs.readFile(p,(e,b)=>{r.writeHead(e?404:200,{'Content-Type':mime[path.extname(p)]||'application/octet-stream'});r.end(b);});});
 (async()=>{
 await new Promise(r=>sv.listen(0,r));const home='http://localhost:'+sv.address().port+'/';
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});

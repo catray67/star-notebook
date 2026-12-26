@@ -1,44 +1,58 @@
-// NOVA's projected survey. The signal chamber remains hollow for the whole movie.
-function plan(t){
- const a=ease(4.83,5.36,t)*(1-ease(7.71,8.18,t)),k=ease(5.48,6.42,t),draw=ease(5.76,7.08,t),m=compact();
- const z=m?Math.min(width/512,height/910):Math.min(width/1080,height/654);
- ctx.save();ctx.globalAlpha=a;
- let fade=ctx.createRadialGradient(width*.51,height*.46,0,width*.51,height*.46,Math.max(width*.57,height*.6));
- fade.addColorStop(0,'#061931b8');fade.addColorStop(.76,'#020c286c');fade.addColorStop(1,'#030d2505');ctx.fillStyle=fade;ctx.fillRect(0,0,width,height);
- ctx.translate(width*.5,height*(m?.45:.46));ctx.scale(z,z);
- let loc=m?[0,-165]:[-225,0],tower=m?[0,186]:[218,119],s=m?.68:1;
- ctx.save();ctx.translate(...loc);ctx.rotate(-.05);ctx.scale(1,.84+.16*a);
- const base=ctx.createLinearGradient(-130,-106,106,98);base.addColorStop(0,'#142e49fa');base.addColorStop(1,'#0b2d48ec');
- ctx.beginPath();ctx.roundRect(-169,-99,338,198,11);ctx.fillStyle=base;ctx.fill();
- ctx.strokeStyle='#bdf3ffd9';ctx.lineWidth=1.44;ctx.stroke();
- for(let j=0;j<6;j++)line(-167,-76+j*31,167,-76+j*31,'#7bbee62a');
- line(-105,-98,-105,98,'#fc8e826a');
- let hand='KaiTi,DFKai-SB,"Comic Sans MS","Segoe Print","Times New Roman",cursive';
- textAt('7',-135,-35,31,hand,500,'#eafaff');
- ctx.save();ctx.rotate(-.09);ctx.beginPath();ctx.ellipse(-132,-47,22,24,-.3,0,6.45*ease(5.05,5.51,t));ctx.strokeStyle='#ff907b';ctx.lineWidth=3.4;ctx.stroke();ctx.restore();
- ctx.save();ctx.transform(1,.012,-.105,1,0,0);textAt('3x + 2 = 14',25,-32,40,hand,500,'#eefaff',1.86);textAt('x = 5',-17,39,37,hand,400,'#d0edff',2);
- ctx.restore();let red=ease(5.42,5.81,t);if(red>0){line(64,18,64+28*red,18+36*red,'#ffa284',4);line(65,55,65+30*red,55-37*red,'#ffa284',4)}
- ctx.restore();
- const aqua='#8feffa',cyan='#78ddfb',lite='#d9fcff';
- ctx.save();ctx.shadowColor='#5be6ff';ctx.shadowBlur=8*z;
- let xs=m?0:-51,ys=m?-64:6,xe=m?33:190,ye=m?17:43;
- let prog=(p)=>p<.46?[xs+(m?70:89)*(p/.46),ys]:p<.72?[xs+(m?70:89),ys+(ye-ys)*(p-.46)/.26]:[xs+(m?70:89)+(xe-xs-(m?70:89))*(p-.72)/.28,ye];
- ctx.beginPath();ctx.moveTo(xs,ys);for(let j=0;j<k;j+=.02)ctx.lineTo(...prog(j));ctx.strokeStyle=cyan;ctx.lineWidth=1.65;ctx.stroke();star(...prog(k),8,whiteBlue());
- ctx.restore();
- ctx.save();ctx.globalAlpha*=Math.min(1,k*3);ctx.translate(...tower);ctx.scale(s,s);
- const ell=(y,r,w,c=cyan,start=0,end=tau)=>{ctx.beginPath();ctx.ellipse(0,y,r,r*.225,0,start,end);ctx.strokeStyle=c;ctx.lineWidth=w;ctx.stroke()};
- ctx.shadowColor='#53d4ff';ctx.shadowBlur=4*z;
- for(let i=1;i<6;i++){ell(0,i*32,1,'#76dafa79',-PI/2,-PI/2+tau*k)}
- for(let i=0;i<24;i++){let q=PI*i/12;line(37*Math.cos(q),8*Math.sin(q),172*Math.cos(q),39*Math.sin(q),'#a5edfd76');}
- ctx.save();ctx.beginPath();ctx.rect(-192,52-draw*370,384,390);ctx.clip();
- const row=[[-1,115],[-14,115],[-26,95],[-36,95],[-39,62],[-58,62],[-69,45],[-173,29],[-190,45],[-198,67],[-212,67],[-217,47],[-268,47],[-272,58],[-282,58],[-291,43],[-302,12]];
- for(let i=0;i<row.length;i++){const [y,r]=row[i];ell(y,r,1.9,i%2?aqua:lite);
-  if(i===0)continue;
-  let [v,b]=row[i-1];
-  for(let j=0;j<10;j++){let q=j*PI/5;line(Math.cos(q)*r,y+Math.sin(q)*r*.225,Math.cos(q)*b,v+Math.sin(q)*b*.225,j%5?'#75d4fca1':aqua,j%5?1:2)}
- }
- arc(0,-242,13,0,tau,lite,2);
- line(0,-302,0,-325,cyan,2);ctx.restore();
- ctx.restore();ctx.restore()
+// Nib paths live in the page's local coordinates. Each segment is one
+// pen-down gesture. A lift carries the same tip to the start of the next.
+function pagePoint(x,y){
+  return wide?[683+.735*(x-230),462+.64*(y-781+(x-230)*.088)]:[x,y];
 }
-function whiteBlue(){return '#e1ffff'}
+const gestures=[];
+function pen(from,to,points,ink='graphite'){
+  const knots=points.map(([x,y])=>new T.Vector3(x,y,0));
+  const curve=new T.CatmullRomCurve3(knots);
+  const path=curve.getSpacedPoints(Math.ceil(curve.getLength()/2)).map(p=>pagePoint(p.x,p.y));
+  // Reserve the final 0.65s of this close-up for reading the solution.
+  const beat=t=>7.41+(t-7.48)*.925;
+  gestures.push({from:beat(from),to:beat(to),path,ink});
+}
+pen(7.48,7.93,[[229,783],[310,770],[410,754],[514,738]],'red');
+// 3x = 12
+pen(8.18,8.61,[[252,892],[265,882],[284,878],[291,884],[289,898],[275,912],[268,914],[286,911],[295,920],[292,933],[276,947],[257,952],[247,948]]);
+pen(8.65,8.76,[[311,897],[323,918],[341,936]]);
+pen(8.8,8.94,[[345,892],[324,916],[303,942]]);
+pen(9.01,9.1,[[384,895],[408,890],[427,888]]);
+pen(9.14,9.23,[[384,914],[408,910],[426,908]]);
+pen(9.29,9.47,[[469,872],[485,860],[480,888],[473,920]]);
+pen(9.49,9.57,[[461,924],[488,918]]);
+pen(9.62,9.94,[[512,870],[522,860],[539,857],[546,865],[543,881],[529,898],[512,915],[531,910],[553,905]]);
+// x = 4
+pen(10.17,10.29,[[282,1053],[296,1076],[316,1094]]);
+pen(10.33,10.45,[[317,1046],[295,1072],[276,1102]]);
+pen(10.52,10.61,[[353,1058],[375,1054],[398,1050]]);
+pen(10.65,10.74,[[356,1079],[378,1075],[402,1070]]);
+pen(10.82,11.03,[[473,1008],[458,1032],[435,1064],[464,1059],[490,1053]]);
+pen(11.065,11.19,[[476,1011],[470,1047],[462,1093]]);
+pen(11.30,11.74,[[532,1064],[548,1087],[558,1106],[574,1076],[600,1036],[628,999]],'gold');
+function trace(path,n,weight,color){
+  ctx.beginPath();ctx.lineWidth=weight;ctx.strokeStyle=color;
+  ctx.moveTo(...path[0]);
+  for(let j=1;j<=n;j++)ctx.lineTo(...path[j]);
+  ctx.stroke();
+}
+function mark(path,n,ink){
+  const s=wide?.74:1;
+  if(ink==='gold'){
+    ctx.save();
+    ctx.shadowColor='#ffb324';ctx.shadowBlur=20;
+    trace(path,n,17*s,'#d88909');
+    trace(path,n,10*s,'#ffcc4d');
+    trace(path,n,3.6*s,'#fff7ab');
+    ctx.restore();
+  }else{
+    const red=ink==='red';
+    trace(path,n,s*(red?6.5:6.1),red?'#ae2328e0':'#29202abc');
+    // Tiny irregular deposits give graphite a grain on the fibrous page.
+    ctx.fillStyle=red?'#630d2375':'#16122385';
+    for(let j=0;j<n;j++){
+      const [x,y]=path[j];
+      ctx.fillRect(x+2.96*Math.sin(21*j)*s,y+2.7*Math.cos(42*j)*s,1.8*s,1.8*s);
+    }
+  }
+}

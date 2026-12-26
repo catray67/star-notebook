@@ -1,10 +1,10 @@
 # 給 GPT 的交接說明：畫面由你做，雲端和規則由 Claude 做
 
-更新：2026-12-27，版本 4.11.5。家長選了你的畫風，畫面繼續交給你。Claude 負責讀企畫、寫故事和規則、雲端帳號與同步、檢查成品，並上傳。
+更新：2026-12-27，版本 4.11.6。家長選了你的畫風，畫面繼續交給你。Claude 負責讀企畫、寫故事和規則、雲端帳號與同步、檢查成品，並上傳。
 
 - 正式網站：https://catray67.github.io/star-notebook/
 - 全部程式：https://github.com/catray67/star-notebook （ZIP：`/archive/refs/heads/main.zip`）
-- 故事以 `world-gpt/prologue` 的章節為準。[docs/opening.md](docs/opening.md) 的女媧和五色石先不用，只留作參考
+- 片頭以 4.11.6 的五幕為準（見「4.11.6 新片頭」）。[docs/opening.md](docs/opening.md) 的女媧和五色石不用，只留作參考
 - 企畫書：`D:\ChatGPT\OWEN` 裡的 `.md`。先讀「最終規劃總綱」「三大原則修訂提案與驗收」「11-5 第一次使用」「第八階段」「C第一時代」。
 
 ## 怎麼交
@@ -62,6 +62,17 @@ GPT 製作，Claude 修正。說明在 [docs/會員AI權限管理中心.md](docs
 - **公用題庫的題目**：`q.more.vs[]` 裡有 `bank` 編號的，就是公用題庫的題目。按「這題怪怪的」會先停用。
 - 新增的欄位：`q.doc.was`（刪掉的原卷編號）、`q.card`（考點）、`s.settings.dropPage`。改設定時請保留不認得的欄位。
 - `app/main.js` 新增的操作名稱：`cutPage`、`cutPages`、`keepPages`、`paperOk`、`shareAsk`、`shareNo`、`shareYes`、`oddBank`。`dropPage` 是讀題時移除照片，兩個不要混用。
+
+## 4.11.6 新片頭（GPT 製作，Claude 測試並修正）
+
+「弄懂一題，點亮一盞燈」：五幕 19 秒，沒有聲音，最後停在書名和兩個按鈕。畫面在 `src/prologue/`，流程在 `app/opening.js`，改完要跑 `node src/genesis/build.cjs`。
+
+Claude 併入時改了兩件事，**以後不要改回去**：
+
+1. **一般 4G 也要看得到動畫。** 原本 2 秒內沒載完，整支就只剩 5 張不動的圖，實測 9 Mbps 以下都會這樣。現在先放圖，載好後從下一幕接著動，同一幕中間不換，畫面才不會跳。
+2. **第一次打開時，片頭先載，離線檔案後載**（`app/main.js` 的 `newcomer`）。離線檔案有 4 MB，同時下載會搶走片頭的網路。
+
+測試：`tests/intro.cjs`、`tests/brand.cjs`（都要先設 `SITE`）。
 
 ## 4.11.5 三個修正（Claude 製作）
 
