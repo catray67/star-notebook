@@ -5,7 +5,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
   const {icon}=Art;
   const printer='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 8V3h12v5M6 18H3V8h18v10h-3M6 14h12v7H6zM16 11h2"/></svg>';
   const entry=()=>btn('paper',printer+'<span>錯題試卷</span><small>A4 列印 / PDF</small>'+icon('right',16),'paperEntry');
-  let pool=[],subjects=[],chosen=new Set(),selected=new Set(),order=[];
+  let names={},skipped=0,pool=[],subjects=[],chosen=new Set(),selected=new Set(),order=[];
   let mode='pick',amount,answers,limit,resize,serial;
   const shuffled=arr=>{
     const a=arr.slice();
@@ -32,10 +32,13 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
     }
     return picked;
   }
-  function begin(s,subject){
+  function begin(s,subject,filter){
+    names=s.settings.subjectMap||{};
     clear();
-    pool=s.qs.filter(q=>!q.issue).reverse();
-    subjects=Core.subjects.filter(k=>pool.some(q=>q.sub===k));
+    const scope=filter?s.qs.filter(filter):s.qs;
+    pool=scope.filter(q=>!q.issue).reverse();
+    skipped=scope.length-pool.length;
+    subjects=Core.catalog.keys(s.settings).filter(k=>pool.some(q=>q.sub===k));
     chosen=new Set(subjects.includes(subject)?[subject]:subjects);
     mode='pick';limit=30;amount=Math.min(10,eligible().length)||1;answers=false;
     render('worksheet');
@@ -55,7 +58,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
   };
   function choice(s){
     const picking=mode==='pick';
-    const list=eligible(),skipped=s.qs.length-pool.length;
+    const list=eligible();
     const manual=btn('paperMode:pick','自己勾選','','','aria-pressed="'+picking+'"');
     const random=btn('paperMode:mix','隨機抽題','','','aria-pressed="'+!picking+'"');
     const header=`<div class="paperHead">${btn('paperBack','錯題本','link','back')}<span>A4　·　直式</span></div>
@@ -64,7 +67,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
     return header+`<div class="paperTabs" role="group" aria-label="選題方式">${manual}${random}</div>
       <section class="paperSettings card">
         <div class="sectionline"><h2>科目 <small>可混合</small></h2>${btn('paperSubjects',chosen.size===subjects.length?'清除科目':'全選科目','link')}</div>
-        <div class="subjectChecks">${subjects.map(k=>`<button type="button" data-a="paperSubject:${k}" aria-pressed="${chosen.has(k)}">${chosen.has(k)?icon('check',16):''}${k}</button>`).join('')}</div>
+        <div class="subjectChecks">${subjects.map(k=>`<button type="button" data-a="paperSubject:${k}" aria-pressed="${chosen.has(k)}">${chosen.has(k)?icon('check',16):''}${esc(names[k]||k)}</button>`).join('')}</div>
         ${picking?'':`<label class="paperCount">想抽幾題？ <input type="number" inputmode="numeric" id="paperCount" min="1" step="1" value="${amount}" aria-describedby="drawNote"> 題</label>
           <p id="drawNote">各科輪流抽，不重複。最多可抽 ${list.length} 題。已停止出題的題目只能自己勾選。</p>`}
         <label class="keyCheck"><input id="paperKey" type="checkbox" ${answers?'checked':''}><span>另附答案頁<small>答案和解析從新的一頁開始</small></span></label>
@@ -161,7 +164,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
       q.imgs.map(photo).join('')+
       (doc?.options.length?`<div class="printOptions">${doc.options.map(o=>`<div><b>(${esc(o.key)})</b> <span>${math(o.text)}</span></div>`).join('')}</div>`:'');
     return `<section class="paperItem">
-        <div class="paperNumber"><strong>${String(i+1).padStart(2,'0')}</strong><span>${esc(q.sub)}${!key&&doc?.kind==='multi'?' · 複選':''}</span></div>
+        <div class="paperNumber"><strong>${String(i+1).padStart(2,'0')}</strong><span>${esc(names[q.sub]||q.sub)}${!key&&doc?.kind==='multi'?' · 複選':''}</span></div>
         <div class="paperContent">${body}${key?'':`<div class="writeHere${doc?.options.length?' short':''}"><span>作答</span></div>`}</div>
       </section>`;
   }
@@ -177,7 +180,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
       leaf.innerHTML=`<div class="folioTop"><strong><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="12" ry="3.2" transform="rotate(-32 12 12)"/></svg>星域創世紀</strong><span>${key?'答案卷':'試題卷'}　/　${serial}</span></div>
         <div class="paperTitle"><b>${label}</b><span>${key?'依試卷順序核對':'姓名　　　　　　　　　日期　　　　　　'}</span></div>
         <div class="paperBody"></div>
-        <div class="folioEnd"><span>${order.length} 題　·　${[...new Set(order.map(q=>q.sub))].map(esc).join('、')}</span><b></b></div>`;
+        <div class="folioEnd"><span>${order.length} 題　·　${[...new Set(order.map(q=>q.sub))].map(k=>esc(names[k]||k)).join('、')}</span><b></b></div>`;
       body=leaf.querySelector('.paperBody');
       const box=document.createElement('div');box.className='pageHolder';box.append(leaf);
       stack.append(box);pages.push(leaf);
