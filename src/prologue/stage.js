@@ -1,31 +1,29 @@
-// The film never touches the notebook or its clock. The host owns playback.
-function dispose(){
+// Keep the render budget independent of a phone's native pixel ratio.
+let disposed=false,width=0,height=0;
+function frame(t){
   if(disposed)return;
-  disposed=true;
-  if(!renderer)return;
-  const resources=new Set(Object.values(maps));
-  scene?.traverse(node=>{
-    if(node.geometry)resources.add(node.geometry);
-    for(const m of [node.material].flat())if(m){
-      resources.add(m);
-      if(m.map)resources.add(m.map);
-    }
-  });
-  for(const o of resources)o.dispose();
-  scene?.clear();
-  renderer.dispose();
-  renderer.forceContextLoss();
-}
-function frame(time){
-  if(disposed||!renderer)return;
   const w=screen.clientWidth,h=screen.clientHeight;
   if(!w||!h)return;
   if(width!==w||height!==h){
-    width=w;height=h;aspect=w/h;
-    dpr=Math.min(devicePixelRatio||1,2,Math.sqrt(1050000/(width*height)));
-    hud.width=Math.round(width*dpr);hud.height=Math.round(height*dpr);
+    width=w;height=h;
+    const scale=Math.min(devicePixelRatio||1,2,Math.sqrt(1440000/(w*h)));
+    hud.width=Math.round(w*scale);hud.height=Math.round(h*scale);
     renderer.setSize(hud.width,hud.height,false);
   }
-  atTime(time);
+  atTime(t);
 }
-return {init:init3,frame,dispose};
+function dispose(){
+  if(disposed)return;
+  disposed=true;
+  const resources=new Set(textures);
+  scene.traverse(obj=>{
+    if(obj.geometry)resources.add(obj.geometry);
+    if(obj.material)resources.add(obj.material);
+  });
+  for(const resource of resources)resource.dispose();
+  scene.clear();
+  renderer.dispose();
+  renderer.forceContextLoss();
+  hud.width=hud.height=1;
+}
+return {frame,dispose};
