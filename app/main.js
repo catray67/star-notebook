@@ -56,6 +56,7 @@
   async function change(fn,added=new Map(),clearDraft=false){
     const next=C.copy(s);
     const result=fn(next);
+    Shelf.refresh(next);
     const keep=new Set(Vault.photos(next));
     await Vault.commit(next,added,Vault.photos(s).filter(k=>!keep.has(k)),false,clearDraft);
     s=next;return result;
@@ -110,12 +111,13 @@
     return quiet(async()=>{
       if(!free())return false;
       const {next,ids}=make(s);
+      Shelf.init(next);
       C.refresh(next,day);
       Vault.validate(C.copy(next));
       const keep=new Set(Vault.photos(next));
       await Vault.commit(next,new Map(),Vault.photos(s).filter(k=>!keep.has(k)),false,false,notes,ids);
       s=next;
-      if(ids.size)renames.push(ids);
+      if(ids.size){renames.push(ids);org.clear();}
       if(booted&&!Family.showing()&&page!=='scan'&&!touched)render(page,true);
       return true;
     });
@@ -126,7 +128,7 @@
   }
   // What a report may carry along, if the sender ticks the box.
   function inHand(){
-    const pack=(q,d,text)=>({sub:q.sub,no:d.no||'',passage:d.passage,stem:d.stem,options:d.options,text});
+    const pack=(q,d,text)=>({sub:Shelf.label(s.settings,q.sub),no:d.no||'',passage:d.passage,stem:d.stem,options:d.options,text});
     if(page==='practice'&&s.run){const {q,doc,text}=facing();return doc?{label:name(q),data:{id:q.id,...pack(q,doc,text)}}:null;}
     if(page==='detail'){const q=C.byId(s,activeId);return q?.doc?{label:name(q),data:{id:q.id,...pack(q,q.doc,q.text)}}:null;}
     if(page==='scan'&&scan.items?.length)return {label:'這次讀出來的 '+scan.items.length+' 題',data:{items:scan.items.slice(0,8).map(x=>pack(x,x.doc,''))}};
@@ -662,7 +664,8 @@
         tip('題目會跟著你的帳號，換手機或電腦登入就看得到。<span data-sync>'+Family.syncLine()+'</span>'):
         tip(apple&&!standalone()?'題目只存在這支手機的瀏覽器裡。超過 7 天沒打開，系統可能會清掉。用邀請碼加入，題目就會存進帳號。':'訪客的照片和紀錄只在這台裝置的瀏覽器裡。用邀請碼加入，題目就會存進帳號。')}`;
   }
-  const chip=q=>`<span class="subject s${C.subjects.indexOf(q.sub)}">${q.sub}</span>`;
+  const subjectName=q=>Shelf.label(s.settings,q.sub);
+  const chip=q=>`<span class="subject s${Math.max(0,C.subjects.indexOf(q.sub))}">${esc(subjectName(q))}</span>`;
   const name=q=>q.demo?`體驗第 ${q.demo} 題`:`第 ${q.id} 題`;
   function nextLabel(q){
     if(q.issue)return q.issue;
@@ -754,7 +757,8 @@
   const instructionField=()=>`<div><label for="scanInstruction">給 AI 的補充說明<span>（有特殊需求時選填）</span></label>
       <textarea id="scanInstruction" maxlength="300" rows="2" aria-describedby="scanScope" placeholder="例如：第 8 題只收（1），保留附圖。">${esc(scan.instruction||'')}</textarea>
       <p id="scanScope">只套用在這次的紅圈題。留空就照紅圈讀取，請勿填寫個資。</p></div>`;
-  const scanUI=createScanUI({btn,ib,image,esc,typed,instructionField});
+  const org=createOrganizer({book:()=>s,draft:()=>draft,scan:()=>scan,esc,btn,panel,popup,change,render,remember,keepScan,msg,current:()=>page,reset:()=>{subject='';batch=0;filter='全部';}});
+  const scanUI=createScanUI({btn,ib,image,esc,typed,instructionField,picker:org.picker});
   // A failed photo stays in the existing draft. Device-only explanations are not part of a question or backup.
   const scanIssues=new WeakMap();
   let repairing=false;
@@ -792,7 +796,7 @@
     const items=[];
     for(const q of result.questions){
       const figs=(await Promise.all(q.figures.slice(0,6).map(b=>Photo.cut(p.blob,b)))).filter(Boolean);
-      items.push({on:true,complete:q.complete,sub:q.subject,why:'不會',page:i,figs,
+      items.push({on:true,complete:q.complete,...Shelf.classify(s,q),why:'不會',page:i,figs,
         doc:{ai:true,no:q.no.trim().slice(0,12),kind:q.kind,passage:q.passage.trim(),stem:q.stem.trim(),options:q.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()})),told:q.corrected_answer.trim(),page:''}});
     }
     return {items};
@@ -868,7 +872,7 @@
       }
       x.figs.forEach(f=>blobs.set(f.id,f.blob));
     }
-    const ids=await change(t=>list.map(x=>C.save(t,day,{sub:x.sub,why:x.why,exam:true,text:'',imgs:x.figs.map(f=>f.id),answers:[],doc:{...x.doc,...(bare?{page:'',was:pageIds[x.page]}:{page:pageIds[x.page]})}}).id),blobs);
+    const ids=await change(t=>list.map(x=>C.save(t,day,{sub:x.sub||Shelf.inbox,folder:x.folder||x.sub||Shelf.inbox,labels:x.labels,aiClass:x.aiClass,why:x.why,exam:true,text:'',imgs:x.figs.map(f=>f.id),answers:[],doc:{...x.doc,...(bare?{page:'',was:pageIds[x.page]}:{page:pageIds[x.page]})}}).id),blobs);
     protect.then(v=>protectedStore=v);
     repairing=false;scanHint='';scan={pages:[],items:null};await Vault.note('scan',null);
     shine=ids[ids.length-1];cityPage=Math.floor((s.qs.length-1)/24);
@@ -1010,17 +1014,17 @@
   }
   function rows(qs){
     if(!qs.length)return `<div class="card blank">${icon('book',34)}<p>這裡還沒有題目</p><div class="actions">${btn('go:add','存新題','soft','add')}${s.qs.length?'':btn('demo','先試 3 題','plain','book')}</div></div>`;
-    return `<div class="rows">${qs.map(q=>btn('detail:'+q.id,`${q.doc?'':`<span class="thumb">${image(q.imgs[0],'題目縮圖',false)}</span>`}<span class="topic"><strong>${chip(q)}${name(q)}</strong>${q.doc?`<em>${snippet(q)}</em>`:''}<small>${q.demo?'體驗題':q.why} · ${md(q.created)} 存</small></span>
-      <span class="state ${q.issue?'warn':''}">${q.lit?icon('bulb',17):''}${nextLabel(q)}</span>${icon('right',17)}`,'row')).join('')}</div>`;
+    return `<div class="rows">${qs.map(q=>org.row(q,page,btn('detail:'+q.id,`${q.doc?'':`<span class="thumb">${image(q.imgs[0],'題目縮圖',false)}</span>`}<span class="topic"><strong>${chip(q)}${name(q)}</strong>${q.doc?`<em>${snippet(q)}</em>`:''}<small>${q.demo?'體驗題':q.why} · ${md(q.created)} 存</small>${page==='book'?org.info(q):''}</span>
+      <span class="state ${q.issue?'warn':''}">${q.lit?icon('bulb',17):''}${nextLabel(q)}</span>${icon('right',17)}`,'row'))).join('')}</div>`;
   }
   const worksheet=createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages});
   function book(){
-    const pool=s.qs.filter(q=>!subject||q.sub===subject);
+    const tree=org.view();
+    const pool=s.qs.filter(q=>org.inScope(q));
     const list=pool.filter(q=>filter==='全部'||C.status(q)===filter).reverse();
     const options=['全部','正在練','排隊','待修理','已練會','會考倉庫'];
     if(s.qs.some(q=>q.track==='retired')||filter==='不再出題')options.push('不再出題');
-    return heading('錯題本','點一題可以看題目、修改或練習。',
-      `<select id="subject" aria-label="篩選科目"><option value="">全部科目</option>${C.subjects.map(x=>`<option ${subject===x?'selected':''}>${x}</option>`).join('')}</select>`)+
+    return heading('錯題本','依科目、資料夾或標籤找題目。',btn('go:add','存新題','primary','add'))+tree+
       (s.qs.length?worksheet.entry():'')+
       `<div class="filter">${options.map(x=>btn('filter:'+x,x+' '+(x==='全部'?pool.length:pool.filter(q=>C.status(q)===x).length),filter===x?'chosen':'')).join('')}</div>${rows(list.slice(0,batch+20))}
       ${list.length>batch+20?btn('more','顯示更多','soft centered'):''}
@@ -1043,7 +1047,7 @@
       <p class="meta">${q.why}　·　${md(q.created)} 存　·　${q.exam?'下次段考':'不在下次段考範圍'}</p>
       <p class="note">${waiting?'AI 正在寫解析，寫好就會排進練習。'+(aiTrouble?'<br>'+esc(aiTrouble):''):q.issue?'待修理 · '+q.issue:C.status(q)+'　'+(q.track==='live'?nextLabel(q):'')}　·　${q.track==='retired'?'只在你自己挑選時練習':q.doc?['還沒訂正','已訂正，等新題','換新題也會了','兩次換題都會','長期記得'][q.step>=C.ladder(q).length?4:q.step]:'自己會 '+q.step+' / '+C.rules[q.why].length+' 次'}${q.more?.concept&&q.step>1?'　·　'+esc(q.more.concept):''}</p>
       <div class="actions">${go}${!q.issue?btn('edit',q.doc?'修改':'修改或重拍','soft','edit'):''}${q.doc?.page?btn('zoom:'+q.doc.page,'看原卷','soft','zoom'):''}${q.track==='archive'||q.track==='retired'?btn('recover','移回練習','soft'):''}</div>
-      ${paperTip(q)}${q.doc?.page?`<p class="pageLine">${icon('photo',16)}<span>原卷照片還留著。</span>${btn('cutPage','只刪原卷照片','link')}</p>`:''}
+      ${org.picker(q,'q'+q.id)}${paperTip(q)}${q.doc?.page?`<p class="pageLine">${icon('photo',16)}<span>原卷照片還留著。</span>${btn('cutPage','只刪原卷照片','link')}</p>`:''}
       ${q.doc?typed(q.doc,q.imgs):pictures(q)}${C.hasAnswer(q)?`<details><summary>查看答案</summary>${solution(q)}</details>`:''}</section>`;
   }
   let recovered=null;
@@ -1109,14 +1113,14 @@
     return heading(q?q.issue?'修理這一題':'修改錯題':'存新題','',btn('cancel','取消','link','close'))+
      `<input hidden id="files" type="file" accept="image/*" multiple><div class="two">${photosUI('imgs')}${photosUI('answers')}</div>
       <section class="card choosecard">
-      <div><h2><b class="num">3</b>科目<small>國一自然選生物</small></h2>${choices('sub',C.subjects)}</div>
+      <div><h2><b class="num">3</b>科目與標籤<small>可以稍後整理</small></h2>${org.picker(draft,'draft')}</div>
       <div><h2><b class="num">4</b>錯的原因</h2>${choices('why',C.reasons)}</div>
       <label class="check"><input type="checkbox" id="scope" ${draft.exam?'checked':''}>列入下一次段考</label></section>
       <div class="savebar"><span id="pending"></span>${btn('save',q?q.issue?'修好了':'儲存修改':'存起來','primary','check')}</div>`;
   }
   function pending(){
     const el=$('#pending');
-    if(el)el.textContent=!draft.imgs.length?'先選一張題目照片':!draft.sub?'選一下科目':!draft.why?'選一下錯的原因':C.hasAnswer(draft)?'題目與答案分開保存':'還沒有答案，會先放進「待修理」';
+    if(el)el.textContent=!draft.imgs.length?'先選一張題目照片':!draft.why?'選一下錯的原因':C.hasAnswer(draft)?'題目與答案分開保存':'還沒有答案，會先放進「待修理」';
   }
   function target(which){
     side=which;
@@ -1148,12 +1152,12 @@
     if(errors.length)msg(errors.length+' 張照片沒有加入。'+errors[0],true);
   }
   async function save(){
-    if(!draft.imgs.length||!draft.sub||!draft.why){msg($('#pending').textContent);return;}
+    if(!draft.imgs.length||!draft.why){msg($('#pending').textContent);return;}
     const protect=Vault.persist();
     const fresh=!draft.id, blobs=new Map();
     const ids=photos=>photos.map(p=>{if(p.blob)blobs.set(p.id,p.blob);return p.id;});
     const {id,sub,why,exam,text}=draft;
-    const fields={sub,why,exam,text:text.trim(),imgs:ids(draft.imgs),answers:ids(draft.answers)};
+    const fields={sub:sub||Shelf.inbox,folder:draft.folder||sub||Shelf.inbox,labels:draft.labels,aiClass:draft.aiClass,why,exam,text:text.trim(),imgs:ids(draft.imgs),answers:ids(draft.answers)};
     const source=manualSources.get(draft);
     const usedScan=fresh&&!scan.items?scan.pages.findIndex(p=>p===source||fields.imgs.includes(p.id)):-1;
     const q=await change(t=>C.save(t,day,fields,id),blobs,true);
@@ -1194,7 +1198,7 @@
   }
   const correction=createCorrectionUI({btn,esc,rich,md,chip,name,retireOption});
   const expedition=createExpeditionUI({btn,esc,md});
-  const returnUI=createReturnUI({btn,esc,md,name,expedition});
+  const returnUI=createReturnUI({btn,esc,md,name,expedition,subjectName});
   function practiceGuide(q,v,doc,pick){
     const first=!hasLanding()&&!C.early(q,day)&&q.track!=='retired'&&q.track!=='done';
     return correction.guide({q,doc,variant:!!v,first,pick,stage:doc?stageLine(q,v):
@@ -1498,7 +1502,7 @@
       `<section class="cityscape big"><div class="stage">${scenery()}</div><div class="cityintro"><h2>${icon('bulb',25)} ${lit} 盞路燈</h2><p>共 ${total} 扇窗</p></div></section>`;
     return `${front}${landed&&!replaying?returnUI.site(s,correctedIds().size,true):''}${worldBar()}${garage(landed)}
       ${total?`<section class="card tower"><h2>我的錯題大樓<small>點一扇窗，看那一題</small></h2>
-      <div class="windows">${group.map(q=>btn('detail:'+q.id,`<span>${q.id}</span>`,'window '+(q.lit?'on ':'')+(q.doc&&q.step>=C.ladder(q).length?'gold ':q.doc&&q.step>0?'fixed ':'')+(q.id===flash?'newwin':''),'',`aria-label="${name(q)} ${q.sub} ${q.lit?'已亮燈':'尚未亮燈'}" title="${name(q)} · ${q.sub}"`)).join('')}</div></section>`:''}
+      <div class="windows">${group.map(q=>btn('detail:'+q.id,`<span>${q.id}</span>`,'window '+(q.lit?'on ':'')+(q.doc&&q.step>=C.ladder(q).length?'gold ':q.doc&&q.step>0?'fixed ':'')+(q.id===flash?'newwin':''),'',`aria-label="${name(q)} ${esc(subjectName(q))} ${q.lit?'已亮燈':'尚未亮燈'}" title="${name(q)} · ${esc(subjectName(q))}"`)).join('')}</div></section>`:''}
       <div class="actions centered">${btn('go:add',total?'再收一題':'存第一題','soft','camera')}</div>
       ${pages>1?`<div class="pager">${btn('building:-1','上一棟','soft','',cityPage?'':'disabled')}${cityPage+1} / ${pages}${btn('building:1','下一棟','soft','',cityPage+1<pages?'':'disabled')}</div>`:''}`;
   }
@@ -1513,8 +1517,9 @@
   }
   function mine(){
     const week=C.monday(day), inWeek=t=>t>=week && t<=day;
-    const hits=C.subjects.map(sub=>[sub,s.history.filter(h=>h.day>=C.plus(day,-13)&&h.day<=day&&h.sub===sub&&h.rate===C.rates[2]).length]);
-    const max=Math.max(...hits.map(x=>x[1]));
+    const subIndex=new Map(s.qs.map(q=>[q.id,q.sub]));
+    const hits=Shelf.keys(s.settings).map(sub=>[esc(Shelf.label(s.settings,sub)),s.history.filter(h=>h.day>=C.plus(day,-13)&&h.day<=day&&subIndex.get(h.id)===sub&&h.rate===C.rates[2]).length]);
+    const max=Math.max(0,...hits.map(x=>x[1]));
     const most=max?hits.filter(x=>x[1]===max).map(x=>x[0]).join('、'):'目前沒有';
     const {mins,off,dates,exam}=s.settings;
     const due=!member()&&C.plus(s.backup||s.born,7)<day;
@@ -1534,7 +1539,7 @@
       <h3>段考日期</h3>
       <div class="dates"><label>第一天<input id="start" type="date" value="${exam.start}"></label><label>最後一天<input id="end" type="date" value="${exam.end}"></label></div>
       <p>只有一天時填第一天即可。考前兩週只排範圍內的題目，考完隔天休息。</p>
-      <h3>考試科目</h3>${toggleList('exams',C.subjects,exam.subs)}
+      <h3>考試科目</h3>${Shelf.keys(s.settings).length?toggleList('exams',Shelf.keys(s.settings),exam.subs,k=>esc(Shelf.label(s.settings,k))):'<p class="fine">在錯題本建立科目後即可安排段考。</p>'}
       <h3>每週休息日</h3>${toggleList('off',[1,2,3,4,5,6,0],off,x=>'週'+weekday[x])}
       <h3>另外指定休息日</h3>
       <div class="otherday"><input aria-label="休息日期" id="holiday" type="date">${btn('addDay','加入','soft','add')}</div>
@@ -1553,6 +1558,7 @@
   // Only a student can apply a suggestion, and a photo/edit still needs review.
   async function acceptFamily(x){
     if(x.kind==='plan'||x.kind==='exam'){
+      if(x.kind==='exam'&&x.subs.some(k=>!Shelf.keys(s.settings).includes(k)))throw Error('對方建議的科目已變更，請重新選擇。');
       if(x.kind==='exam'&&x.end<today())throw Error('這次段考已經結束了。');
       await change(t=>{
         if(x.kind==='plan')Object.assign(t.settings,{mins:x.mins,play:x.play,weights:x.weights});
@@ -1584,7 +1590,7 @@
     const subs=selected('exams'),off=selected('off').map(Number);
     if(!Number.isInteger(mins)||mins<1||mins>120)return msg('每天請填 1 到 120 分鐘的整數。');
     if((end&&!start)||start>end||end && end<day)return msg('請確認下一次段考的第一天與最後一天。');
-    if(!subs.length)return msg('請選至少一科考試科目。');
+    if(start&&!subs.length)return msg('請選至少一科考試科目。');
     const dates=[...new Set([...all('#days button').map(x=>x.dataset.day),$('#holiday').value].filter(x=>x>=day))].sort();
     await change(t=>{
       t.settings={...t.settings,mins,play,exam:{start,end,subs},off,dates,weights};
@@ -1681,7 +1687,7 @@
   function go(to){
     if(to==='add'&&!AI.ready()&&!Family.guest())return beginAdd();
     if(to==='add')to='scan';
-    if(to==='book'){filter='全部';subject='';batch=0;}
+    if(to==='book'){org.clear();filter='全部';subject='';batch=0;}
     if(to==='city')receipt=null;
     if(to==='city'&&!shine)cityPage=Math.max(0,Math.ceil(s.qs.length/24)-1);
     render(to);
@@ -1703,6 +1709,7 @@
   }
   async function act(b){
     const [a,x,y]=b.dataset.a.split(':');
+    if(a==='org')return org.act(x,y,b);
     if(!Family.guest()&&['saveCap','editCap'].includes(a))return;
     if(a==='dismiss'){pendingRestore=null;panel.close();return;}
     if(a==='saveCap'){
@@ -1749,7 +1756,7 @@
       await change(t=>C.refresh(t,now));day=now;
       if(page==='practice'&&!s.run){render('home');return;}
     }
-    if(a==='paper'&&page==='book')return worksheet.begin(s,subject);
+    if(a==='paper'&&page==='book')return worksheet.begin(s,subject,org.filtered()?org.inScope:null);
     if(a.startsWith('paper')&&(page==='proof'||page==='worksheet'))return worksheet.action(a,x);
     switch(a){
       case 'go':
@@ -1765,7 +1772,7 @@
       case 'discard':await Vault.writeDraft(null);dirty=false;draft=null;go(x);break;
       case 'cancel':leave(editFrom);break;
       case 'back':render(backPage);break;
-      case 'fixes':filter='待修理';subject='';batch=0;render('book');break;
+      case 'fixes':org.clear();filter='待修理';subject='';batch=0;render('book');break;
       case 'filter':filter=x;batch=0;render('book');break;
       case 'more':batch+=20;render('book',true);break;
       case 'building':cityPage+=Number(x);render('city');break;
@@ -2008,7 +2015,7 @@
         Vault.persist().then(v=>protectedStore=v);
         const next=pendingRestore.s;
         next.rev=s.rev;
-        C.refresh(next,day);
+        Shelf.init(next);org.clear();C.refresh(next,day);
         if(next.run)next.run.paused=true;
         await Vault.commit(next,pendingRestore.images,[],true);s=next;pendingRestore=null;
         render('mine');msg('已還原 '+s.qs.length+' 題。');
@@ -2058,8 +2065,7 @@
     root.onchange=e=>{
       const el=e.target;
       if(el.id==='pages')safe(()=>takePages([...el.files],el.dataset.replace));
-      if(el.dataset.sub!==undefined){scan.items[el.dataset.sub].sub=el.value;keepScan();}
-      if(el.id==='subject'){subject=el.value;batch=0;render('book');}
+      if(el.id==='orgTag'||el.dataset.multi)org.toggle(el);
       if(el.id==='files')safe(()=>receive([...el.files],side,replaceAt));
       if(el.id==='restoreFile')safe(()=>restore(el.files[0]));
     };
@@ -2185,13 +2191,14 @@
     try{
       day=today();
       Report.init({place:()=>Family.showing()||(Opening.active?'片頭':places[page]||page),question:()=>s&&!Family.showing()?inHand():null});
-      if(!await Family.init(day,{today,mine:()=>render('mine'),message:msg,canLeave:()=>!reading&&!busy,accept:acceptFamily,synced,usage:setUsage}))return;
+      if(!await Family.init(day,{today,bookSettings:()=>s?.settings,mine:()=>render('mine'),message:msg,canLeave:()=>!reading&&!busy,accept:acceptFamily,synced,usage:setUsage}))return;
       s=await Vault.open(day);
       await AI.load();
       scan=await Vault.note('scan')||scan;
       memory=await Vault.note('lap')||null;
       paperSeen=!!await Vault.note('paperSeen').catch(()=>true);
       const prev=JSON.stringify(s);
+      Shelf.init(s);
       C.refresh(s,day);
       if(s.rev===0 || prev!==JSON.stringify(s))await Vault.commit(s);
       let first=null;
