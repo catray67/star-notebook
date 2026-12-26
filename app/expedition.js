@@ -28,8 +28,8 @@ function createExpeditionUI({btn,md,esc}){
     const visit=upcoming(s,day,only);
     if(!visit)return '';
     const {q,variant,when}=visit;
-    if(variant&&!q.lit)return `${when}再來試試${esc(q.sub)}新題，自己解開就能點亮路燈。`;
-    return `${when}再來，看看這道${esc(q.sub)}題還記不記得。`;
+    if(variant&&!q.lit)return `${when}再來試試${esc(Core.catalog.label(s.settings,q.sub))}新題，自己解開就能點亮路燈。`;
+    return `${when}再來，看看這道${esc(Core.catalog.label(s.settings,q.sub))}題還記不記得。`;
   }
   function invitation(s,day){
     if(C.isRest(s,day))return '';
