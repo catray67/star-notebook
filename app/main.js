@@ -101,6 +101,7 @@
   }
   // ---- Members: the same notebook on every device ----
   const member=()=>!Family.guest();
+  const installGuide=createInstallGuide({panel,apple,chatApp,standalone,member});
   let booted=false,touched=false;
   const renames=[];
   // Work that started before a question was renumbered still finds it.
@@ -640,6 +641,7 @@
         </div>
         <div class="lamps">${icon('bulb',17)} 弧光灣　路燈 0 盞</div>
       </section>`)+`
+      ${installGuide.entry()}
       ${empty?visitor:returnUI.site(s,n)}
       ${news.replies?`<button type="button" class="repair" data-family="reported">${icon('check')}<span>管理者回覆了你的回報</span> <small>看一下</small>${icon('right',16)}</button>`:''}
       ${news.reports?`<button type="button" class="repair" data-family="reports">${icon('flag')}<span>有 ${news.reports} 則問題回報</span> <small>去處理</small>${icon('right',16)}</button>`:''}
@@ -2136,7 +2138,8 @@
     root.innerHTML=`<main class="blocked"><section class="card">${Art.logo}<h1>換到瀏覽器打開</h1>
       <p>現在是在聊天 App 裡面，存的題目可能會不見。</p>
       ${href?`<p><a class="primary openout" href="${href}">用瀏覽器打開</a></p>`:''}
-      <p>${href?'如果按了沒反應，請':'請'}按畫面角落的「⋯」，選「使用外部瀏覽器開啟」或「用預設瀏覽器開啟」。</p></section></main>`;
+      <p>${href?'如果按了沒反應，請':'請'}按畫面角落的「⋯」，選「使用外部瀏覽器開啟」或「用預設瀏覽器開啟」。</p>
+      ${installGuide.entry()}</section></main>`;
   }
   function gate(title,caption){
     root.innerHTML=`<main class="blocked"><section class="card">${Art.logo}<h1>${title}</h1><p>${caption}</p></section></main>`;

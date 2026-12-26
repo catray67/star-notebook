@@ -6,7 +6,7 @@ const cacheName=prefix+APP_VERSION;
 const url=file=>new URL(file,scope).href;
 const shell=url('./');
 const entries=new Set(['./','index','index.html','點兩下開始','點兩下開始.html'].map(url));
-const assets=new Set(['app/icon.png','app/style.css','app/offline.webmanifest','app/start.js','app/version.js',
+const assets=new Set(['app/icon.png','app/icon-512.svg','app/install.js','app/style.css','app/offline.webmanifest','app/start.js','app/version.js',
   'app/merge.js','app/cloud.js','app/demo.js','app/report.js','app/profiles.js','app/ai-admin.css','app/ai-admin.js','app/units.js','app/share.js','app/share.css','app/family.js',
   'app/boarding.css','app/first-steps.css','app/prologue/transport.svg',
   'app/scan.js','app/scan.css',
