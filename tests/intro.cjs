@@ -17,7 +17,7 @@ async function open(opts={}){
  p.on('pageerror',e=>results.push(e.message));
  await c.route(/^https?:/,r=>{
    const url=r.request().url();
-   if(url.startsWith(site.href)&&!url.includes('.mp3'))return r.continue();
+   if(url.startsWith(site.href))return r.continue();
    results.push('Unexpected '+url);return r.abort();
  });
  await p.addInitScript(()=>{
@@ -35,7 +35,8 @@ async function open(opts={}){
 async function start(p){
  await p.goto(site.href,{waitUntil:'domcontentloaded'});
  await p.locator('.chapter[open]').waitFor().catch(async e=>{console.log(results,await p.locator('body').innerText().then(s=>s.slice(0,300)));throw e});
- assert.equal(await p.locator('dialog.chapter audio').count(),0);
+ assert.equal(await p.locator('dialog.chapter audio').evaluate(a=>a.paused&&a.currentTime===0),true,'a first visit is silent');
+ assert.equal(await p.locator('.chapter .sound').innerText(),'開聲音');
  assert.equal(await p.locator('.skip').evaluate(b=>getComputedStyle(b).outlineStyle),'none');
 }
 async function layout(p,sel){
@@ -127,7 +128,7 @@ async function checkStills(p,first=true){
   assert.deepEqual([manifest.name,manifest.short_name,manifest.id,manifest.start_url,manifest.scope],['星域創世紀｜AI 錯題本','星域錯題本','../','../','../']);
   await r.locator('[data-a="replay"]').click();await r.locator('.chapter').waitFor();
   for(const [width,height] of sizes){
-    await r.setViewportSize({width,height});await layout(r,'.filmCaption,.skip');
+    await r.setViewportSize({width,height});await layout(r,'.filmCaption,.skip,.sound');
   }
   for(let i=0;i<5;i++)await r.keyboard.press('ArrowRight');
   assert.deepEqual(await r.locator('.openingActions button').allTextContents(),['回首頁']);
@@ -147,10 +148,34 @@ async function checkStills(p,first=true){
   }
   await s.context().close();
   console.log('PASS a script that is 2.5s late joins at the next cut');
+  // Music: a tap starts it at the right place, cuts keep it together, and leaving ends it.
+  const m=await open();await start(m);await m.waitForTimeout(1500);
+  const gap=()=>m.evaluate(()=>{const a=document.querySelector('.chapter audio');return {paused:a.paused,at:a.currentTime};});
+  await m.locator('.chapter .sound').tap();
+  await m.waitForFunction(()=>{const a=document.querySelector('.chapter audio');return !a.paused&&a.currentTime>1.6;});
+  assert.equal(await m.locator('.chapter .sound').innerText(),'關聲音');
+  await m.locator('.advance').tap();await m.waitForTimeout(700);
+  let now=await gap();assert(now.at>4.2&&now.at<5.6,'music follows a cut: '+now.at);
+  await m.locator('.chapter .sound').tap();assert.equal((await gap()).paused,true);
+  await m.locator('.chapter .sound').tap();
+  for(let i=0;i<4;i++)await m.locator('.advance').tap();
+  await m.waitForTimeout(600);now=await gap();assert(!now.paused&&now.at>=19,'the last chord rings under the title: '+now.at);
+  assert.equal(await m.locator('.chapter .sound').isVisible(),false);
+  await m.evaluate(()=>{window.kept=document.querySelector('.chapter audio');});
+  await m.keyboard.press('Escape');
+  await m.waitForFunction(()=>kept.paused&&!kept.getAttribute('src')&&!kept.isConnected,null,{timeout:6000});
+  await m.locator('[data-a="replay"]').tap();
+  await m.waitForFunction(()=>{const a=document.querySelector('.chapter audio');return a&&!a.paused&&a.currentTime>.5;});
+  const both=await m.evaluate(()=>document.querySelector('.chapter audio').currentTime);assert(both<3);
+  await m.locator('.chapter .sound').tap();await m.locator('.skip').tap();
+  await m.locator('[data-a="replay"]').tap();await m.waitForTimeout(700);
+  assert.equal((await gap()).paused,true,'a muted replay stays muted');
+  await m.context().close();
+  console.log('PASS music after a tap, at the right place, through cuts and the title; replay plays; mute is remembered');
   const z=await open();
   await z.addInitScript(()=>{const get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(k,...args){return k==='webgl2'?null:get.call(this,k,...args)};});
   await start(z);await z.waitForTimeout(320);await checkStills(z);await z.context().close();
   assert.deepEqual(results,[]);
-  console.log('PASS no WebGL, no audio, no unexpected requests, no page errors');
+  console.log('PASS no WebGL, no unexpected requests, no page errors');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

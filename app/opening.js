@@ -9,7 +9,7 @@ const Opening=(()=>{
     [16,'每弄懂一題，','這裡就更像家。','home']
   ];
   const titleAt=19, motion=matchMedia('(prefers-reduced-motion: reduce)');
-  let active=false,replayRequested=false,loading=null;
+  let active=false,replayRequested=false,loading=null,quiet=false;
   // The existing "replay" action and automatic first visit call the same show().
   document.addEventListener('click',event=>{
     if(event.target.closest?.('[data-a="replay"]'))replayRequested=true;
@@ -27,6 +27,8 @@ const Opening=(()=>{
       <div class="filmCaption" role="status" aria-atomic="true"></div>
       <button type="button" class="advance" aria-label="下一幕" autofocus></button>
       <button type="button" class="skip">略過 <span aria-hidden="true">›</span></button>
+      <button type="button" class="sound"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="waves" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg><span></span></button>
+      <audio preload="none" src="app/prologue/opening.mp3"></audio>
       <section class="titleCard" hidden>
         <header><h1>星域創世紀</h1><p>從錯題出發，打造你的文明。</p></header>
         <div class="openingActions">${replay?'<button type="button">回首頁</button>':
@@ -34,18 +36,47 @@ const Opening=(()=>{
       </section>`;
     const pick=s=>box.querySelector(s);
     const film=pick('.film'),caption=pick('.filmCaption'),card=pick('.titleCard');
-    const advance=pick('.advance'),skip=pick('.skip');
+    const advance=pick('.advance'),skip=pick('.skip'),sound=pick('.sound'),song=pick('audio');
     const events=new AbortController();
     const listen=(el,key,fn)=>el.addEventListener(key,fn,{signal:events.signal});
     let closed=false,paused=false,still=motion.matches,wide,posters=[];
     let t=0,previous=performance.now(),raf=0,idx=-1,lastPaint=-1;
-    let stage=null,live=false,generation=0;
+    let stage=null,live=false,generation=0,loud=false,seeks=0;
     const opened=performance.now();
     document.body.append(box);
     box.showModal();
     active=true;
     document.body.classList.add('watching');
 
+    // Browsers allow sound only after a tap. A first visit starts silent and offers the
+    // button; a replay was asked for with a tap, so its music starts by itself.
+    function label(){
+      sound.classList.toggle('on',loud);
+      sound.lastElementChild.textContent=loud?'關聲音':'開聲音';
+    }
+    function follow(){
+      if(!loud||song.seeking||seeks>5||Math.abs(song.currentTime-t)<.3)return;
+      seeks++;song.currentTime=t;
+    }
+    function sing(){
+      loud=true;seeks=0;label();
+      try{song.currentTime=t;}catch{}
+      song.play().catch(e=>{if(e.name!=='AbortError'&&!closed){loud=false;label();}});
+    }
+    function hush(){
+      loud=false;song.pause();label();
+    }
+    function fade(){
+      if(song.paused)return song.removeAttribute('src');
+      // Outside the page an element falls silent at once, so it stays for the fade.
+      document.body.append(song);
+      let v=1;
+      const timer=setInterval(()=>{
+        v-=.1;
+        if(v>0)song.volume=v;
+        else{clearInterval(timer);song.pause();song.removeAttribute('src');song.remove();}
+      },40);
+    }
     function release(){
       ++generation;
       const old=stage;
@@ -57,6 +88,7 @@ const Opening=(()=>{
     function leave(){
       if(closed)return;
       closed=true;active=false;
+      fade();
       events.abort();
       cancelAnimationFrame(raf);
       release();
@@ -94,6 +126,8 @@ const Opening=(()=>{
         stage.frame(late?shots[idx+1]?.[0]??t:t);
         if(performance.now()-built>2000)return useStills();
         if(!late)join();
+        // The picture is ready, so the line is free for the music.
+        if(!loud)song.preload='auto';
       }catch{if(id===generation)useStills();}
     }
     function join(){
@@ -131,7 +165,7 @@ const Opening=(()=>{
       if(!card.hidden)return;
       cancelAnimationFrame(raf);
       release();
-      caption.hidden=advance.hidden=skip.hidden=true;
+      caption.hidden=advance.hidden=skip.hidden=sound.hidden=true;
       caption.textContent='';
       card.hidden=false;
       card.querySelector('button').focus({preventScroll:true});
@@ -163,24 +197,28 @@ const Opening=(()=>{
       t=Math.min(titleAt,t+Math.max(0,now-previous)*.001);
       previous=now;
       draw();
+      if(!song.paused&&song.readyState>2)follow();
       if(t<titleAt)raf=requestAnimationFrame(tick);
     }
     function next(){
       if(t>=titleAt)return;
       t=shots[idx+1]?.[0]??titleAt;
       previous=performance.now();
+      if(loud)song.currentTime=t;
       draw(true);
     }
     function pause(){
-      paused=true;cancelAnimationFrame(raf);
+      paused=true;cancelAnimationFrame(raf);song.pause();
     }
     function resume(){
       if(!paused||document.hidden||closed||t>=titleAt)return;
       paused=false;previous=performance.now();
+      if(loud)sing();
       raf=requestAnimationFrame(tick);
     }
     listen(advance,'click',next);
     listen(skip,'click',leave);
+    listen(sound,'click',()=>{quiet=loud;loud?hush():sing();});
     listen(card,'click',e=>{
       const button=e.target.closest('button');
       if(!button)return;
@@ -204,7 +242,9 @@ const Opening=(()=>{
     listen(window,'pageshow',resume);
     listen(window,'resize',fit);
     listen(motion,'change',()=>{if(motion.matches){useStills();draw(true);}});
+    label();
     fit();
+    if(replay&&!quiet)sing();
     raf=requestAnimationFrame(tick);
     if(document.hidden)pause();
   }

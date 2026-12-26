@@ -520,6 +520,9 @@ dialog.chapter{position:fixed;inset:0;overflow:hidden;width:100%;max-width:none;
 .chapter .advance,.chapter .advance:active{position:absolute;inset:0;width:100%;height:100%;padding:0;transform:none}
 .chapter .skip{position:absolute;top:max(14px,env(safe-area-inset-top));right:max(15px,env(safe-area-inset-right));min-height:44px;padding:7px 16px 7px 19px;border-radius:28px;letter-spacing:.055em;font-size:15px;font-weight:600;border:1px solid #d0def55e;background:#070e26a8;color:#f6f8ff;backdrop-filter:blur(8px)}
 .chapter .skip span{font:22px/1 system-ui;margin-top:-2px}
+.chapter .sound{position:absolute;top:max(14px,env(safe-area-inset-top));left:max(15px,env(safe-area-inset-left));min-height:44px;padding:7px 16px 7px 13px;gap:6px;border-radius:28px;letter-spacing:.055em;font-size:15px;font-weight:600;border:1px solid #d0def55e;background:#070e26a8;color:#f6f8ff;backdrop-filter:blur(8px)}
+.chapter .sound:hover{background:#132044d9}
+.chapter .sound.on .cross,.chapter .sound:not(.on) .waves{display:none}
 .chapter .skip:hover{background:#132044d9}
 .chapter button:focus{outline:none}
 .chapter.usingKeys button:focus-visible{outline:3px solid #90d7ff;outline-offset:3px}
@@ -544,6 +547,7 @@ dialog.chapter{position:fixed;inset:0;overflow:hidden;width:100%;max-width:none;
 }
 @media (max-height:510px) and (orientation:landscape){
  .chapter .skip{top:max(6px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));font-size:14px}
+ .chapter .sound{top:max(6px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));font-size:14px}
  .chapter .titleCard{padding-top:max(3dvh,env(safe-area-inset-top));padding-bottom:max(3dvh,var(--safe))}
  .chapter .filmCaption{padding-bottom:max(4.3dvh,var(--safe))}
 }

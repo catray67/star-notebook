@@ -14,7 +14,7 @@ const assets=new Set(['app/icon.png','app/icon-512.svg','app/install.js','app/st
   'app/expedition.js','app/expedition.css',
   'app/return.js','app/return.css','app/worksheet.js','app/worksheet.css',
   'app/paper.css','app/paper-pdf.js',
-  'app/opening.js','app/prologue/pencil.webp',
+  'app/opening.js','app/prologue/opening.mp3','app/prologue/pencil.webp',
   'app/prologue/bay.webp','app/prologue/search.webp','app/prologue/solved.webp','app/prologue/arrival.webp','app/prologue/home.webp',
   'app/prologue/bay-wide.webp','app/prologue/search-wide.webp','app/prologue/solved-wide.webp','app/prologue/arrival-wide.webp','app/prologue/home-wide.webp',
   'app/prologue/page.webp','app/prologue/page-wide.webp','app/prologue/beacon.webp','app/prologue/beacon-wide.webp',
@@ -46,6 +46,19 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
     if((key.startsWith(prefix)&&key!==cacheName)||key==='star-notebook-static-v1')await caches.delete(key);
   }
 })()));
+// iPhone asks for music in pieces, also when the file comes from the offline store.
+async function slice(res,range){
+  const m=/^bytes=(\d*)-(\d*)$/.exec(range);
+  if(!m||(!m[1]&&!m[2]))return res;
+  const data=await res.blob(),size=data.size;
+  const start=m[1]?Number(m[1]):Math.max(0,size-Number(m[2]));
+  const end=m[1]&&m[2]?Math.min(size-1,Number(m[2])):size-1;
+  if(end<start)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+size}});
+  return new Response(data.slice(start,end+1),{status:206,headers:{
+    'Content-Type':'audio/mpeg','Content-Range':'bytes '+start+'-'+end+'/'+size,
+    'Content-Length':String(end-start+1),'Accept-Ranges':'bytes'
+  }});
+}
 self.addEventListener('fetch',event=>{
   const req=event.request;
   if(req.method!=='GET')return;
@@ -56,6 +69,7 @@ self.addEventListener('fetch',event=>{
     const cache=await caches.open(cacheName);
     const hit=await cache.match(key);
     if(!hit)return fetch(req);
+    if(key.endsWith('.mp3')&&req.headers.has('Range'))return slice(hit,req.headers.get('Range'));
     return hit;
   })());
 });

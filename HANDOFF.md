@@ -1,6 +1,6 @@
 # 給 GPT 的交接說明：畫面由你做，雲端和規則由 Claude 做
 
-更新：2026-12-27，版本 4.11.6。家長選了你的畫風，畫面繼續交給你。Claude 負責讀企畫、寫故事和規則、雲端帳號與同步、檢查成品，並上傳。
+更新：2026-12-27，版本 4.11.7。家長選了你的畫風，畫面繼續交給你。Claude 負責讀企畫、寫故事和規則、雲端帳號與同步、檢查成品，並上傳。
 
 - 正式網站：https://catray67.github.io/star-notebook/
 - 全部程式：https://github.com/catray67/star-notebook （ZIP：`/archive/refs/heads/main.zip`）
@@ -63,9 +63,17 @@ GPT 製作，Claude 修正。說明在 [docs/會員AI權限管理中心.md](docs
 - 新增的欄位：`q.doc.was`（刪掉的原卷編號）、`q.card`（考點）、`s.settings.dropPage`。改設定時請保留不認得的欄位。
 - `app/main.js` 新增的操作名稱：`cutPage`、`cutPages`、`keepPages`、`paperOk`、`shareAsk`、`shareNo`、`shareYes`、`oddBank`。`dropPage` 是讀題時移除照片，兩個不要混用。
 
+## 4.11.7 片頭配樂（Claude 製作）
+
+- 音樂是 `app/prologue/opening.mp3`（23 秒，369 KB），原創，全部由 `src/prologue/score.py` 算出來，沒有用任何外面的音檔。
+- 瀏覽器規定使用者按過才能出聲：第一次看先靜音，左上角有「開聲音」；「重看片頭」是按出來的，直接有音樂。關掉聲音後，再重看也保持安靜。
+- 音樂跟著片頭的時間走，換幕、切到別的 App、略過都會一起處理。改片頭秒數時，配樂也要重算。
+- 音樂等動畫載好才下載，不拖慢第一次打開。離線也能播，`sw.js` 的 `slice` 是 iPhone 播離線音樂要用的，不要拿掉。
+- 測試用的本機網站要支援 Range，不然音樂不能跳到指定秒數，`tests/intro.cjs` 會失敗。
+
 ## 4.11.6 新片頭（GPT 製作，Claude 測試並修正）
 
-「弄懂一題，點亮一盞燈」：五幕 19 秒，沒有聲音，最後停在書名和兩個按鈕。畫面在 `src/prologue/`，流程在 `app/opening.js`，改完要跑 `node src/genesis/build.cjs`。
+「弄懂一題，點亮一盞燈」：五幕 19 秒，最後停在書名和兩個按鈕。畫面在 `src/prologue/`，流程在 `app/opening.js`，改完要跑 `node src/genesis/build.cjs`。
 
 Claude 併入時改了兩件事，**以後不要改回去**：
 
