@@ -2,6 +2,7 @@
 // Run against local HTTP with SITE set and the old release in LEGACY.
 // Synthetic data in two disposable Chrome profiles. No online accounts or model calls.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
+const version=fs.readFileSync(path.resolve(__dirname,'../app/version.js'),'utf8').match(/APP_VERSION='([^']+)'/)[1];
 const d='2026-12-24',site=process.env.SITE,legacy=process.env.LEGACY;
 if(!site||!['localhost','127.0.0.1'].includes(new URL(site).hostname))throw Error('Please set SITE to a local test server');
 const base=new URL('.',site).href;
@@ -56,7 +57,7 @@ const key='1'.repeat(32);
      },{d,key});
      const before=await packed();assert.equal(before.s.history.length,1);
      previous=false;await p.reload();await click('go:book');
-     assert.equal(await p.evaluate(()=>APP_VERSION),'4.11.0');
+     assert.equal(await p.evaluate(()=>APP_VERSION),version);
      const restored=await p.evaluate(async()=>{const {s,images}=await Vault.unpack(await Vault.note('legacyPack'));return [s.qs,s.history,images.size];});
      assert.deepEqual(restored,[before.s.qs,before.s.history,1]);
      const after=await packed();
@@ -88,6 +89,17 @@ const key='1'.repeat(32);
      assert.equal(updated.s.qs.length,2);
      await click('go:mine');assert.equal(await el('input[name="exams"]:checked+span').textContent(),'Math & 數學');
      assert.match(await el('main').innerText(),/Math & 數學/);
+     // The folder shows a future math photo. An early correct self-check
+     // leaves today's due language question and the spaced record intact.
+     await click('go:book');await click('org:open:數學');
+     assert.equal(await el('.rows .row').count(),1);await click('detail:1');await click('manual');
+     await click('reveal');await click('rate:0');await link('undo').waitFor();
+     const practiced=(await packed()).s;
+     assert.deepEqual(practiced.history,updated.s.history);assert.deepEqual(practiced.qs,updated.s.qs);
+     assert.deepEqual(practiced.daily.ids,[2]);
+     await click('go:home');await click('start');await el('#question').waitFor();
+     assert.deepEqual((await state()).run.ids,[2]);
+     console.log('PASS folder selection and early practice preserve the due question in another subject');
      console.log('PASS real 4.8.1 upgrade, old .star restore, image bytes, answers, history, progress, exam, tags, batch, rename & archive');
     }else{
      await click('go:book');assert.equal(await el('.orgTile').count(),0);await snap('05-first');await click('go:mine');assert.match(await el('main').innerText(),/建立科目後/);await click('go:add');
