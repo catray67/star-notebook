@@ -5,6 +5,8 @@ const http=require('node:http'),path=require('node:path'),fs=require('node:fs');
 const release=path.resolve(__dirname,'..'),prefix='/star-notebook/';
 let root=process.env.LEGACY?path.resolve(process.env.LEGACY):release;
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.mp3':'audio/mpeg','.png':'image/png','.woff2':'font/woff2','.webp':'image/webp','.webmanifest':'application/manifest+json'};
+const versionAt=dir=>fs.readFileSync(path.join(dir,'app','version.js'),'utf8').match(/APP_VERSION='([^']+)'/)[1];
+const version=versionAt(release);
 const errors=[];
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://localhost/');
@@ -28,7 +30,7 @@ const server=http.createServer((req,res)=>{
   await p.goto(address);await p.locator('.skip').click();await click('go:book');
   await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
   if(root!==release){
-   assert.equal(await p.evaluate(()=>APP_VERSION),'4.8.1');
+   assert.equal(await p.evaluate(()=>APP_VERSION),versionAt(root));
    await p.evaluate(async()=>{
     const day='2026-12-24',s=await Vault.open(day);
     Core.save(s,day,{sub:'數學',why:'沒背熟',text:'2',imgs:[],answers:[],exam:true,
@@ -43,9 +45,9 @@ const server=http.createServer((req,res)=>{
    });
    await p.waitForFunction(()=>navigator.serviceWorker.controller.state==='activated');
   }
-  assert.deepEqual(await p.evaluate(()=>caches.keys()),['star-notebook-static-/star-notebook/-4.11.0']);
+  assert.deepEqual(await p.evaluate(()=>caches.keys()),['star-notebook-static-/star-notebook/-'+version]);
   await c.setOffline(true);await p.reload({waitUntil:'domcontentloaded'});await click('go:book');
-  assert.equal(await p.evaluate(()=>APP_VERSION),'4.11.0');
+  assert.equal(await p.evaluate(()=>APP_VERSION),version);
   if(process.env.LEGACY){
    const record=await p.evaluate(async()=>{const s=await Vault.open('2026-12-24');return [s.qs[0].text,s.history.length,Shelf.full(s,Shelf.location(s,s.qs[0]))];});
    assert.deepEqual(record,['2',1,'數學']);

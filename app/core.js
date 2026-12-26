@@ -27,11 +27,13 @@ const Core = (() => {
   const isRest = (s,d) => s.restAfter===d || s.settings.off.includes(dow(d)) || s.settings.dates.includes(d);
   const hasAnswer = q => q.answers.length || q.text.trim().length;
   const status = q => q.issue ? '待修理' : ({live:'正在練',wait:'排隊',done:'已練會',archive:'會考倉庫',retired:'不再出題'})[q.track];
-  function fill(s) {
+  const reviewOrder=(a,b)=>a.due.localeCompare(b.due)||b.misses-a.misses;
+  function fill(s,day) {
     const slots=40-s.qs.filter(q=>q.track==='live').length;
     if(slots<=0)return;
+    const exam=day&&examTime(s,day);
     s.qs.filter(q=>q.track==='wait' && !q.issue)
-      .sort((a,b)=>Number(inScope(s,b))-Number(inScope(s,a)) || a.id-b.id)
+      .sort((a,b)=>(exam && Number(inScope(s,b))-Number(inScope(s,a))) || reviewOrder(a,b) || a.id-b.id)
       .slice(0,slots).forEach(q=>q.track='live');
   }
   // A book question can interrupt a daily session. Only keep the original
@@ -59,14 +61,16 @@ const Core = (() => {
     }
     if(s.undo && s.undo.day!==day)s.undo=null;
     trimDaily(s,day);
+    // A paused extra question is a student choice, not tomorrow's recommendation.
+    if(s.run?.extra && s.run.day!==day)s.run=null;
     if(s.run){
       s.run.ids=s.run.ids.filter(id=>{
         const q=byId(s,id);
-        return q && !q.issue && (s.run.extra || (q.track==='live' && (!examTime(s,day)||inScope(s,q))));
+        return q && !q.issue && (s.run.extra || (q.track==='live' && q.due<=day && (!examTime(s,day)||inScope(s,q))));
       });
       if(!s.run.ids.length)s.run=null;
     }
-    fill(s);
+    fill(s,day);
   }
   function save(s,day,fields,id) {
     let q=byId(s,id);
@@ -105,47 +109,37 @@ const Core = (() => {
     s.undo=null;
     refresh(s,day);
   }
-  const countBy=(list,sub)=>list.filter(x=>x.sub===sub).length;
+  // Both "today" and "one more" use the entire book, never a browser filter.
+  // The memory ladder sets due after each scored review. Neither filing nor
+  // subject preferences can promote a later due date over an earlier one.
   function plan(s,d,extra=false) {
     if(!extra && (isRest(s,d)||s.finished===d))return [];
     if(!extra && s.daily?.day===d)return [...s.daily.ids];
-    const week=monday(d), exam=examTime(s,d);
-    const now=new Map(s.qs.map(q=>[q.id,q.sub]));
-    const weekly=s.history.filter(h=>h.day>=week && h.day<=d).map(h=>({day:h.day,sub:now.get(h.id)||h.sub}));
-    const daily=weekly.filter(h=>h.day===d);
-    const picked=[];
-    let pool=s.qs.filter(q=>q.track==='live' && !q.issue && q.due<=d && (!exam||inScope(s,q)));
+    const exam=examTime(s,d);
+    const pool=s.qs.filter(q=>q.track==='live' && !q.issue && q.due<=d && (!exam||inScope(s,q)));
     const last=s.history.at(-1)?.day || s.born;
-    const returnDay= !extra && last<=plus(d,-8);
-    if(returnDay && pool.some(q=>q.why!=='不會'))pool=pool.filter(q=>q.why!=='不會');
-    let seconds=0;
-    const multiple=new Set(pool.map(q=>q.sub)).size>1;
+    const returnDay=!extra && last<=plus(d,-8);
+    // Only a deliberately unequal subject weighting breaks otherwise equal ties.
     const weights=s.settings.weights;
     const weighted=validWeights(weights)&&pool.some(q=>(weights[q.sub]||1)!==(weights[pool[0].sub]||1));
+    const counts=new Map();
+    const count=k=>counts.set(k,(counts.get(k)||0)+1);
+    if(weighted){
+      const week=monday(d);
+      for(const h of s.history)if(h.day>=week&&h.day<=d)count(h.sub);
+    }
+    const bias=q=>weighted?((counts.get(q.sub)||0)+1)/(weights[q.sub]||1):0;
+    const picked=[];
+    let seconds=0;
     while(pool.length && seconds<s.settings.mins*60) {
-      const seen=q=>countBy(weekly,q.sub)+countBy(picked,q.sub);
-      const today=q=>countBy(daily,q.sub)+countBy(picked,q.sub);
-      const limited=pool.filter(q=>exam || !multiple ||
-        (today(q)<2 && seen(q)+1<=Math.ceil((weekly.length+picked.length+1)/2)));
-      // Only ease the subject caps when nothing still fits them. The pool itself
-      // already excludes future, paused, non-exam and disallowed return-day items.
-      const eligible=limited.length?limited:pool;
-      const unseen=q=>Number(!seen(q));
-      const priority=q=>Number(inScope(s,q));
-      const friday=[5,6,0].includes(dow(d));
-      const bias=q=>weighted?(seen(q)+1)/(weights[q.sub]||1):0;
-      eligible.sort((a,b)=>
-        (friday && unseen(b)-unseen(a)) || priority(b)-priority(a) ||
-        unseen(b)-unseen(a) || bias(a)-bias(b) || a.due.localeCompare(b.due) || b.misses-a.misses || a.id-b.id);
-      // When possible, keep the weekly ratio at or below 1/2 even for odd totals.
-      const balanced=eligible.filter(q=>(seen(q)+1)*2<=weekly.length+picked.length+1);
-      const q=(!exam && multiple && balanced.length?balanced:eligible)[0];
-      picked.push(q);
+      pool.sort((a,b)=>reviewOrder(a,b)||bias(a)-bias(b)||a.id-b.id);
+      const q=pool.shift();
+      picked.push(q.id);
+      if(weighted)count(q.sub);
       seconds+=price(q);
-      pool=pool.filter(x=>x!==q);
       if(extra || (returnDay && q.why==='不會'))break;
     }
-    return picked.sort((a,b)=>Number(a.why==='不會')-Number(b.why==='不會')).map(q=>q.id);
+    return picked;
   }
   function start(s,d,extra=false,id=0) {
     refresh(s,d);
@@ -187,7 +181,7 @@ const Core = (() => {
   function complete(s,d,q,retire,counts=true){
     if(retire&&q.track!=='done')q.track='retired';
     advance(s,d,counts);
-    fill(s);
+    fill(s,d);
   }
   // One finished piece of work on a typed question.
   // solo means the first try was right, with no hint and no answer shown.

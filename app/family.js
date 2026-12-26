@@ -307,7 +307,7 @@ const Family=(()=>{
     if(target.isConnected)target.innerHTML=n?button('links','家庭連結有 '+n+' 件事等你確認','soft wide','parent'):'';
   }
   function weights(settings){
-    return `<details class="familyWeights"><summary>科目比重</summary><p class="fine">數字越大，安排練習時越優先。每一科都會保留，仍依到期日與當天的時間排題。</p>
+    return `<details class="familyWeights"><summary>科目比重</summary><p class="fine">先按複習到期日安排，同一天到期的題目先練錯得多的。兩者都相同時，才依你設定的科目比重分配。</p>
       <div>${C.catalog.keys(settings).map(x=>`<label>${e(C.catalog.label(settings,x))}<select data-weight="${e(x)}">${[1,2,3,4].map(n=>`<option ${(settings.weights?.[x]||1)===n?'selected':''}>${n}</option>`).join('')}</select></label>`).join('')}</div></details>`;
   }
   const readWeights=area=>Object.fromEntries([...area.querySelectorAll('[data-weight]')].map(el=>[el.dataset.weight,+el.value]));

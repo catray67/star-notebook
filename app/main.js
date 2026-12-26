@@ -1024,7 +1024,7 @@
     const list=pool.filter(q=>filter==='全部'||C.status(q)===filter).reverse();
     const options=['全部','正在練','排隊','待修理','已練會','會考倉庫'];
     if(s.qs.some(q=>q.track==='retired')||filter==='不再出題')options.push('不再出題');
-    return heading('錯題本','依科目、資料夾或標籤找題目。',btn('go:add','存新題','primary','add'))+tree+
+    return heading('錯題本','用資料夾和標籤自選題目。每日複習依記憶間隔安排，先練較早到期的題目。',btn('go:add','存新題','primary','add'))+tree+
       (s.qs.length?worksheet.entry():'')+
       `<div class="filter">${options.map(x=>btn('filter:'+x,x+' '+(x==='全部'?pool.length:pool.filter(q=>C.status(q)===x).length),filter===x?'chosen':'')).join('')}</div>${rows(list.slice(0,batch+20))}
       ${list.length>batch+20?btn('more','顯示更多','soft centered'):''}
@@ -1842,7 +1842,7 @@
       case 'delete':confirm('刪除這道題目？','這一題的照片、答案、練習紀錄和窗格都會移除。','deleteYes','確定刪除','danger');break;
       case 'deleteYes':await change(t=>C.remove(t,activeId,day));render(backPage);msg('已刪除這一題');break;
       case 'recover':
-        await change(t=>{const q=C.byId(t,activeId);if(q.track==='archive')q.exam=true;q.track='wait';t.undo=null;C.fill(t);});
+        await change(t=>{const q=C.byId(t,activeId);if(q.track==='archive')q.exam=true;q.track='wait';t.undo=null;C.fill(t,day);});
         render('detail');msg(C.byId(s,activeId).track==='wait'?'已移回排隊區':'已移回練習');solveAll();break;
       case 'pick':select(x);break;
       case 'snap':select(x,true);break;
