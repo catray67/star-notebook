@@ -1,7 +1,7 @@
 'use strict';
 // Read the same plan, questions and construction stages used by the desk and
 // the 3D scene. Opening this page never starts an attempt or unlocks anything.
-function createReturnUI({btn,md,esc,name,expedition}){
+function createReturnUI({btn,md,esc,name,expedition,subjectName=q=>q.sub}){
   const C=Core,{icon}=Art;
   // Correspond to the existing layers in src/genesis/civilization.js and terraform.js.
   const stages=[
@@ -14,7 +14,7 @@ function createReturnUI({btn,md,esc,name,expedition}){
   const at=(n)=>stages.find(([count])=>count===n)?.[1];
   const finalStep=q=>q.doc&&q.step===C.ladder(q).length-1;
   const gold=q=>q.doc&&q.step>=C.ladder(q).length;
-  const subject=q=>esc(q.sub);
+  const subject=q=>esc(subjectName(q));
   function nextDate(s,day,q){
     const visit=expedition.upcoming(s,day,q);
     if(!visit)return '';
