@@ -182,9 +182,9 @@ function createProfiles(database,readBook,packBook){
     const v=await Cloud.rpc('family_visit',{link:id});
     const st=v.settings||Core.fresh(day).settings,see=v.link.grant.view;
     const qs=v.qs.map(q=>({...q,doc:q.typed?{}:null}));
-    return {name:v.name,link:v.link,stats:learningSummary({qs,history:v.history,world:v.world},day),rev:v.rev,
-      settings:{mins:st.mins,play:st.play??30,exam:st.exam,weights:st.weights},
-      items:see?qs.map(({id,sub,stem,images})=>({id,sub,stem,images})):[]};
+    return {name:v.name,link:v.link,stats:learningSummary({qs,history:v.history,world:v.world,settings:st},day),rev:v.rev,
+      settings:{mins:st.mins,play:st.play??30,exam:st.exam,weights:st.weights,subjectMap:st.subjectMap},
+      items:see?qs.map(({id,sub,stem,images})=>({id,sub:Core.catalog.label(st,sub),stem,images})):[]};
   }
   const owners=new Map();
   async function picture(id,key){
@@ -213,7 +213,7 @@ function createProfiles(database,readBook,packBook){
       if(!Number.isInteger(ask.question)||!ask.text.trim()||ask.text.length>10000)denied();
       body={question:ask.question,text:ask.text.trim()};
     }else if(ask.kind==='exam'){
-      if(!Core.validDay(ask.start)||!Core.validDay(ask.end)||ask.start>ask.end||!ask.subs?.length||!ask.subs.every(x=>Core.subjects.includes(x)))bad('請填寫段考日期和科目。');
+      if(!Core.validDay(ask.start)||!Core.validDay(ask.end)||ask.start>ask.end||!ask.subs?.length||!ask.subs.every(x=>Core.catalog.validKey(x)))bad('請填寫段考日期和科目。');
       body={start:ask.start,end:ask.end,subs:ask.subs};
     }else{
       const {mins,play,weights}=ask;
@@ -225,7 +225,7 @@ function createProfiles(database,readBook,packBook){
   // What a parent sent is checked again here before anything can use it.
   function sound(p){
     if(p.kind==='plan')return Number.isInteger(p.mins)&&p.mins>0&&p.mins<=120&&Number.isInteger(p.play)&&p.play>=0&&p.play<=120&&Core.validWeights(p.weights);
-    if(p.kind==='exam')return Core.validDay(p.start)&&Core.validDay(p.end)&&p.start<=p.end&&Array.isArray(p.subs)&&p.subs.length>0&&p.subs.every(x=>Core.subjects.includes(x));
+    if(p.kind==='exam')return Core.validDay(p.start)&&Core.validDay(p.end)&&p.start<=p.end&&Array.isArray(p.subs)&&p.subs.length>0&&p.subs.every(x=>Core.catalog.validKey(x));
     if(p.kind==='edit')return Number.isInteger(p.question)&&typeof p.text==='string'&&p.text.trim().length>0&&p.text.length<=10000;
     return p.kind==='photo'&&typeof p.photo==='string'&&p.photo.startsWith('/9j/');
   }

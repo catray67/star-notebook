@@ -1,7 +1,8 @@
 'use strict';
 const Core = (() => {
-  const subjects = ['國文','英文','數學','生物','理化','地科','歷史','地理','公民'];
-  const validWeights=w=>!!w&&typeof w==='object'&&subjects.every(k=>[1,2,3,4].includes(w[k]));
+  const catalog=typeof module!=='undefined'?require('./shelf.js'):Shelf;
+  const subjects=catalog.legacy;
+  const validWeights=w=>!!w&&typeof w==='object'&&!Array.isArray(w)&&Object.keys(w).every(k=>catalog.validKey(k)&&[1,2,3,4].includes(w[k]));
   const rules = {'看錯':[3], '猜對':[3], '沒背熟':[1,3,7], '不會':[1,7,30]};
   const reasons = Object.keys(rules);
   // Typed questions climb: correct it today, then new questions on later days, then one after two weeks.
@@ -53,7 +54,7 @@ const Core = (() => {
         if(inScope(s,q) && q.track==='wait' && !q.issue) q.track='archive';
         q.exam=false;
       }
-      s.settings.exam={start:'',end:'',subs:[...subjects]};
+      s.settings.exam={start:'',end:'',subs:catalog.keys(s.settings)};
       s.undo=null;
     }
     if(s.undo && s.undo.day!==day)s.undo=null;
@@ -109,8 +110,9 @@ const Core = (() => {
     if(!extra && (isRest(s,d)||s.finished===d))return [];
     if(!extra && s.daily?.day===d)return [...s.daily.ids];
     const week=monday(d), exam=examTime(s,d);
-    const daily=s.history.filter(h=>h.day===d);
-    const weekly=s.history.filter(h=>h.day>=week && h.day<=d);
+    const now=new Map(s.qs.map(q=>[q.id,q.sub]));
+    const weekly=s.history.filter(h=>h.day>=week && h.day<=d).map(h=>({day:h.day,sub:now.get(h.id)||h.sub}));
+    const daily=weekly.filter(h=>h.day===d);
     const picked=[];
     let pool=s.qs.filter(q=>q.track==='live' && !q.issue && q.due<=d && (!exam||inScope(s,q)));
     const last=s.history.at(-1)?.day || s.born;
@@ -119,7 +121,7 @@ const Core = (() => {
     let seconds=0;
     const multiple=new Set(pool.map(q=>q.sub)).size>1;
     const weights=s.settings.weights;
-    const weighted=validWeights(weights)&&subjects.some(k=>weights[k]!==weights[subjects[0]]);
+    const weighted=validWeights(weights)&&pool.some(q=>(weights[q.sub]||1)!==(weights[pool[0].sub]||1));
     while(pool.length && seconds<s.settings.mins*60) {
       const seen=q=>countBy(weekly,q.sub)+countBy(picked,q.sub);
       const today=q=>countBy(daily,q.sub)+countBy(picked,q.sub);
@@ -131,7 +133,7 @@ const Core = (() => {
       const unseen=q=>Number(!seen(q));
       const priority=q=>Number(inScope(s,q));
       const friday=[5,6,0].includes(dow(d));
-      const bias=q=>weighted?(seen(q)+1)/weights[q.sub]:0;
+      const bias=q=>weighted?(seen(q)+1)/(weights[q.sub]||1):0;
       eligible.sort((a,b)=>
         (friday && unseen(b)-unseen(a)) || priority(b)-priority(a) ||
         unseen(b)-unseen(a) || bias(a)-bias(b) || a.due.localeCompare(b.due) || b.misses-a.misses || a.id-b.id);
@@ -301,7 +303,7 @@ const Core = (() => {
     s.finished=u.finished;
     s.undo=null;
   }
-  return {subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,inScope,examTime,isRest,
+  return {catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,inScope,examTime,isRest,
     ladder,unseen,face,done,goods,build,playTime,played,hasAnswer,status,fill,refresh,save,answered,remove,dropPage,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;

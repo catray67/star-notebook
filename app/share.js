@@ -38,7 +38,7 @@ const Share=(()=>{
   let line=Promise.resolve([]);
   const take=q=>line=line.then(()=>fetchFor(q));
   async function fetchFor(q){
-    if(!member()||!q.card||!Cloud.ready())return [];
+    if(!member()||!q.card||!Cloud.ready()||!Object.hasOwn(Units.list,q.sub)||q.aiClass&&q.aiClass.subject!==q.sub)return [];
     try{
       const got=await Cloud.rpc('bank_take',{p_sub:q.sub,p_unit:q.card.unit,p_concept:q.card.concept,p_have:[...new Set([...used(),...given])]});
       for(const x of got||[])given.add(x.id);
@@ -65,7 +65,7 @@ const Share=(()=>{
       }
       const tried=new Set();
       for(;on===true;){
-        const q=(book()?.qs||[]).find(x=>x.card&&!x.card.sent&&!x.issue&&x.doc&&!x.demo&&!tried.has(x.id));
+        const q=(book()?.qs||[]).find(x=>Object.hasOwn(Units.list,x.sub)&&(!x.aiClass||x.aiClass.subject===x.sub)&&x.card&&!x.card.sent&&!x.issue&&x.doc&&!x.demo&&!tried.has(x.id));
         if(!q)break;
         tried.add(q.id);
         const done=hold(q),salt=crypto.getRandomValues(new Uint32Array(1))[0],{unit,concept,skill,trap,level}=q.card;

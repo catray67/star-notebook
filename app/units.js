@@ -24,6 +24,6 @@ const Units=(()=>{
   };
   const other='其他';
   for(const rows of Object.values(list))rows.push([other,'']);
-  return {list,other,of:sub=>(list[sub]||[]).map(x=>x[0]),grade:(sub,unit)=>(list[sub]||[]).find(x=>x[0]===unit)?.[1]||''};
+  return {list,other,of:sub=>(Object.hasOwn(list,sub)?list[sub]:[]).map(x=>x[0]),grade:(sub,unit)=>(Object.hasOwn(list,sub)?list[sub]:[]).find(x=>x[0]===unit)?.[1]||''};
 })();
 if(typeof module!=='undefined')module.exports=Units;

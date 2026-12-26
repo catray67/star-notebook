@@ -16,7 +16,7 @@ const assets=new Set(['app/icon.png','app/style.css','app/offline.webmanifest','
   'app/paper.css','app/paper-pdf.js',
   'app/opening.js','app/prologue/surfaces.js','app/prologue/nova-c.mp3',
   'app/prologue/valley.webp','app/prologue/landed.webp','app/prologue/nova.webp','app/prologue/moon.webp',
-  'app/core.js','app/vault.js','app/art.js','app/photo.js','app/ai.js','app/world.js','app/main.js','app/katex/katex.min.js','app/katex/katex.min.css',
+  'app/shelf.js','app/organize.js','app/organize.css','app/core.js','app/vault.js','app/art.js','app/photo.js','app/ai.js','app/world.js','app/main.js','app/katex/katex.min.js','app/katex/katex.min.css',
   ...['AMS-Regular','Caligraphic-Bold','Caligraphic-Regular','Fraktur-Bold','Fraktur-Regular','Main-Bold','Main-BoldItalic','Main-Italic','Main-Regular','Math-BoldItalic','Math-Italic','SansSerif-Bold','SansSerif-Italic','SansSerif-Regular','Script-Regular','Size1-Regular','Size2-Regular','Size3-Regular','Size4-Regular','Typewriter-Regular'].map(f=>'app/katex/fonts/KaTeX_'+f+'.woff2')].map(url));
 
 // Preload the directory URL. A host can redirect every .html request to a clean URL.

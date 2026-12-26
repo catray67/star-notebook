@@ -4,7 +4,7 @@
 const Merge=(()=>{
   const C=typeof module!=='undefined'?require('./core.js'):Core;
   // What a paused session, an undo or a backup date means belongs to one device.
-  const shared=['version','serial','born','history','finished','restAfter','settings','world'];
+  const shared=['version','serial','born','history','finished','restAfter','settings','world','shelf'];
   const sorted=v=>Array.isArray(v)?v.map(x=>x===undefined?null:sorted(x)):v&&typeof v==='object'?
     Object.fromEntries(Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>[k,sorted(v[k])])):v;
   // The server returns object keys in its own order, so compare a sorted form.
@@ -55,7 +55,17 @@ const Merge=(()=>{
       if(b&&same(g(b),g(t))||mine()){take(out,m,keys);return false;}
       return true;
     };
-    for(const k of ['sub','exam','imgs','answers'])group([k],()=>true);
+    group(['sub','folder'],()=>true);
+    group(['aiClass'],()=>true);
+    group(['labels'],()=>true);
+    if(m.labels&&t.labels&&!same(m.labels,t.labels)&&!same(b?.labels,m.labels)&&!same(b?.labels,t.labels)){
+      out.labels={};
+      for(const k of Object.keys(C.catalog.groups)){
+        const mine=m.labels[k],theirs=t.labels[k],old=b?.labels?.[k]||[];
+        out.labels[k]=C.catalog.tags([...mine,...theirs].filter(x=>!old.includes(x)||mine.includes(x)&&theirs.includes(x)));
+      }
+    }
+    for(const k of ['exam','imgs','answers'])group([k],()=>true);
     // Deleting the page photo is not an edit of the words, and a deleted photo does not come back.
     const words=q=>{const {page,was,...d}=q.doc||{};return d;};
     if(!(b&&same(words(b),words(m))&&t.doc))take(out,m,['doc']);
@@ -160,14 +170,25 @@ const Merge=(()=>{
       finished:later(m.finished,t.finished)?m.finished:t.finished,
       restAfter:later(m.restAfter,t.restAfter)?m.restAfter:t.restAfter,
       settings,world:worlds(b?.world,m.world,t.world,reset)};
+    // A new device has a blank shelf before it retrieves an older notebook.
+    // Migrate the remote book first so exam subjects without any questions survive.
+    let remote=t.shelf;
+    if(!b&&m.shelf&&!remote){
+      const previous=C.copy({settings:t.settings,qs:[...theirs.items.values()],history:t.history});
+      C.catalog.init(previous);remote=previous.shelf;
+    }
+    const shelf=C.catalog.merge(b?.shelf,m.shelf,remote,same);
+    if(shelf)head.shelf=shelf;
     return {head,items,ids};
   }
   // Put the joined version back into the book that this device has open.
   function compose(local,joined){
     const move=x=>x&&{...x,ids:x.ids.map(id=>joined.ids.get(id)??id).filter(id=>joined.items.has(id))};
     const run=move(local.run),daily=move(local.daily);
-    return C.copy({...local,...joined.head,qs:[...joined.items.values()].sort((x,y)=>x.id-y.id),
+    const result=C.copy({...local,...joined.head,qs:[...joined.items.values()].sort((x,y)=>x.id-y.id),
       run:run?.ids.length?run:null,daily:daily?.ids.length?daily:null,undo:null});
+    if(result.shelf){C.catalog.validate(result);C.catalog.refresh(result);}
+    return result;
   }
   return {split,freeze,thaw,overlay,diff,equal,merge,compose,pictures,allPictures,none,same};
 })();
