@@ -155,7 +155,7 @@
   function nav(){
     const tab=['detail','worksheet','proof'].includes(page)?'book':page==='scan'?'add':page;
     const link=(p,t,i)=>btn('go:'+p,`<span>${t}</span>`,'navitem '+(tab===p?'current ':'')+p,i,tab===p?'aria-current="page"':'');
-    const brand=`<div class="brand">${Art.logo}星域創世紀</div>`;
+    const brand=Art.brand;
     const local=member()?`<span class="local">${icon(Family.lost()?'lock':'check',15)}<span data-sync>${Family.syncLine()}</span></span>`:`<span class="local">${icon('lock',15)}題目存本機</span>`;
     if(page==='practice')return `<header class="practiceBar"><div class="bar">
       ${btn('returnHome','返回首頁','soft backHome','back')}${brand}<div class="barend">${local}${Report.button('回報')}</div>
@@ -600,7 +600,7 @@
       if(hasReview()&&!repairing)return ['有 '+scan.items.length+' 題等你確認。','確認錯題','go:add','check'];
       return ['照片還在，接著完成第一題吧。','繼續讀題','go:add','camera'];
     }
-    return ['訂正第一題，讓運輸艙降落。',AI.ready()?'AI 讀題':'存第一題','go:add','camera'];
+    return ['從錯題出發，打造你的文明。',AI.ready()?'AI 讀題':'存第一題','go:add','camera'];
   }
   // A visitor may start immediately. Only the AI route requires an account.
   function readerAccess(){
@@ -634,8 +634,8 @@
     return (visit?returnUI.hero(s,day,visit,scenery(!!n),!!n,lit):`<section class="hero journey firstMission" aria-labelledby="now">
         <div class="stage">${scenery(false)}</div>
         <div class="intro">
-          <div class="dateline"><span id="now">現在的情況</span><i></i>${md(day)}　星期${weekday[C.dow(day)]}</div>
-          <h1>${status}</h1>
+          <h1 id="now">${status}</h1>
+          ${AI.ready()&&scan.pages.length?'':'<p class="brandFeatures">拍照收題 · AI 自動分類 · 記憶曲線複習</p>'}
           ${firstActions(action,label,symbol)}
         </div>
         <div class="lamps">${icon('bulb',17)} 弧光灣　路燈 0 盞</div>
@@ -2144,7 +2144,7 @@
   // Only the first sync on a new device. The error screen keeps its own layout.
   function showTransfer(){
     root.innerHTML=`<main class="fetchJourney">
-      <div class="brand">${Art.logo}星域創世紀</div>
+      ${Art.brand}
       <div class="transferWindow">
         <div class="novaTransfer" aria-hidden="true">
           <div class="novaPulse"></div><div class="dataPath"></div>

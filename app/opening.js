@@ -13,7 +13,7 @@ const Opening=(()=>{
     [0,2.5,'西元 2187 年　地球・弧光灣'],
     [2.5,5,'遠方的船，看得見我們嗎？'],
     [5,8,'訂正第一題，引導運輸艙降落。'],
-    [8,10,'星域創世紀　從一道錯題，開始一個文明。'],
+    [8,10,'星域創世紀　從錯題出發，打造你的文明。'],
     ...lines.map(([a,b,txt])=>[10+a,10+b,'NOVA　'+txt])
   ];
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -32,10 +32,15 @@ const Opening=(()=>{
     if(active)return;
     const box=document.createElement('dialog');
     box.className='chapter';
-    box.setAttribute('aria-label','星域創世紀　第零章');
+    box.setAttribute('aria-label','星域創世紀｜AI 錯題本　第零章');
     box.innerHTML=`
       <div class="film orbit" aria-hidden="true"><canvas></canvas><canvas></canvas></div>
-      <section class="preface">
+      <section class="preface titleCard">
+        <div class="openingLabel"><i></i>AI 智慧錯題本<i></i></div>
+        <h1>星域創世紀</h1>
+        <p>從錯題出發<br><strong>打造新文明</strong></p>
+      </section>
+      <section class="preface storyCard" hidden>
         <div class="openingLabel"><i></i>第零章　創世計畫<i></i></div>
         <p>月球是荒地，火星也是荒地。<br>人類還沒有第二個家。</p>
         <p>創世計畫的第一課，<br>是把腳下這片荒地變成家。</p>
@@ -48,7 +53,8 @@ const Opening=(()=>{
       <div class="filmCaption" aria-live="polite" aria-atomic="true"></div>
       <audio preload="none" src="app/prologue/nova-c.mp3"></audio>`;
     const [screen,hud]=box.querySelectorAll('canvas');
-    const film=box.querySelector('.film'),preface=box.querySelector('.preface');
+    const film=box.querySelector('.film');
+    const title=box.querySelector('.titleCard'),story=box.querySelector('.storyCard');
     const audio=box.querySelector('audio'),caption=box.querySelector('.filmCaption');
     const hold=box.querySelector('.hold'),sound=box.querySelector('.sound'),skip=box.querySelector('.skip');
     let done=false,paused=false,stage=null,ready=false,frame=0,previous=performance.now();
@@ -76,13 +82,16 @@ const Opening=(()=>{
     }
     function draw(force=false){
       if(done)return;
+      // Share the original silent lead-in so the voice cues and skip time stay unchanged.
+      title.hidden=t>=-4.5;
+      story.hidden=t< -4.5||t>=0;
       if(t<0){
         if(ready&&(force||lastPaint< -50)){
           stage.frame(0);lastPaint=t;film.classList.add('rendered');hud.hidden=true;
         }
         return;
       }
-      preface.hidden=true;hud.hidden=false;
+      hud.hidden=false;
       box.classList.add('playing');
       film.classList.toggle('orbit',t<2.5);
       film.classList.toggle('withNova',t>=10);

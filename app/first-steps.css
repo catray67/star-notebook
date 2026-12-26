@@ -5,6 +5,7 @@
 .homePage .firstMission{background:var(--midnight)}
 .firstMission .intro{width:min(51%,486px)}
 .firstMission .intro h1{font-size:clamp(23px,2.45vw,32px);letter-spacing:0;text-wrap:balance}
+.firstMission .intro .brandFeatures{margin-top:6px;max-width:none;font-size:clamp(13px,3.8vw,16px);color:#bbf7ee;font-weight:600;letter-spacing:.025em;text-wrap:balance}
 .firstMission .firstActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:12px}
 .firstMission .firstActions button{
   display:flex;flex-direction:column;gap:3px;min-width:0;min-height:78px;font-size:19px;padding:10px 5px;
@@ -95,6 +96,7 @@
 }
 @media(max-height:500px) and (orientation:landscape){
   .homePage .firstMission .intro{width:57%}
+  .firstMission .intro .brandFeatures{font-size:clamp(13px,2vw,15px);line-height:1.4;margin-top:3px}
   .firstMission .firstActions{margin-top:8px;gap:7px;max-width:410px}
   .firstMission .intro h1{font-size:19px}
   .firstMission .firstActions button{min-height:58px;padding:5px 3px;gap:1px}
@@ -238,6 +240,11 @@
   .firstMission+.readerAccess p{font-size:14px;margin-top:4px}
   .firstMission+.readerAccess .actions{gap:6px}
   .firstMission+.readerAccess .actions button{min-height:44px;padding:5px 1px;font-size:14px;gap:3px}
+}
+@media(max-height:360px) and (orientation:landscape){
+  .firstMission:has(+.readerAccess) .lamps{display:none}
+  .firstMission:has(+.readerAccess)::before{background:linear-gradient(0deg,#091631fa 12%,#0a1433a8 89%,#0a143371)}
+  .firstMission .intro h1{font-size:17px}
 }
 @media(max-height:500px) and (orientation:landscape) and (min-width:540px){
   .scanPage:has(.photoStart),.scanPage:has(>.circleGuide){padding-top:6px}

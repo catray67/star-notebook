@@ -88,7 +88,7 @@ const Family=(()=>{
     const boarding=['register','login','recover','code'].includes(type);
     box.className=boarding?'boarding board-'+type:'';
     const heading=`<h1>${title}</h1><p class="familyLead">${detail}</p>`;
-    box.innerHTML=`<header><div class="bar"><div class="brand">${Art.logo}星域創世紀</div>
+    box.innerHTML=`<header><div class="bar">${Art.brand}
       <div class="barend">${screenOf(type)}${back?button(back,'返回','soft compact','back'):who.role==='parent'?signOut():''}</div></div></header>
       <main class="familyPage">${boarding?`<div class="boardingSky">
         ${type==='code'?'':`<div class="flightLabel">${icon('spark',17)}登艦手續</div>`}
@@ -232,7 +232,7 @@ const Family=(()=>{
   // ---- The site owner. Counts and nicknames only, never anyone's questions ----
   const money=n=>'US$'+Number(n).toFixed(2);
   const site=()=>location.origin+location.pathname.replace(/index\.html$/,'');
-  const message=code=>'來玩《星域創世紀》，拍下錯題，一起開墾荒星！\n'+site()+'#i='+code+'\n邀請碼：'+code;
+  const message=code=>'一起用《星域創世紀｜AI 錯題本》，拍下錯題，打造你的文明！\n'+site()+'#i='+code+'\n邀請碼：'+code;
   // ---- Reports: the sender sees the answers, the owner sees everything that came in ----
   const when=t=>new Date(t).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
   async function reportedPage(){

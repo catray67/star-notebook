@@ -2439,7 +2439,7 @@ let renderer,scene,camera,maps={},valley,space,air,nova,disposed=false;
 let width=0,height=0,dpr=1,aspect=1;
 const reduce=matchMedia('(prefers-reduced-motion: reduce)'),compact=()=>aspect<.96;
 const smallFont='"Microsoft JhengHei","PingFang TC",sans-serif',serif='"Noto Serif TC","Songti TC",PMingLiU,"MingLiU",serif';
-const capAt=t=>t<2.5?'西元 2187 年　地球・弧光灣':t<5?'遠方的船，看得見我們嗎？':t<8?'訂正第一題，引導運輸艙降落。':'星域創世紀　從一道錯題，開始一個文明。';
+const capAt=t=>t<2.5?'西元 2187 年　地球・弧光灣':t<5?'遠方的船，看得見我們嗎？':t<8?'訂正第一題，引導運輸艙降落。':'星域創世紀　從錯題出發，打造你的文明。';
 async function init3(){
  const pics={...surfaces,moon:moonSource};
  const images=await Promise.all(Object.entries(pics).map(async([k,v])=>{
@@ -2570,7 +2570,7 @@ function wordmark(t){
  ctx.restore();
  const sz=clamp(z*22,16,40);
  ctx.save();ctx.globalAlpha=ease(8.44,8.94,t);ctx.shadowColor='#050916';ctx.shadowBlur=11;ctx.shadowOffsetY=2;
- textAt('從一道錯題，開始一個文明。',w*.5,Math.max(h*(small?.515:.556),cy+z*143),sz,smallFont,500,'#fff8e5',sz*.16);
+ textAt('從錯題出發，打造你的文明。',w*.5,Math.max(h*(small?.515:.556),cy+z*143),sz,smallFont,500,'#fff8e5',sz*.16);
  ctx.restore();
 }
 

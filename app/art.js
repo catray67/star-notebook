@@ -96,5 +96,6 @@ const Art=(()=>{
     <path d="M85 1Q86 16 98 17Q86 19 85 32Q83 19 71 17Q83 15 85 1" fill="#ffb63e"/>`
   ];
   const guide=i=>`<svg viewBox="0 0 102 86" width="94" height="82" aria-hidden="true"><circle cx="50" cy="44" r="39" fill="${['#efedff','#e1f6f4','#fff0d6'][i]}"/>${forms[i]}</svg>`;
-  return {icon,logo,scene,guide};
+  const brand=`<div class="brand">${logo}<span class="brandName">星域創世紀<small>AI 智慧錯題本</small></span></div>`;
+  return {icon,logo,brand,scene,guide};
 })();
