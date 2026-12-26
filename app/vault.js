@@ -101,7 +101,7 @@ const Vault=(()=>{
       if(!d){dropDraft(store,prefix);return;}
       const {id,sub,why,exam,imgs,text,answers}=d;
       const ids=list=>list.map(p=>p.id);
-      store.put({id,sub,why,exam,imgs:ids(imgs)},prefix+draftKeys[0]);
+      store.put({id,sub,why,exam,folder:d.folder,labels:d.labels,aiClass:d.aiClass,imgs:ids(imgs)},prefix+draftKeys[0]);
       store.put({text,answers:ids(answers)},prefix+draftKeys[1]);
       // Do not copy the JPEGs again for every keystroke.
       if(mediaChanged)store.put(imgs.concat(answers).filter(p=>p.blob),prefix+draftKeys[2]);
@@ -188,13 +188,16 @@ const Vault=(()=>{
     const list=(arr,test)=>Array.isArray(arr)&&arr.every(test);
     const id=n=>Number.isSafeInteger(n)&&n>0;
     const imageID=x=>typeof x==='string'&&/^[a-f0-9]{32}$/.test(x);
-    const sub=x=>Core.subjects.includes(x);
+    const sh=Core.catalog;
+    sh.validate(s);
+    const sub=x=>sh.validKey(x)&&(Core.subjects.includes(x)||x===sh.inbox||!!sh.find(s,x));
+    if(s.settings.subjectMap&&(!s.shelf||!Object.entries(s.settings.subjectMap).every(([k,v])=>sub(k)&&sh.good(v))))throw Error(invalid);
     const {mins,off,dates,exam}=s.settings;
     if(s.version!==1 || !date(s.born) || !opt(s.backup) || !opt(s.restAfter)||!opt(s.finished)||
       !Number.isSafeInteger(s.serial)||s.serial<0||!Number.isInteger(mins)||mins<1||mins>120||
       !list(off,n=>Number.isInteger(n)&&n>=0&&n<=6)||!list(dates,date)||
       !opt(exam.start)||!opt(exam.end)||!!exam.start!==!!exam.end||exam.start>exam.end||
-      !list(exam.subs,sub)||!exam.subs.length)throw Error(invalid);
+      !list(exam.subs,sub)||(!exam.subs.length&&exam.start))throw Error(invalid);
     const word=x=>typeof x==='string'&&x.length<20000;
     const goodDoc=d=>[d.no,d.passage,d.stem,d.told].every(word)&&['choice','multi','blank','work'].includes(d.kind)&&
       list(d.options,o=>word(o.key)&&word(o.text))&&(d.page===''||imageID(d.page))&&typeof d.ai==='boolean'&&(d.was===undefined||d.was===''||imageID(d.was));
