@@ -16,9 +16,9 @@ function learningSummary(s,day){
     const remembered=long.filter(h=>included(h.day));
     const count=(rows,ok)=>rows.filter(ok).length;
     const independent=h=>h.rate===Core.rates[0];
-    const bySubject=Core.subjects.map(sub=>{
-      const rows=history.filter(h=>h.sub===sub);
-      return {sub,tried:rows.length,self:count(rows,independent)};
+    const bySubject=[...new Set(history.map(h=>index.get(h.id)?.sub||h.sub))].map(sub=>{
+      const rows=history.filter(h=>(index.get(h.id)?.sub||h.sub)===sub);
+      return {sub:Core.catalog.label(s.settings,sub),tried:rows.length,self:count(rows,independent)};
     }).filter(x=>x.tried);
     return {days:new Set(history.map(h=>h.day)).size,added:count(s.qs,q=>included(q.created)),
       fixed:new Set(history.filter(h=>h.rate!==Core.rates[2]).map(h=>h.id)).size,
@@ -308,7 +308,7 @@ const Family=(()=>{
   }
   function weights(settings){
     return `<details class="familyWeights"><summary>科目比重</summary><p class="fine">數字越大，安排練習時越優先。每一科都會保留，仍依到期日與當天的時間排題。</p>
-      <div>${C.subjects.map(x=>`<label>${x}<select data-weight="${x}">${[1,2,3,4].map(n=>`<option ${(settings.weights?.[x]||1)===n?'selected':''}>${n}</option>`).join('')}</select></label>`).join('')}</div></details>`;
+      <div>${C.catalog.keys(settings).map(x=>`<label>${e(C.catalog.label(settings,x))}<select data-weight="${e(x)}">${[1,2,3,4].map(n=>`<option ${(settings.weights?.[x]||1)===n?'selected':''}>${n}</option>`).join('')}</select></label>`).join('')}</div></details>`;
   }
   const readWeights=area=>Object.fromEntries([...area.querySelectorAll('[data-weight]')].map(el=>[el.dataset.weight,+el.value]));
   function report(stats){
@@ -345,8 +345,8 @@ const Family=(()=>{
   }
   function suggestion(x){
     const labels={plan:'練習安排',exam:'段考日期',photo:'送來一張題目',edit:'題幹修正'};
-    const text=x.kind==='plan'?'每天練習 '+x.mins+' 分鐘，開車最多 '+x.play+' 分鐘。科目比重 '+C.subjects.map(k=>k+' '+x.weights[k]).join('、'):
-      x.kind==='exam'?x.start+' ～ '+x.end+'　'+x.subs.join('、'):x.kind==='edit'?'第 '+x.question+' 題 · '+x.text:'先看照片，再決定是否放進存題草稿。';
+    const text=x.kind==='plan'?'每天練習 '+x.mins+' 分鐘，開車最多 '+x.play+' 分鐘。科目比重 '+Object.keys(x.weights).map(k=>C.catalog.label(handlers.bookSettings?.(),k)+' '+x.weights[k]).join('、'):
+      x.kind==='exam'?x.start+' ～ '+x.end+'　'+x.subs.map(k=>C.catalog.label(handlers.bookSettings?.(),k)).join('、'):x.kind==='edit'?'第 '+x.question+' 題 · '+x.text:'先看照片，再決定是否放進存題草稿。';
     return `<section class="card familyLink"><h2>${e(x.from)} · ${labels[x.kind]}</h2>
       <p>${e(text)}</p>${x.file?`<img class="familyPhoto" alt="家人送來的題目" src="${uri(x.file.blob)}">`:''}
       <div class="actions">${button('accept:'+x.nonce,x.kind==='photo'?'接著存題':x.kind==='edit'?'檢查並修改':'同意並套用','primary')}${button('ignore:'+x.nonce,'略過','plain')}</div>
@@ -390,15 +390,15 @@ const Family=(()=>{
     const g=c.link.grant,t=c.settings;
     return `<section class="card familyLink"><h2>練習安排</h2>
       <p>每天練習 ${t.mins} 分鐘，開車最多 ${t.play} 分鐘。</p>
-      <p>${t.exam.start?'段考 '+e(t.exam.start)+' 至 '+e(t.exam.end)+' · '+e(t.exam.subs.join('、')):'尚未安排段考。'}</p>
-      <p class="fine">科目比重 · ${C.subjects.map(k=>k+' '+(t.weights?.[k]||1)).join('　')}</p>
+      <p>${t.exam.start?'段考 '+e(t.exam.start)+' 至 '+e(t.exam.end)+' · '+e(t.exam.subs.map(k=>C.catalog.label(t,k)).join('、')):'尚未安排段考。'}</p>
+      <p class="fine">科目比重 · ${C.catalog.keys(t).map(k=>e(C.catalog.label(t,k))+' '+(t.weights?.[k]||1)).join('　')}</p>
       ${g.train?`<details class="familyForm"><summary>建議練習與遊戲時間</summary>
         <div class="familyFields">${field('familyMins','練習（分鐘）','type="number" min="1" max="120" value="'+t.mins+'"')}
         ${field('familyPlay','開車上限（分鐘）','type="number" min="0" max="120" value="'+t.play+'"')}</div>
         ${weights(t)}${button('plan','送給孩子確認','soft')}</details>`:''}
       ${g.exam?`<details class="familyForm"><summary>建議段考安排</summary>
         <div class="familyFields">${field('familyStart','第一天','type="date" value="'+e(t.exam.start)+'"')}${field('familyEnd','最後一天','type="date" value="'+e(t.exam.end)+'"')}</div>
-        <div class="toggle">${C.subjects.map(k=>`<label><input type="checkbox" name="familyExam" value="${k}" ${t.exam.subs.includes(k)?'checked':''}><span>${k}</span></label>`).join('')}</div>
+        <div class="toggle">${C.catalog.keys(t).map(k=>`<label><input type="checkbox" name="familyExam" value="${k}" ${t.exam.subs.includes(k)?'checked':''}><span>${e(C.catalog.label(t,k))}</span></label>`).join('')}</div>
         ${button('exam','送給孩子確認','soft')}</details>`:''}
       </section>`;
   }
