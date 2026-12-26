@@ -61,7 +61,7 @@ const Report=(()=>{
   function form(){
     const q=about,name=!member();
     const symbols=['spark','edit','pause','photo','book','bulb'];
-    box.innerHTML=`<div class="dialogtop"><h2>${icon('flag')} 回報問題</h2><button type="button" class="iconbtn" data-report="close" aria-label="關閉">${icon('close')}</button></div>
+    box.innerHTML=`<div class="dialogtop"><h2>${icon('flag')} 問題回報</h2><button type="button" class="iconbtn" data-report="close" aria-label="關閉">${icon('close')}</button></div>
       <div class="reportBody">
       <p class="reportLead">選一項就能送出，也可以直接寫。</p>
       <div class="choices" role="group" aria-label="哪裡怪怪的？">${kinds.map((k,i)=>`<button type="button" data-report="kind:${i}" class="${what===k?'chosen':''}" aria-pressed="${what===k}">${icon(symbols[i],18)}${k}</button>`).join('')}</div>
@@ -133,7 +133,7 @@ const Report=(()=>{
     run(()=>act(a,id));
   },true);
   box.addEventListener('change',ev=>{if(ev.target.id==='reportShot'){const f=ev.target.files[0];ev.target.value='';run(()=>pick(f));}});
-  const button=(label='回報問題',cls='link')=>`<button type="button" class="${cls} reportBtn" data-report="open" aria-label="回報問題">${icon('flag',17)}<span>${label}</span></button>`;
+  const button=(label='問題回報',cls='link')=>`<button type="button" class="${cls} reportBtn" data-report="open">${icon('flag',23)}<span>${label}</span></button>`;
   // The opening page was stuck earlier. That could not be sent at the time.
   try{const n=Number(localStorage.getItem('star-stuck'));if(n){localStorage.removeItem('star-stuck');setTimeout(()=>log('打開時卡住超過 7 秒'),3000);}}catch{/* private window */}
   return {init(h){host=h;setTimeout(flush,4000);},open,log,flush,button,device,showing:()=>box.open};
