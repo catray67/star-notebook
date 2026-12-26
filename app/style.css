@@ -651,10 +651,50 @@ dialog.chapter{position:fixed;inset:0;overflow:hidden;width:100%;max-width:none;
 #starting p{margin-top:14px;line-height:1.8}
 .joinCard+.dailyLine{margin-top:var(--gap)}
 /* Reports */
-.reportBtn{gap:5px;min-height:44px;white-space:nowrap}
-header .reportBtn{font-size:14px;padding:6px 4px}
+.reportBtn{flex:none;gap:6px;min-height:48px;font-size:17px;white-space:nowrap}
+header .reportBtn{padding:8px 13px;color:#463da5;background:#efedff;border:1px solid #ccc8fa}
+header .reportBtn:hover{background:#e3dfff}
+.boarding header .reportBtn{background:#152855;border-color:#90a6e9;font-size:16px;min-height:48px}
+.boarding header .reportBtn:hover{background:#283e70}
+.deleteQuestion{min-height:50px;gap:8px;padding:9px 16px;font-size:17px;white-space:nowrap;color:#a02d43;border:1px solid #efb8c1;background:#fff2f4}
+.deleteQuestion svg{width:26px;height:26px}
+.deleteQuestion:hover{background:#ffe5e9;border-color:#d38191}
 .practiceBar .barend{justify-self:end}
-header .barend{flex-wrap:nowrap}
+header .barend{flex-wrap:nowrap;min-width:0}
+header .local{min-width:0}
+header .local [data-sync]{overflow:hidden;text-overflow:ellipsis}
+@media(min-width:941px) and (max-width:1150px){
+  header .bar,header .barend{gap:9px}
+  header .navitem{padding-inline:8px}
+  header .desktop{padding-inline:11px}
+}
+@media(max-width:670px){
+  .practiceBar .bar{display:flex}
+  .practiceBar .local{display:none}
+}
+@media(max-width:440px){
+  header .bar,header .barend{gap:6px}
+  header .reportBtn{font-size:16px;gap:4px;padding-inline:8px}
+  .practiceBar .bar{gap:5px}
+  .practiceBar .brand{font-size:16px;gap:6px}
+  .practiceBar .brand svg{width:30px;height:30px}
+  .practiceBar .backHome{padding-inline:8px;font-size:15px}
+}
+@media(max-width:389px){
+  header .brand{font-size:16px;gap:5px;letter-spacing:0}
+  header .brand svg{width:28px;height:28px}
+  header .local{font-size:12px;gap:3px}
+  header .reportBtn{padding-inline:5px}
+  header .bar,header .barend{gap:4px}
+  .practiceBar .backHome{font-size:14px;padding-inline:6px;gap:3px}
+}
+@media(max-width:350px){
+  #app header .local svg,.practiceBar .brand svg{display:none}
+  #app header .barend{gap:4px}
+  header .reportBtn{padding-inline:4px}
+  #family header .barend{gap:3px}
+  #family header .compact{padding-inline:6px}
+}
 #reportBox .field{display:grid;gap:6px;font-weight:600;margin-top:16px}
 #reportBox .field textarea,#reportBox .field input{width:100%;font-weight:400;font-size:16px}
 #reportBox .familyCheck{margin-top:10px;font-weight:400}
@@ -667,5 +707,4 @@ header .barend{flex-wrap:nowrap}
 .said{white-space:pre-wrap;overflow-wrap:anywhere}
 .helpCard{margin-top:var(--gap)}.helpCard h2{display:flex;align-items:center;gap:8px}.helpCard p{margin-top:6px}.helpCard .actions{margin-top:14px}
 .repair+.repair{margin-top:10px}
-@media(max-width:365px){header .reportBtn span{display:none}}
 @media(max-width:710px){.journey .buttons .glass{width:100%;min-height:48px}}

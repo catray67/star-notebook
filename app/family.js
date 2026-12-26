@@ -50,7 +50,7 @@ const Family=(()=>{
   const remote=()=>!!who&&['student','parent'].includes(who.role);
   const tag=(label,kind='')=>`<span class="familyTag ${kind}">${e(label)}</span>`;
   const places={login:'登入',register:'加入',recover:'重設密碼',code:'救援碼',privacy:'隱私說明',links:'家庭連結',parent:'家長中心',visit:'孩子的近況',settings:'帳號',admin:'邀請與用量',aiAdmin:'會員 AI 權限管理中心',bankAdmin:'公用題庫',reports:'問題回報',reported:'我的回報'};
-  const screenOf=type=>['code','reports','reported','aiAdmin','bankAdmin'].includes(type)?'':Report.button('回報');
+  const screenOf=type=>['code','reports','reported','aiAdmin','bankAdmin'].includes(type)?'':Report.button();
   // The on-screen keyboard can shrink the visible area without resizing the page.
   // Keep the active field and the submit bar inside that area, including in Safari.
   const viewport=window.visualViewport;
@@ -172,7 +172,7 @@ const Family=(()=>{
         '暱稱和密碼。密碼存成看不出原字的形式。不需要真名、電話、Email 或學校。',
         '你存的題目、照片、答案、練習紀錄和遊戲進度。',
         'AI 用了多少額度、你同意條款的時間，以及你願不願意分享考點。',
-        '按「回報問題」時你寫的話、所在的頁面、裝置和版本。題目和截圖，你有加才會送，截圖在處理完後刪除。',
+        '按「問題回報」時你寫的話、所在的頁面、裝置和版本。題目和截圖，你有加才會送，截圖在處理完後刪除。',
         '網站出錯時，自動記下錯誤原因、頁面和裝置，不含題目、照片和答案。'].map(li).join('')}</ul>
       <h2>存在哪裡，為了什麼</h2><p>存在 Supabase 位於日本東京的資料庫，只用來讓你複習、換裝置同步，以及給你同意的家人看。沒有廣告，不會賣資料。</p>
       <p>原卷照片可以隨時單獨刪除，題目會留著。也可以在「我的 → 原卷照片」設定以後都不留。刪除後，雲端的那一張也會跟著刪掉。</p>

@@ -158,11 +158,11 @@
     const brand=Art.brand;
     const local=member()?`<span class="local">${icon(Family.lost()?'lock':'check',15)}<span data-sync>${Family.syncLine()}</span></span>`:`<span class="local">${icon('lock',15)}題目存本機</span>`;
     if(page==='practice')return `<header class="practiceBar"><div class="bar">
-      ${btn('returnHome','返回首頁','soft backHome','back')}${brand}<div class="barend">${local}${Report.button('回報')}</div>
+      ${btn('returnHome','返回首頁','soft backHome','back')}${brand}<div class="barend">${local}${Report.button()}</div>
     </div></header>`;
     return `<header><div class="bar">${brand}
       <nav aria-label="主選單">${link('home','今天','home')}${link('book','錯題本','book')}${link('add','存題','add')}${link('city','我的世界','city')}${link('mine','我的','person')}</nav>
-      <div class="barend">${local}${Report.button('回報')}${btn('go:add','存題','primary compact desktop','add')}</div></div></header>`;
+      <div class="barend">${local}${Report.button()}${btn('go:add','存題','primary compact desktop','add')}</div></div></header>`;
   }
   const messages=[
     "每次寫對一題曾經不會的題目，你又離自己的理想更近一步。",
@@ -1042,7 +1042,7 @@
     const q=C.byId(s,activeId);
     const waiting=q.issue==='AI 解題中';
     const go=waiting?btn('solveNow',solving?'AI 正在寫解析…':'請 AI 現在寫','primary','spark',solving?'disabled':''):q.issue?btn('edit','修理這一題','primary','fix'):btn('manual','練這一題','primary','book');
-    return `<div class="trail">${btn('back','返回','link','back')}${ib('delete','刪除題目','trash')}</div>
+    return `<div class="trail">${btn('back','返回','link','back')}${btn('delete','刪除題目','deleteQuestion','trash')}</div>
       <section class="card"><div class="sectionline"><h2>${chip(q)} ${name(q)}</h2>${q.lit?`<span class="lit">${icon('bulb')}已亮燈</span>`:''}</div>
       <p class="meta">${q.why}　·　${md(q.created)} 存　·　${q.exam?'下次段考':'不在下次段考範圍'}</p>
       <p class="note">${waiting?'AI 正在寫解析，寫好就會排進練習。'+(aiTrouble?'<br>'+esc(aiTrouble):''):q.issue?'待修理 · '+q.issue:C.status(q)+'　'+(q.track==='live'?nextLabel(q):'')}　·　${q.track==='retired'?'只在你自己挑選時練習':q.doc?['還沒訂正','已訂正，等新題','換新題也會了','兩次換題都會','長期記得'][q.step>=C.ladder(q).length?4:q.step]:'自己會 '+q.step+' / '+C.rules[q.why].length+' 次'}${q.more?.concept&&q.step>1?'　·　'+esc(q.more.concept):''}</p>
@@ -1529,7 +1529,7 @@
       <section class="card"><p>這週的錯題</p><strong>存了 ${s.qs.filter(q=>inWeek(q.created)).length} 題　練會 ${s.qs.filter(q=>inWeek(q.lit)).length} 題</strong></section>
       <section class="card"><p>近兩週「還不會」最多</p><strong>${most}</strong></section>
       <section class="card"><p>待修理</p>${btn('fixes',s.qs.filter(q=>q.issue).length+' 題 '+icon('right',16),'link')}</section></div>
-      <section class="card helpCard"><h2>${icon('flag')} 回報問題</h2><p>哪裡怪怪的、看不懂，或有想法，都可以說。</p>
+      <section class="card helpCard"><h2>${icon('flag')} 問題回報</h2><p>哪裡怪怪的、看不懂，或有想法，都可以說。</p>
         <div class="actions">${Report.button('我要回報','primary')}${member()?`<button type="button" class="soft" data-family="reported">我的回報${news.replies?'（有回覆）':''}</button>`:''}</div></section>
       ${Family.report(learningSummary(s,day))}${learned()}<div class="parentgrid"><section class="card setting"><h2>練習設定</h2>
       <label class="minutes">每天 <input id="mins" type="number" min="1" max="120" inputmode="numeric" value="${mins}"> 分鐘</label>
