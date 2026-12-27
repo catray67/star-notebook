@@ -18,6 +18,23 @@ const Core = (() => {
   const dow = d => new Date(d+'T12:00:00Z').getUTCDay();
   const monday = d => plus(d,-((dow(d)+6)%7));
   const validDay = d => typeof d==='string' && /^\d{4}-\d\d-\d\d$/.test(d) && isFinite(Date.parse(d)) && plus(d,0)===d;
+  // An explanation can be rewritten without changing the original answer or its grading key.
+  const explanation=q=>q.explanation??(q.doc?q.text.split('\n').slice(1).join('\n'):'');
+  const explained=q=>[q.doc?q.text.split('\n')[0]:q.text,explanation(q)].filter(Boolean).join('\n');
+  const materials=s=>Object.values(s.materials||{}).filter(n=>!n.deleted);
+  const dueMaterials=(s,d)=>isRest(s,d)?[]:materials(s).filter(n=>n.due&&n.due<=d)
+    .sort((a,b)=>a.due.localeCompare(b.due)||a.id.localeCompare(b.id));
+  function readMaterial(s,id,d,postpone=false){
+    const n=s.materials?.[id];
+    if(!n||n.deleted||!n.due||n.due>d||isRest(s,d))return false;
+    if(postpone)n.due=plus(d,1);
+    else{
+      n.last=d;
+      n.due=plus(d,n.interval||[1,3,7,14,30][Math.min(4,n.step)]);
+      n.step=Math.min(n.step+1,4);
+    }
+    return true;
+  }
   function fresh(day) {
     return {version:1,rev:0,serial:0,born:day,backup:'',qs:[],history:[],run:null,daily:null,undo:null,
       finished:'',restAfter:'',settings:{mins:5,off:[],dates:[],exam:{start:'',end:'',subs:[...subjects]}}};
@@ -295,7 +312,7 @@ const Core = (() => {
     s.finished=u.finished;
     s.undo=null;
   }
-  return {catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,inScope,examTime,isRest,
+  return {materials,dueMaterials,readMaterial,explanation,explained,catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,inScope,examTime,isRest,
     ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,status,fill,refresh,save,answered,remove,dropPage,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;

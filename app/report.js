@@ -45,12 +45,14 @@ const Report=(()=>{
   // Quoted parts of a browser message can hold pieces of a question. Leave them out.
   const tidy=t=>String(t||'').replace(/(["'`「“])[^"'`」”]{0,2000}["'`」”]/g,'$1…$1').replace(/https?:\/\/\S+\/([\w.-]+)(?:\?\S*?)?(:\d+)/g,'$1$2').replace(/\s+/g,' ').slice(0,200);
   const told=new Map();
-  function log(text){
+  function log(text,place){
     text=tidy(text);
     if(!text||navigator.webdriver&&!window.__WQ_TEST__?.reports)return;
     if(Date.now()-(told.get(text)||0)<600000||told.size>25)return;
     told.set(text,Date.now());
-    store([...waiting(),base('error',text)]);
+    const entry=base('error',text);
+    if(typeof place==='string')entry.place=place;
+    store([...waiting(),entry]);
     setTimeout(flush,1500);
   }
   const line=err=>(/([\w.-]+\.js):(\d+)/.exec(err?.stack||'')||[]).slice(1,3).join(':');
@@ -134,7 +136,5 @@ const Report=(()=>{
   },true);
   box.addEventListener('change',ev=>{if(ev.target.id==='reportShot'){const f=ev.target.files[0];ev.target.value='';run(()=>pick(f));}});
   const button=(label='問題回報',cls='link')=>`<button type="button" class="${cls} reportBtn" data-report="open">${icon('flag',23)}<span>${label}</span></button>`;
-  // The opening page was stuck earlier. That could not be sent at the time.
-  try{const n=Number(localStorage.getItem('star-stuck'));if(n){localStorage.removeItem('star-stuck');setTimeout(()=>log('打開時卡住超過 7 秒'),3000);}}catch{/* private window */}
   return {init(h){host=h;setTimeout(flush,4000);},open,log,flush,button,device,showing:()=>box.open};
 })();

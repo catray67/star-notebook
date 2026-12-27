@@ -1,4 +1,39 @@
 'use strict';
+// The ledger and its reservation logic stay in USD. Convert only at the UI boundary.
+const TaiwanCost=(()=>{
+  const key='star-admin-twd-rate';
+  let rate=32;
+  function valid(n){return Number.isFinite(n)&&n>=1&&n<=1000&&Math.abs(n*100-Math.round(n*100))<1e-7;}
+  try{const n=Number(localStorage.getItem(key));if(valid(n))rate=n;}catch{}
+  const value=n=>n==null?'':Number((Number(n)*rate).toFixed(2));
+  const format=(n,precision=3)=>'NT$'+(Number(n||0)*rate).toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:precision});
+  const usd=(x,original)=>{
+    if(x===''||x==null)return null;
+    const n=Number(x);
+    if(original!=null&&n===value(original))return Number(original);
+    // A cap is a ceiling. Never round a requested maximum upwards.
+    const cents=Math.floor(n*100/rate+1e-8);
+    if(!Number.isFinite(n)||n<0||n>0&&!cents)throw Error('最低非零上限為 '+format(.01)+'，填 0 可停用。');
+    return cents/100;
+  };
+  function attrs(original,max){
+    return `type="number" min="0" max="${value(max)}" step="0.01" inputmode="decimal" data-budget value="${value(original)}"`;
+  }
+  function preview(el){
+    let note=el.parentElement.querySelector('.capActual');
+    if(!note){note=document.createElement('small');note.className='capActual';el.after(note);}
+    note.textContent='';
+    if(el.value===''||!el.validity.valid)return;
+    try{const actual=usd(el.value);if(el.valueAsNumber!==value(actual))note.textContent='可設定的上限約為 '+format(actual,4);}
+    catch(err){note.textContent=err.message;}
+  }
+  const info=()=>`<p class="fine">新台幣估算 · 每美元換算 NT$${rate}。上限依計費精度向下換算，實際請款以帳單為準。</p>`;
+  function set(n){
+    if(!valid(n))throw Error('請輸入 1 到 1000 的匯率，最多兩位小數。');
+    localStorage.setItem(key,String(n));rate=n;
+  }
+  return {format,usd,attrs,value,info,preview,set,rate:()=>rate};
+})();
 // Owner-only. The server checks the current sign-in for every read and write.
 function createAIAdmin({box,layout,button,e,feedback,back}){
   const $=s=>box.querySelector(s);
@@ -11,19 +46,18 @@ function createAIAdmin({box,layout,button,e,feedback,back}){
     review:['驗算新題','須與出新題使用不同模型。']
   };
   const efforts={low:'低',medium:'中',high:'高',xhigh:'極高'};
-  const dollars=digits=>n=>'US$'+Number(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:digits});
-  const money=dollars(3),exact=dollars(7);
+  const money=n=>TaiwanCost.format(n),exact=n=>TaiwanCost.format(n,7);
   const label=k=>Object.hasOwn(jobs,k)?jobs[k][0]:'舊版作業';
   const option=(key,title,selected)=>`<option value="${e(key)}" ${selected?'selected':''}>${e(title)}</option>`;
-  const amount=(id,title,value,required=false)=>`<label>${e(title)}<input id="${id}" type="number" min="0" max="50" step="0.01" inputmode="decimal" value="${e(value)}" ${required?'required':'placeholder="共用"'}></label>`;
+  const amount=(id,title,value,required=false)=>`<label>${e(title)}<input id="${id}" ${TaiwanCost.attrs(value,50)} ${required?'required':'placeholder="共用"'}></label>`;
   let members=[],data=null,ledger=false,dirty=false;
   function clear(){members=[];data=null;ledger=dirty=false;}
   const leave=()=>!dirty||confirm('還沒儲存。要放棄這次修改嗎？');
   function editor(v){
     return `<div class="aiRules">
       <section class="card aiTotal">
-        ${amount('memberAIUSD','會員每月總上限（美元）',v.cap,true)}
-        <p>要控制花費，改這一格就好。一題大約 US$0.05，US$3 大約可以做 60 題。填 0 會停用 AI。全站每月上限是 ${money(v.site)}。</p>
+        ${amount('memberAIUSD','會員每月總上限（新台幣）',v.cap,true)}
+        <p>要控制花費，改這一格就好。以一題約 ${money(.05)} 估算，${money(3)} 大約可做 60 題。填 0 會停用 AI。全站每月上限是 ${money(v.site)}。</p>
       </section>
       <details class="card aiJobs"${Object.values(v.rules).some(r=>r.model||r.effort||r.cap!=null)?' open':''}><summary>進階設定（一般不用改）</summary>
         <p>可以分別設定每項功能的模型、思考強度和上限。上限留白就共用會員總額，填 0 停用。下次使用 AI 時生效。</p>
@@ -34,7 +68,7 @@ function createAIAdmin({box,layout,button,e,feedback,back}){
             <p>${note}</p><div class="aiGrid">
               <label>使用模型<select id="model-${k}">${option('','預設 · '+d[0],!r.model)}${v.models.map(m=>option(m,m,m===r.model)).join('')}</select></label>
               <label>思考強度<select id="effort-${k}">${option('','預設 · '+efforts[d[1]],!r.effort)}${Object.entries(efforts).map(([key,val])=>option(key,val,key===r.effort)).join('')}</select></label>
-              ${amount('usd-'+k,'月上限（美元）',r.cap)}
+              ${amount('usd-'+k,'月上限（新台幣）',r.cap)}
             </div></div>`;
         }).join('')}
         <p>使用預設模型時，遇到模型無法使用，系統會嘗試備用模型。指定模型後就不會自動更換。停用核對或驗算可能讓整個解題或新題流程無法完成。</p>
@@ -48,7 +82,7 @@ function createAIAdmin({box,layout,button,e,feedback,back}){
     const states={measured:result||'已計量',rejected:'請求被拒',unknown:'沒有回報',legacy:'舊版估算',pending:'處理中'};
     const t=x.tokens,r=x.rates;
     const info=(title,val)=>`<div><dt>${title}</dt><dd>${e(val)}</dd></div>`;
-    const part=(name,n,i)=>info(name,`${n.toLocaleString('zh-TW')} × ${r[i]} → ${exact(n*r[i]/1e6)}`);
+    const part=(name,n,i)=>info(name,`${n.toLocaleString('zh-TW')} × ${exact(r[i])} → ${exact(n*r[i]/1e6)}`);
     return `<details class="aiLine"><summary>
       <span><strong>${label(x.kind)}</strong> <small>${stamp.format(new Date(x.at))}</small></span>
       <span>${x.amount==null?'':money(x.amount)}<small>${states[x.state]}</small></span>
@@ -59,7 +93,7 @@ function createAIAdmin({box,layout,button,e,feedback,back}){
       <dl>${x.model?info('模型',x.served||x.model)+info('思考強度',efforts[x.effort]||'—'):''}
       ${x.served&&x.model!==x.served?info('請求模型',x.model):''}
       ${t?info('總輸入',t.input+' tokens')+info('總輸出',t.output+' tokens（含思考 '+t.reasoning+'）'):''}</dl>
-      ${t?`<p>費用 = 用量 × 美元單價 ÷ 100 萬</p>
+      ${t?`<p>費用 ＝ 用量 × 每百萬 tokens 的台幣單價 ÷ 100 萬</p>
       <dl>${part('一般輸入',t.input-t.cached-t.write30-t.write12,0)}
       ${part('快取讀取',t.cached,2)}${part('寫入 30 分',t.write30,3)}${part('寫入 12 時',t.write12,4)}
       ${part('輸出',t.output,1)}</dl>`:''}
@@ -93,7 +127,7 @@ function createAIAdmin({box,layout,button,e,feedback,back}){
           <div class="aiReading"><span>${e(v.month)} · ${v.kind?label(v.kind):'全部功能'} · 費用</span>
           <strong>${money(s.amount)}</strong><span>已計量 ${s.measured||0} 筆${s.pending?'　處理中 '+s.pending+' 筆':''}${s.unknown?'　沒有回報 '+s.unknown+' 筆':''}${s.past?'　另有舊紀錄 '+s.past+' 筆':''}</span></div>
         </div>
-        <div class="aiTabs">${tab('aiRules','功能權限',!ledger)}${tab('aiCosts','費用明細',ledger)}</div>
+        ${TaiwanCost.info()}<div class="aiTabs">${tab('aiRules','功能權限',!ledger)}${tab('aiCosts','費用明細',ledger)}</div>
         ${ledger?costs(v,s):editor(v)}
       </div>`,'aiBack');
   }
@@ -124,10 +158,10 @@ function createAIAdmin({box,layout,button,e,feedback,back}){
     if(wrong?.closest('details'))wrong.closest('details').open=true;
     const bad=wrong&&!wrong.reportValidity()?wrong:null;
     if(bad){bad.focus();return;}
-    const cap=$('#memberAIUSD').valueAsNumber;
+    const cap=TaiwanCost.usd($('#memberAIUSD').value,v.cap);
     for(const k of Object.keys(jobs)){
       const el=$('#usd-'+k);
-      rules[k]={model:$('#model-'+k).value||null,effort:$('#effort-'+k).value||null,cap:el.value===''?null:el.valueAsNumber};
+      rules[k]={model:$('#model-'+k).value||null,effort:$('#effort-'+k).value||null,cap:TaiwanCost.usd(el.value,v.rules[k]?.cap)};
     }
     const model=k=>rules[k].model||v.defaults[k][0];
     if(model('lesson')===model('review'))throw Error('請為「提示與出新題」和「驗算新題」選擇不同模型。');

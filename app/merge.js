@@ -4,7 +4,7 @@
 const Merge=(()=>{
   const C=typeof module!=='undefined'?require('./core.js'):Core;
   // What a paused session, an undo or a backup date means belongs to one device.
-  const shared=['version','serial','born','history','finished','restAfter','settings','world','shelf'];
+  const shared=['version','serial','born','history','finished','restAfter','settings','world','shelf','materials'];
   const sorted=v=>Array.isArray(v)?v.map(x=>x===undefined?null:sorted(x)):v&&typeof v==='object'?
     Object.fromEntries(Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>[k,sorted(v[k])])):v;
   // The server returns object keys in its own order, so compare a sorted form.
@@ -32,7 +32,24 @@ const Merge=(()=>{
   }
   const equal=(a,b)=>{const d=diff(a,b);return !d.head&&!d.items.length;};
   const pictures=q=>[...(q.imgs||[]),...(q.answers||[]),...(q.doc?.page?[q.doc.page]:[])];
-  const allPictures=b=>new Set([...b.items.values()].flatMap(pictures));
+  const allPictures=b=>new Set([...b.items.values()].flatMap(pictures).concat(C.materials(b.head||{}).flatMap(n=>n.imgs)));
+  // Photo references have their own IDs. A confirmed deletion has no photo or text payload.
+  function mergeMaterials(b={},m={},t={}){
+    const out={};
+    for(const id of new Set([...Object.keys(b),...Object.keys(m),...Object.keys(t)])){
+      const old=b[id],x=m[id],y=t[id];
+      if(old?.deleted||x?.deleted||y?.deleted){out[id]={deleted:true};continue;}
+      if(!x&&!y)continue;
+      if(!x||!y){out[id]=x||y;continue;}
+      const n={...y};
+      for(const k of ['title','text','imgs'])n[k]=three(old,x,y,k);
+      const keys=['due','interval','last','step'], values=z=>keys.map(k=>z?.[k]);
+      if(same(values(y),values(old))||!same(values(x),values(old))&&
+        (!x.due||y.due&&(x.last>y.last||x.last===y.last&&x.due>y.due)))take(n,x,keys);
+      out[id]=n;
+    }
+    return out;
+  }
   // The same photo of the same question is one question, whatever its number is.
   const print=q=>q.demo?'demo|'+q.demo:q.doc?.page||q.doc?.was?(q.doc.page||q.doc.was)+'|'+q.doc.no+'|'+q.created:q.imgs?.[0]||'';
 
@@ -73,6 +90,7 @@ const Merge=(()=>{
     if(gone&&out.doc?.page===gone)out.doc={...out.doc,page:'',was:gone};
     group(['card'],()=>!!m.card);
     if(out.card&&(m.card?.sent||t.card?.sent)&&!out.card.sent)out.card={...out.card,sent:m.card?.sent||t.card?.sent};
+    group(['explanation'],()=>true);
     group(['text','issue'],()=>settled(m)>=settled(t));
     group(progress,()=>further(m,t));
     // A lamp that was lit on either device stays lit.
@@ -81,7 +99,12 @@ const Merge=(()=>{
       const vs=t.more.vs.map(v=>({...v}));
       for(const v of m.more.vs){
         const twin=vs.find(x=>x.stem===v.stem&&x.passage===v.passage);
-        if(twin)twin.seen=twin.seen&&v.seen?(twin.seen<v.seen?twin.seen:v.seen):twin.seen||v.seen;else vs.push({...v});
+        if(twin){
+          twin.seen=twin.seen&&v.seen?(twin.seen<v.seen?twin.seen:v.seen):twin.seen||v.seen;
+          const base=b?.more?.vs?.find(x=>x.stem===v.stem&&x.passage===v.passage);
+          const note=three(base,v,twin,'explanation');
+          if(note===undefined)delete twin.explanation;else twin.explanation=note;
+        }else vs.push({...v});
       }
       out.more={...t.more,vs};
     }else group(['more'],()=>!!m.more);
@@ -186,6 +209,7 @@ const Merge=(()=>{
     }
     const shelf=C.catalog.merge(b?.shelf,m.shelf,remote,same);
     if(shelf)head.shelf=shelf;
+    if(b?.materials||m.materials||t.materials)head.materials=mergeMaterials(b?.materials,m.materials,t.materials);
     return {head,items,ids};
   }
   // Put the joined version back into the book that this device has open.

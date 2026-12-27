@@ -85,6 +85,7 @@ const Family=(()=>{
   function layout(type,title,detail,body,back=''){
     if(screen==='aiAdmin'&&type!=='aiAdmin')aiAdmin.clear();
     screen=type;revoke();box.hidden=false;$('#app').hidden=true;
+    $('#starting')?.remove();
     const boarding=['register','login','recover','code'].includes(type);
     box.className=boarding?'boarding board-'+type:'';
     const heading=`<h1>${title}</h1><p class="familyLead">${detail}</p>`;
@@ -123,8 +124,8 @@ const Family=(()=>{
           ${boardField('familyName','暱稱','person','type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="2" maxlength="24" value="'+(lost?e(who.name):'')+'" placeholder="不用填真名"')}
           ${boardField('familyPass','密碼','lock','type="password" required maxlength="72" autocomplete="'+(reg?'new-password':'current-password')+'" placeholder="至少 8 個字"')}
           ${reg?boardField('familyConfirm','再輸入一次密碼','lock','type="password" autocomplete="new-password" required maxlength="72"'):''}
-          ${canClaim&&(student||!reg)?`<div class="familyChoice">${check('familyClaim','把這台裝置現有的題目帶進帳號')}
-            <p class="fine">包含題目、照片、進度和基地。只在這些題目是你的時候勾選。</p></div>`:''}
+          ${canClaim&&(student||!reg)?`<div class="familyChoice">${check('familyClaim','把這台裝置的題目和資料帶進帳號')}
+            <p class="fine">包含題目、照片、學習資料、進度和基地。只在這些題目是你的時候勾選。</p></div>`:''}
           ${reg?`<div class="familyChoice boardConsent">
             ${button('privacy','隱私說明：會存什麼、傳給誰、怎麼刪除','link')}
             ${student?`<div class="grantChoice">
@@ -230,7 +231,7 @@ const Family=(()=>{
         <button class="danger wide" type="submit">永久刪除我的帳號</button></form></details></section>`,student?'close':'parent');
   }
   // ---- The site owner. Counts and nicknames only, never anyone's questions ----
-  const money=n=>'US$'+Number(n).toFixed(2);
+  const money=n=>TaiwanCost.format(n);
   const site=()=>location.origin+location.pathname.replace(/index\.html$/,'');
   const message=code=>'一起用《星域創世紀｜AI 錯題本》，拍下錯題，打造你的文明！\n'+site()+'#i='+code+'\n邀請碼：'+code;
   // ---- Reports: the sender sees the answers, the owner sees everything that came in ----
@@ -282,19 +283,22 @@ const Family=(()=>{
       ${button('aiOpen','會員 AI 權限管理中心','primary wide','spark')}
       ${button('bankAdmin','公用題庫','soft wide','book')}
       <section class="card familyLink"><h2>本月 AI 用量（含預留）</h2><p>全站約 ${money(v.used)}，上限 ${money(v.cap)}。到了上限，所有人的 AI 會暫停到下個月。</p>
-        <details><summary>調整全站上限</summary>${field('ownerCap','每月上限（美元）','type="number" min="0" max="500" step="1" inputmode="decimal" value="'+v.cap+'"')}
+        <p>建立邀請碼時，每位學生的每月預設額度約 ${money(3)}。</p>${TaiwanCost.info()}
+        <details><summary>調整換算匯率</summary>${field('twdRate','每美元換算多少台幣',`type="number" min="1" max="1000" step="0.01" inputmode="decimal" required value="${TaiwanCost.rate()}"`)}
+        <p class="fine">只調整這台裝置上的台幣顯示，不會變更原有額度或帳單。套用後將重新載入這一頁。</p>${button('twdRate','套用匯率','soft')}</details>
+        <details><summary>調整全站上限</summary>${field('ownerCap','每月上限（新台幣）',TaiwanCost.attrs(v.cap,500)+' required')}
         ${button('ownerCap','儲存','soft')}</details></section>
       <section class="card familyLink"><h2>${icon('add')} 產生邀請碼</h2><div class="ownerForm">
         ${field('inviteNote','給誰（只有你看得到）','type="text" maxlength="40" placeholder="例如：小美家"')}
         <div class="familyFields">${field('inviteUses','可以加入幾人','type="number" min="1" max="50" value="4" inputmode="numeric"')}
-        ${field('inviteUsd','每人每月 AI 上限（美元）','type="number" min="0" max="50" step="0.5" value="3" inputmode="decimal"')}</div>
+        ${field('inviteUsd','每人每月 AI 上限（新台幣）',TaiwanCost.attrs(3,50)+' required')}</div>
         ${button('makeInvite','產生邀請碼','primary wide')}</div><p class="fine">30 天內有效。學生和家長各用掉一個名額。</p>
         ${open.map(i=>`<div class="familyQuestion"><strong>${e(i.code)}</strong>　${e(i.note)}<p>已加入 ${i.uses} / ${i.max} 人，每人每月 ${money(i.usd)}</p>
           <div class="actions">${button('shareInvite:'+i.code,'傳給對方','soft')}${button('stopInvite:'+i.code,'停用','plain')}</div></div>`).join('')}</section>
       <section class="card familyLink"><h2>${icon('parent')} 會員 ${v.people.length} 人</h2>
         ${v.people.map(p=>`<div class="familyQuestion"><strong>${e(p.name)}</strong>　${p.role==='student'?'學生':'家長'}${p.active?'':'（已停用）'}
           ${p.role==='student'?`<p>本月含預留 ${money(p.used)} / ${money(p.cap)}${p.last?'　最後同步 '+new Date(p.last).toLocaleDateString('zh-TW'):''}</p>${button('aiOpen:'+p.id,'管理 AI 與費用','soft','spark')}`:''}
-          <details><summary>管理</summary>${p.role==='student'?field('cap-'+p.id,'每月 AI 上限（美元）','type="number" min="0" max="50" step="0.01" inputmode="decimal" value="'+p.cap+'"')+button('memberCap:'+p.id,'儲存上限','soft'):''}
+          <details><summary>管理</summary>${p.role==='student'?field('cap-'+p.id,'每月 AI 上限（新台幣）',TaiwanCost.attrs(p.cap,50)+' required')+button('memberCap:'+p.id,'儲存上限','soft'):''}
           ${p.id===who.id?'':button((p.active?'stopMember:':'startMember:')+p.id,p.active?'停用這個帳號':'恢復這個帳號','plain')}</details></div>`).join('')}</section>`,who.role==='parent'?'parent':'close');
   }
   async function alert(){
@@ -338,8 +342,8 @@ const Family=(()=>{
       <div class="jointOnly" ${joint?'':'hidden'}><p class="fine">能幫忙拍題、建議練習時間、科目比重、遊戲時間和段考日期。由你確認才會套用。</p></div>
       ${check('view-'+id,'分享題目和原始照片（可能含姓名、其他題目或手寫答案）',g.view)}
       <div class="editOnly" ${joint&&g.view?'':'hidden'}>${check('edit-'+id,'可以建議修改題幹，由我確認',g.edit)}</div>
-      ${check('backup-'+id,'允許下載完整備份，包含照片與解答',g.backup)}
-      <p class="fine">完整備份會讓對方取得所有題目。停止分享後，已下載的檔案無法收回。</p>
+      ${check('backup-'+id,'允許備份錯題本、題目照片與解答',g.backup)}
+      <p class="fine">家長能取得所有題目、學習資料的文字和進度，不能讀取學習資料的照片。停止分享後，已下載的檔案無法收回。</p>
       <div class="actions">${button('allow:'+id,l.review?'重新同意分享':l.accepted?'儲存權限':'確認連結','primary','check')}${button('unlink:'+id,l.accepted?'解除連結':'拒絕','plain')}</div>
     </section>`;
   }
@@ -415,7 +419,7 @@ const Family=(()=>{
           ${q.images.length?button('images:'+q.id,'查看原照','link','photo')+`<div id="photos-${q.id}"></div>`:''}
           ${g.edit&&q.stem?`<details><summary>建議修改題幹</summary><textarea id="edit-${q.id}" aria-label="修改題幹" maxlength="10000">${e(q.stem)}</textarea>${button('edit:'+q.id,'送給孩子確認','soft')}</details>`:''}
         </article>`).join(''):'<p>還沒有題目。</p>'}</details>`:''}
-      ${g.backup?`<details><summary>備份學習資料</summary><p>含題目、照片和答案，請妥善保管。家長不能覆蓋孩子的進度。</p>${button('backup','下載完整備份','soft','download')}</details>`:''}
+      ${g.backup?`<details><summary>備份學習資料</summary><p>含題目、題目照片、答案和進度。另存的學習資料請由學生本人另外備份。</p>${button('backup','下載錯題本備份','soft','download')}</details>`:''}
     </section>`;
   }
   async function visit(id){
@@ -504,16 +508,20 @@ const Family=(()=>{
     if(a.startsWith('bank')&&who.admin&&screen==='bankAdmin'){await bankAdmin.act(a,id);return;}
     if(a==='aiOpen'&&who.admin&&screen==='admin'){await aiAdmin.open(owner.people,id);return;}
     if(a.startsWith('ai')&&who.admin&&screen==='aiAdmin'){await aiAdmin.act(a,id);return;}
+    if(a==='twdRate'&&who.admin&&screen==='admin'){
+      if(!$('#twdRate').reportValidity())return;
+      TaiwanCost.set($('#twdRate').valueAsNumber);await adminPage();feedback('已套用匯率，實際額度不變。',true);return;
+    }
     if(a==='ownerCap'||a==='memberCap'){
       const el=$(a==='ownerCap'?'#ownerCap':'#cap-'+id),n=el.valueAsNumber;
       if(!Number.isFinite(n)||!el.reportValidity())return;
-      await Cloud.rpc('admin_set',{what:a==='ownerCap'?'month':'usd',target:id||'',value:n});
+      await Cloud.rpc('admin_set',{what:a==='ownerCap'?'month':'usd',target:id||'',value:TaiwanCost.usd(n,a==='ownerCap'?owner.cap:owner.people.find(p=>p.id===id)?.cap)});
       await adminPage();feedback('已儲存。',true);return;
     }
     if(a==='makeInvite'){
       const uses=$('#inviteUses'),usd=$('#inviteUsd');
       if(!uses.reportValidity()||!usd.reportValidity())return;
-      const code=await Cloud.rpc('admin_invite',{note:$('#inviteNote').value.trim(),uses:uses.valueAsNumber,usd:usd.valueAsNumber});
+      const code=await Cloud.rpc('admin_invite',{note:$('#inviteNote').value.trim(),uses:uses.valueAsNumber,usd:TaiwanCost.usd(usd.value)});
       await adminPage();feedback('邀請碼 '+code+' 已產生，按「傳給對方」。',true);return;
     }
     if(a==='shareInvite'){
@@ -635,7 +643,7 @@ const Family=(()=>{
       const [a,id]=b.dataset.family.split(':');
       run(()=>handle(a,id));
     });
-    box.addEventListener('input',aiAdmin.edit);
+    box.addEventListener('input',ev=>{if(ev.target.matches('[data-budget]'))TaiwanCost.preview(ev.target);aiAdmin.edit(ev);});
     box.addEventListener('change',ev=>{
       if(ev.target.id==='aiMember'){
         const id=ev.target.value;

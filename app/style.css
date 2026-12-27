@@ -720,3 +720,31 @@ body.inBay #app>header,body.inBay .bayWait{display:none}
 .cityPage .sectionline h1{font-size:clamp(19px,4.5vw,26px)}
 .cityPage .sectionline button{flex:none}
 .homePage .portUpdate>svg:first-child{width:38px;height:38px;margin-left:9px;color:#845a21}
+/* Study materials, separate from scored exercises */
+.studyEntry,.studyRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;text-align:left;width:100%;align-items:center;padding:16px;line-height:1.5;overflow-wrap:anywhere}
+.studyEntry{background:linear-gradient(108deg,#e4f6f3,#f1f7fa);border:1px solid #c6e5e1;color:#1a5257;margin:14px 0;border-radius:18px}
+.studyEntry>span:first-child,.studyRow>span:first-child{display:grid;place-items:center;border-radius:14px;background:#fff;width:46px;height:46px;color:#19716b}
+.studyEntry strong,.studyRow strong{display:block;font-size:18px}
+.studyEntry small,.studyRow small{display:block;font-size:15px;font-weight:500;color:#546177;margin-top:3px}
+.studyStrip,.studyToday .sectionline{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.studyStrip{margin:12px 0 18px;background:white;border:1px solid var(--line);border-radius:18px;padding:8px 12px}
+.studyRow>span:first-child{width:66px;height:66px;background:#edf3fc;color:#504fad;overflow:hidden}
+.studyRow img{width:100%;height:100%;object-fit:cover;min-height:0}
+.studyList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:12px}
+.studyList .card{margin:0}.studyToday{border:1px solid #c6e5e1;background:linear-gradient(105deg,#e8f7f4,#fff);margin:16px 0}
+.studyToday .studyRow{padding:8px 0}.studyToday .sectionline{margin-bottom:0}
+.studyPlan{border-radius:16px;background:#f0f6fb;padding:14px}.studyPlan label{margin:0}.studyPlan .check{font-weight:700;min-height:40px}.studyPlan .field,.studyEdit .field+.field{margin-top:14px}
+.studyEdit label.field{display:grid;gap:6px;min-width:0;margin-bottom:16px}
+.studyText,.studyDetail h1{overflow-wrap:anywhere;white-space:pre-wrap}.studyText{padding:14px 0;color:var(--ink);font-size:18px;line-height:1.8}
+.studyDetail h1{margin:8px 0;font-size:24px}.studyDetail .actions,.personalSolution .actions{margin:12px 0}
+.studyDetail .pictures img{max-height:none}.studyDetail,.libraryPage{min-width:0}
+.personalSolution textarea{line-height:1.7;margin:6px 0;min-height:170px;max-height:39dvh}
+.personalSolution .typed{overflow-wrap:anywhere}
+.editSolution{margin:4px 0 12px}.studyBar{justify-content:flex-end}
+.studyBar button,.studyStrip button,.personalSolution button,.studyDetail button{min-height:48px}
+@media(max-width:520px){.studyEntry,.studyRow{gap:10px;padding:12px}.studyEntry>span:first-child{width:38px;height:42px}.studyEntry small{font-size:14px}.studyStrip{padding:8px}.studyStrip button{padding:8px;font-size:15px}.studyToday h2{font-size:19px}}
+body:has(.studyBar) #toast,body:has(.studyEdit) #toast{bottom:calc(100px + var(--bottom))}
+.studyEdit input[type=date]{max-width:100%;width:100%;min-height:48px}
+
+.capActual{display:block;color:#895314;margin:4px 0;font-size:14px}
+.capActual:empty{display:none}

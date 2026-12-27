@@ -19,7 +19,7 @@ const Vault=(()=>{
   const profiles=createProfiles(()=>db,readBook,packBook,steady);
   const conflict='另一個視窗已有新進度。請關閉這一頁，再重新開啟錯題本。';
   const invalid='這個備份不完整或格式不對，原本的資料沒有被覆蓋。';
-  const photos=s=>[...new Set(s.qs.flatMap(q=>q.imgs.concat(q.answers||[],q.doc?.page||[])))];
+  const photos=s=>[...new Set(s.qs.flatMap(q=>q.imgs.concat(q.answers||[],q.doc?.page||[])).concat(Core.materials(s).flatMap(n=>n.imgs)))];
   const get=(store,key)=>steady(()=>new Promise((ok,no)=>{
     const tx=db.transaction(store==='book'?['book']:['book',store]);
     profiles.guard(tx);
@@ -120,7 +120,7 @@ const Vault=(()=>{
       if(!d){dropDraft(store,prefix);return;}
       const {id,sub,why,exam,imgs,text,answers}=d;
       const ids=list=>list.map(p=>p.id);
-      store.put({id,sub,why,exam,folder:d.folder,labels:d.labels,aiClass:d.aiClass,imgs:ids(imgs)},prefix+draftKeys[0]);
+      store.put({id,sub,why,exam,material:d.material,folder:d.folder,labels:d.labels,aiClass:d.aiClass,imgs:ids(imgs)},prefix+draftKeys[0]);
       store.put({text,answers:ids(answers)},prefix+draftKeys[1]);
       // Do not copy the JPEGs again for every keystroke.
       if(mediaChanged)store.put(imgs.concat(answers).filter(p=>p.blob),prefix+draftKeys[2]);
@@ -172,9 +172,9 @@ const Vault=(()=>{
           for(const [key,value] of add)store.put(value,imageKey(key));
           // Keep typed answers and the answer photo IDs out of the question record.
           const rev=s.rev+1;
-          const omitAnswers=({text,answers,more,...question})=>question;
+          const omitAnswers=({text,answers,more,explanation,...question})=>question;
           const undo=s.undo?{...s.undo,q:omitAnswers(s.undo.q)}:null;
-          const items=s.qs.map(({id,text,answers,more})=>({id,text,answers,more}));
+          const items=s.qs.map(({id,text,answers,more,explanation})=>({id,text,answers,more,...(explanation===undefined?{}:{explanation})}));
           head.put({...s,rev,separate:true,qs:s.qs.map(omitAnswers),undo},prefix+'current');
           head.put({rev,items},prefix+'answerKey');
         }catch(e){failure=e;tx.abort();}
@@ -189,7 +189,7 @@ const Vault=(()=>{
     }catch{return false;}
   }
   // A small JSON index followed by each JPEG, without base64 copies.
-  async function packBook(s,read){
+  async function packBook(s,read,questionsOnly=false){
     const index=[],parts=[];
     for(const id of photos(s)){
       const blob=await read(id);
@@ -197,7 +197,7 @@ const Vault=(()=>{
       parts.push(blob);
       index.push([id,blob.size]);
     }
-    const header=new TextEncoder().encode(JSON.stringify({s:{...s,undo:null},index}));
+    const header=new TextEncoder().encode(JSON.stringify({s:{...s,undo:null},index,questionsOnly}));
     const first=new Uint8Array([83,84,65,82,1,0,0,0,0]);
     new DataView(first.buffer).setUint32(5,header.length,true);
     return new Blob([first,header,...parts],{type:'application/octet-stream'});
@@ -207,6 +207,17 @@ const Vault=(()=>{
     const list=(arr,test)=>Array.isArray(arr)&&arr.every(test);
     const id=n=>Number.isSafeInteger(n)&&n>0;
     const imageID=x=>typeof x==='string'&&/^[a-f0-9]{32}$/.test(x);
+    if(s.materials!==undefined){
+      if(!s.materials||typeof s.materials!=='object'||Array.isArray(s.materials))throw Error(invalid);
+      for(const [key,n] of Object.entries(s.materials)){
+        if(!imageID(key)||!n)throw Error(invalid);
+        if(n.deleted===true&&Object.keys(n).length===1)continue;
+        if(n.id!==key||n.deleted!==undefined||typeof n.title!=='string'||n.title.length>90||
+          typeof n.text!=='string'||n.text.length>12000||!list(n.imgs,imageID)||(!n.imgs.length&&!n.text.trim())||
+          !date(n.created)||!opt(n.last)||!opt(n.due)||![0,1,3,7,14,30].includes(n.interval)||
+          !Number.isInteger(n.step)||n.step<0||n.step>4)throw Error(invalid);
+      }
+    }
     const sh=Core.catalog;
     sh.validate(s);
     const sub=x=>sh.validKey(x)&&(Core.subjects.includes(x)||x===sh.inbox||!!sh.find(s,x));
@@ -221,7 +232,7 @@ const Vault=(()=>{
     const goodDoc=d=>[d.no,d.passage,d.stem,d.told].every(word)&&['choice','multi','blank','work'].includes(d.kind)&&
       list(d.options,o=>word(o.key)&&word(o.text))&&(d.page===''||imageID(d.page))&&typeof d.ai==='boolean'&&(d.was===undefined||d.was===''||imageID(d.was));
     const goodMore=m=>m===undefined||word(m.concept)&&word(m.other)&&list(m.hints,word)&&
-      list(m.vs,v=>[v.passage,v.stem,v.text].every(word)&&opt(v.seen)&&list(v.options,o=>word(o.key)&&word(o.text)));
+      list(m.vs,v=>(v.explanation===undefined||word(v.explanation)&&v.explanation.length<=30000)&&[v.passage,v.stem,v.text].every(word)&&opt(v.seen)&&list(v.options,o=>word(o.key)&&word(o.text)));
     const goodCard=c=>c===undefined||[c.unit,c.concept,c.skill,c.trap].every(x=>word(x)&&x.length<=60)&&[1,2,3].includes(c.level)&&(opt(c.sent)||c.sent==='no');
     const w=s.world;
     if(w?.bay!==undefined&&!Core.harbor.verify(w.bay,date))throw Error(invalid);
@@ -236,7 +247,7 @@ const Vault=(()=>{
         !date(q.created)||!opt(q.last)||!opt(q.lit)||!(q.track==='done'?q.due==='':date(q.due))||
         !Number.isInteger(q.step)||q.step<0||q.step>Core.ladder(q).length||
         !Number.isInteger(q.misses)||q.misses<0||!['live','wait','archive','done','retired'].includes(q.track)||
-        typeof q.text!=='string'||typeof q.exam!=='boolean'||!['','缺少答案','照片不清楚','答案不對','其他','AI 解題中','答案要確認'].includes(q.issue)||
+        typeof q.text!=='string'||q.explanation!==undefined&&(typeof q.explanation!=='string'||q.explanation.length>30000)||typeof q.exam!=='boolean'||!['','缺少答案','照片不清楚','答案不對','其他','AI 解題中','答案要確認'].includes(q.issue)||
         !list(q.imgs,imageID)||(q.doc?!goodDoc(q.doc)||!goodMore(q.more)||!goodCard(q.card):!q.imgs.length)||!list(q.answers,imageID)||(!q.issue&&!Core.hasAnswer(q)))throw Error(invalid);
       ids.add(q.id);
     }
@@ -281,7 +292,7 @@ const Vault=(()=>{
       if(first.getUint32(0)!==0x53544152 || first.getUint8(4)!==1)throw Error();
       let pos=9+first.getUint32(5,true);
       if(pos>file.size)throw Error();
-      const {s,index}=JSON.parse(await file.slice(9,pos).text());
+      const {s,index,questionsOnly}=JSON.parse(await file.slice(9,pos).text());
       validate(s);
       const expected=photos(s),images=new Map();
       if(index.length!==expected.length)throw Error();
@@ -294,7 +305,7 @@ const Vault=(()=>{
         images.set(key,b);pos+=size;
       }
       if(pos!==file.size)throw Error();
-      return {s,images};
+      return {s,images,questionsOnly:questionsOnly===true};
     }catch{throw Error(invalid);}
   }
   async function pack(s){

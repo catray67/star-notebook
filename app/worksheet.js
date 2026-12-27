@@ -159,7 +159,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
   const photo=id=>`<img class="printPhoto" data-src="${esc(id)}" alt="試題圖片">`;
   function question(q,i,key){
     const doc=q.doc;
-    const body=key?(doc?rich(q.text):`<p class="plainKey">${esc(q.text)}</p>`)+q.answers.map(photo).join(''):
+    const body=key?(doc?rich(Core.explained(q)):`<p class="plainKey">${esc(Core.explained(q))}</p>`)+q.answers.map(photo).join(''):
       (doc?(doc.passage?`<div class="readingText">${rich(doc.passage)}</div>`:'')+rich(doc.stem):'')+
       q.imgs.map(photo).join('')+
       (doc?.options.length?`<div class="printOptions">${doc.options.map(o=>`<div><b>(${esc(o.key)})</b> <span>${math(o.text)}</span></div>`).join('')}</div>`:'');
