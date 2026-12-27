@@ -217,7 +217,7 @@ function createProfiles(database,readBook,packBook,steady){
       body={start:ask.start,end:ask.end,subs:ask.subs};
     }else{
       const {mins,play,weights}=ask;
-      if(!Number.isInteger(mins)||!Number.isInteger(play)||mins<1||mins>120||play<0||play>120||!Core.validWeights(weights))bad('請確認練習及開車時間。');
+      if(!Number.isInteger(mins)||!Number.isInteger(play)||mins<1||mins>120||play<0||play>120||!Core.validWeights(weights))bad('請確認練習及每天遊戲時間。');
       body={mins,play,weights};
     }
     await Cloud.rpc('family_send',{link,kind:ask.kind,body});

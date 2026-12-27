@@ -6,7 +6,7 @@ function createCorrectionUI({btn,esc,rich,md,chip,name,retireOption}){
   const original=q=>q.doc?.no&&!q.demo?'原卷第 '+esc(q.doc.no)+' 題':name(q);
   const nova='<span class="guideNOVA" aria-hidden="true"></span>';
 
-  function receipt({batch,next,action,first,paused,offline,lost,trouble,solving,day,rest}){
+  function receipt({batch,next,materials,action,first,paused,offline,lost,trouble,solving,day,rest}){
     const pending=batch.filter(q=>q.issue==='AI 解題中');
     const fixing=batch.find(q=>q.issue&&q.issue!=='AI 解題中');
     const ready=batch.filter(q=>!q.issue);
@@ -55,7 +55,7 @@ function createCorrectionUI({btn,esc,rich,md,chip,name,retireOption}){
         <div class="signalPath"><i></i><i></i><i></i></div>${beacon()}
       </div>
       <div class="receiptBody">
-        <div class="receiptTop"><span>${icon('check',17)}已收進錯題本　${total} 題</span>${meter}</div>
+        <div class="receiptTop"><span>${icon('check',17)}已收進錯題本　${total} 題${materials?`　＋${materials} 建材`:''}</span>${meter}</div>
         <div role="status"><h1>${title}</h1><p>${body}</p></div>
         ${state==='waiting'?'<div class="analysisBeam" aria-hidden="true"></div>':''}
         ${subject?`<div class="nextCorrection">${chip(subject)}<b>${original(subject)}</b></div>`:''}

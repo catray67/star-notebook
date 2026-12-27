@@ -224,6 +224,7 @@ const Vault=(()=>{
       list(m.vs,v=>[v.passage,v.stem,v.text].every(word)&&opt(v.seen)&&list(v.options,o=>word(o.key)&&word(o.text)));
     const goodCard=c=>c===undefined||[c.unit,c.concept,c.skill,c.trap].every(x=>word(x)&&x.length<=60)&&[1,2,3].includes(c.level)&&(opt(c.sent)||c.sent==='no');
     const w=s.world;
+    if(w?.bay!==undefined&&!Core.harbor.verify(w.bay,date))throw Error(invalid);
     if(w&&(![w.mat,w.xp,w.rp,w.bank,w.used,w.runs].every(n=>Number.isSafeInteger(n)&&n>=0)||!w.own||!Object.entries(w.own).every(([k,d])=>Core.goods[k]&&date(d))||!/^#[0-9a-f]{6}$/.test(w.color)||!Number.isFinite(w.best)||!opt(w.playDay)||
       w.trips!==undefined&&!(w.trips&&Object.entries(w.trips).every(([k,n])=>/^[a-z]{1,12}$/.test(k)&&Number.isSafeInteger(n)&&n>=0))||
       w.home!==undefined&&!(w.home&&Object.entries(w.home).every(([k,v])=>/^[a-z]{1,12}$/.test(k)&&typeof v==='string'&&v.length<=40))))throw Error(invalid);

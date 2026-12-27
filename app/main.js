@@ -126,7 +126,8 @@
       await Vault.commit(next,new Map(),Vault.photos(s).filter(k=>!keep.has(k)),false,false,notes,ids);
       s=next;
       if(ids.size){renames.push(ids);org.clear();}
-      if(booted&&!Family.showing()&&page!=='scan'&&!touched)render(page,true);
+      if(page==='city'&&$('#bayFrame')?.bay?.update)$('#bayFrame').bay.update();
+      else if(booted&&!Family.showing()&&page!=='scan'&&!touched)render(page,true);
       return true;
     });
   }
@@ -142,7 +143,7 @@
     if(page==='scan'&&scan.items?.length)return {label:'這次讀出來的 '+scan.items.length+' 題',data:{items:scan.items.slice(0,8).map(x=>pack(x,x.doc,''))}};
     return null;
   }
-  const places={worksheet:'錯題試卷',proof:'試卷預覽',home:'今天',book:'錯題本',add:'存照片',scan:'AI 讀題',drive:'開車',practice:'練習',city:'我的世界',mine:'我的',detail:'題目',finish:'完成一題'};
+  const places={worksheet:'錯題試卷',proof:'試卷預覽',home:'今天',book:'錯題本',add:'存照片',scan:'AI 讀題',practice:'練習',city:'我的世界',mine:'我的',detail:'題目',finish:'完成一題'};
   const startSync=()=>Sync.start({book:()=>s,apply:takeCloud,show:showSync});
   async function synced(){
     const base=await Vault.note('cloudBase');
@@ -654,7 +655,6 @@
       ${news.reports?`<button type="button" class="repair" data-family="reports">${icon('flag')}<span>有 ${news.reports} 則問題回報</span> <small>去處理</small>${icon('right',16)}</button>`:''}
       <div class="baytools">
         ${btn('replay','重看片頭','link','undo')}
-        ${action!=='drive'?driveButton('link'):''}
         ${action!=='go:city'?btn('go:city','我的世界','link','city'):''}
       </div>
       <div class="dailyLine"><span>每日一句</span><p>${esc(dailyMessage(day))}</p></div>
@@ -881,16 +881,17 @@
       }
       x.figs.forEach(f=>blobs.set(f.id,f.blob));
     }
+    const before=C.harbor.saved(s.world.bay,day);
     const ids=await change(t=>list.map(x=>C.save(t,day,{sub:x.sub||Shelf.inbox,folder:x.folder||x.sub||Shelf.inbox,labels:x.labels,aiClass:x.aiClass,why:x.why,exam:true,text:'',imgs:x.figs.map(f=>f.id),answers:[],doc:{...x.doc,...(bare?{page:'',was:pageIds[x.page]}:{page:pageIds[x.page]})}}).id),blobs);
     protect.then(v=>protectedStore=v);
     repairing=false;scanHint='';scan={pages:[],items:null};await Vault.note('scan',null);
     shine=ids[ids.length-1];cityPage=Math.floor((s.qs.length-1)/24);
-    openReceipt(ids);solveAll();
+    openReceipt(ids,C.harbor.saved(s.world.bay,day)-before);solveAll();
   }
   // The receipt is a temporary view onto saved questions, never a second queue.
   let receipt=null;
-  function openReceipt(ids){
-    receipt={ids,era:renames.length};
+  function openReceipt(ids,materials=0){
+    receipt={ids,era:renames.length,materials};
     render('city');
   }
   function collection(){
@@ -899,7 +900,7 @@
     const rest=C.isRest(s,day);
     const daily=s.run?.ids[0]||C.plan(s,day)[0];
     const next=C.byId(s,daily||(!rest&&C.plan(s,day,true)[0]));
-    return correction.receipt({batch,next,day,rest,action:daily?'start':'extra',first:!hasLanding(),
+    return correction.receipt({batch,next,day,rest,materials:receipt.materials,action:daily?'start':'extra',first:!hasLanding(),
       paused:!AI.ready()||AI.paused(),offline:!navigator.onLine,lost:member()&&Family.lost(),
       trouble:!!aiTrouble,solving});
   }
@@ -952,7 +953,7 @@
             C.answered(t,id,day,text,r.sure);
             if(z&&r.card)z.card={...r.card,sent:z.card?.sent||r.card.sent};
           }));
-          if(!panel.open&&['home','book','city','detail'].includes(page))render(page,true);
+          if(!panel.open&&!$('#bayFrame')&&['home','book','city','detail'].includes(page))render(page,true);
         }catch(e){Report.log('AI 解析失敗：'+e.message);aiTrouble='解析還沒完成。題目已存好，請稍後再試。';}
       }
     };
@@ -1169,6 +1170,7 @@
     const fields={sub:sub||Shelf.inbox,folder:draft.folder||sub||Shelf.inbox,labels:draft.labels,aiClass:draft.aiClass,why,exam,text:text.trim(),imgs:ids(draft.imgs),answers:ids(draft.answers)};
     const source=manualSources.get(draft);
     const usedScan=fresh&&!scan.items?scan.pages.findIndex(p=>p===source||fields.imgs.includes(p.id)):-1;
+    const before=C.harbor.saved(s.world.bay,day);
     const q=await change(t=>C.save(t,day,fields,id),blobs,true);
     protect.then(v=>protectedStore=v);
     dirty=false;draft=null;
@@ -1179,7 +1181,7 @@
     }
     if(fresh){
       shine=q.id;cityPage=Math.floor((s.qs.length-1)/24);
-      openReceipt([q.id]);
+      openReceipt([q.id],C.harbor.saved(s.world.bay,day)-before);
     }else{
       activeId=q.id;render('detail');
       msg(q.issue?'已存進待修理':'已存好修改');
@@ -1260,14 +1262,14 @@
     const changed=returnUI.outcome(s,day,q,last,correctedIds().size,last.expanded);
     const title=q.track==='retired'?'已停止自動出題':q.track==='done'&&!long?'這題已經練會了':early?'多練了一次':!ok?'先收好，下次再試':long?'兩週後，你還記得！':fresh&&last.solo?'新題也自己解開了！':last.stage===0?'這一題訂正好了':'這一份完成了';
     const text=q.track==='retired'?(early?earlyNotice+'。':'')+retiredNotice:q.track==='done'&&!long?'這題已練會，不再出題。':early?earlyNotice+'。':ok&&fresh&&last.solo&&q.more?.concept?'你學會了「'+esc(q.more.concept)+'」。':'';
-    const reward=mat?`<div class="gains"><span>＋${mat} 建材</span><span>＋10 經驗</span>${last.play?`<span>＋${Math.round(last.play/60)} 分鐘開車</span>`:''}${rp?`<span class="rp">＋${rp} 研究點</span>`:''}</div>`:'';
+    const reward=mat?`<div class="gains"><span>＋${mat} 建材</span><span>＋10 經驗</span>${last.beacon||lamp?'<span>＋1 盞引航燈</span>':''}${rp?`<span class="rp">＋${rp} 研究點</span>`:''}</div>`:'';
     if(landing)return arrival(q,reward);
     const more=s.run?btn('next','下一題','primary','right'):!C.isRest(s,day)&&C.plan(s,day,true).length?btn('extra','再練一題','primary','add'):'';
     const base=lamp||long||last.expanded;
     return `<section class="card finished reviewResult"><div class="success ${lamp||long?'on':''}">${icon(lamp||long?'bulb':ok?'check':'calendar',40)}</div><h1>${title}</h1>
       ${text?`<p>${text}</p>`:''}${changed}${reward}
       <div class="actions">${more}
-        ${base?btn('go:city',long?'去看金窗':lamp?'去看路燈':'看看基地',more?'soft':'primary','city'):driveButton('soft')||btn('go:city','去我的世界','soft','city')}
+        ${btn('go:city',lamp?'去放燈':'去我的世界',more?'soft':'primary','city')}
         ${btn(s.run?'stop':'go:home','今天到這裡',more||base?'plain':'primary')}</div></section>`;
   }
   function practice(){
@@ -1285,11 +1287,9 @@
   const asking=()=>`<p class="ask">這次做得怎麼樣？</p><div class="ratings">${C.rates.map((r,i)=>btn('rate:'+i,r,'rate')).join('')}${retireOption(C.byId(s,s.run.ids[0]),'rate')}</div>`;
   function finish(){
     if(last){
-      const built=last.expanded&&!landing&&returnUI.at(correctedIds().size);
-      if(!landing&&(last.long||last.lamp||built)){
-        const lights=s.qs.filter(q=>q.lit).length;
-        const tag=last.long?'兩週回想':last.lamp?(lights===1?'第一盞路燈':'第 '+lights+' 盞路燈'):'南岸拓荒站';
-        const change=last.long?'這扇窗，變成金色了！':last.lamp?'回家的路，亮了！':built+'就位了！';
+      if(!landing&&(last.long||last.lamp)){
+        const tag=last.long?'兩週回想':'新題挑戰';
+        const change=last.lamp?'多了一盞燈，想放在哪裡？':'這扇窗，變成金色了！';
         return `<section class="arrival lightOnRoad" aria-label="${tag}">
           <div class="stage">${scenery(true)}</div>
           <div class="arrivalTag">弧光灣　·　${tag}</div>
@@ -1299,27 +1299,20 @@
       return result();
     }
     const q=s.undo && C.byId(s,s.undo.q.id);
-    if(landing&&q)return arrival(q,'',true);
+    const reward=s.undo?.earned?`<div class="gains"><span>＋2 建材</span>${s.undo.beacon?'<span>＋1 盞引航燈</span>':''}</div>`:'';
+    if(landing&&q)return arrival(q,reward,true);
     const newLight=q?.lit && !s.undo.q.lit;
     const text=s.undo?.early?earlyNotice:newLight?'一扇窗亮起來了！':q?'這次練好了':'已放進待修理';
     const upcoming=q&&expedition.upcoming(s,day,q);
     const desc=q?.track==='retired'?retiredNotice:q?.track==='done'?'這題已練會，不再出題。':q?(upcoming?'下次 '+upcoming.when+' 再試一次。':'已記下這次練習。'):'修好後，會從原來的進度繼續。';
     return `<section class="card finished"><div class="success ${newLight?'on':''}">${icon(newLight?'bulb':q?'check':'fix',48)}</div>
-      <h1>${text}</h1><p>${desc}</p><div class="actions">${btn('go:home','回到今天','primary','home')}
-      ${newLight?btn('go:city','去看亮燈','soft','city'):''}${C.plan(s,day,true).length?btn('extra','再一題','soft','add'):''}</div>
+      <h1>${text}</h1><p>${desc}</p>${reward}<div class="actions">${btn('go:home','回到今天','primary','home')}
+      ${s.undo?.earned?btn('go:city','去我的世界','soft','city'):''}${C.plan(s,day,true).length?btn('extra','再一題','soft','add'):''}</div>
       ${s.undo?btn('undo','復原上次自評','link','undo'):''}</section>`;
   }
 
-  // ---- The 3D street. One view is kept alive while the page around it changes. ----
-  let view=null,drive=null,memory=null,loading=null;
-  const motion=matchMedia('(prefers-reduced-motion: reduce)');
-  let calm=motion.matches;
-  motion.addEventListener('change',()=>{
-    calm=motion.matches;
-    if(page==='finish'&&$('.arrival')){view?.world.stop();view=null;showStreet();}
-    else if(page==='city'&&hasLanding()&&!receipt){replaying=false;render('city',true);}
-    else if(view&&['home','city'].includes(page)&&!Opening.active)view.world.pause(calm);
-  });
+  // The opening keeps its own renderer. The bay is a lazy 2D surface.
+  let loading=null,landing=false,ledger=false;
   const load3D=()=>loading||=new Promise((ok,no)=>{
     const t=document.createElement('script');t.src='app/world.js';t.onload=()=>window.World.ok()?ok(window.World):no(Error('no webgl'));t.onerror=()=>no(Error('load'));document.head.append(t);
   });
@@ -1333,161 +1326,86 @@
     }
     return ids;
   }
-  function hasLanding(){return correctedIds().size>0;}
+  function hasLanding(){return !!s.world?.bay?.first;}
   function scenery(landed=hasLanding()){
-    return `<img class="landscape" src="app/prologue/${landed?'landed':'valley'}.webp" alt="${landed?'弧光灣的拓荒基地':'月光下的弧光灣荒地'}">`;
+    return `<img class="landscape" data-bay-still src="app/prologue/${landed?'landed':'valley'}.webp" alt="${landed?'弧光灣的拓荒基地':'月光下的弧光灣荒地'}">`;
   }
-  let landing=false,initialized=false,replaying=false;
+  async function showBayPhoto(){
+    const img=$('[data-bay-still]');
+    if(!img||!Object.keys(s.world.bay.objects).length)return;
+    const preview=await Vault.note('bayPreview').catch(()=>null);
+    if(img.isConnected&&preview?.signature===C.harbor.signature(s.world.bay)&&/^data:image\/(webp|jpeg|png);base64,/.test(preview.image)){
+      img.src=preview.image;img.alt='我的弧光灣';
+    }
+  }
   function arrival(q,reward,manual=false){
     return expedition.arrival(s,day,q,reward,scenery(true),correction.beacon(true),manual);
   }
-  function street(){
-    const gold=q=>q.doc?q.step>=C.ladder(q).length:!!q.lit&&q.track==='done';
-    const ids=correctedIds(),active=[],saved=[];
-    for(const q of s.qs){
-      if(ids.has(q.id))active.push(gold(q)?'gold':q.lit?'lit':'fixed');
-      else saved.push('saved');
-    }
-    // The geometry holds 96 panes. Newly stored photos never displace corrections.
-    return {windows:active.slice(-96).concat(saved).slice(0,96),lamps:s.qs.filter(q=>q.lit).length,gold:s.qs.filter(gold).length,
-      own:s.world.own,mat:s.world.mat,color:s.world.color,trace:memory?.run,ghost:memory?.run};
-  }
   function showOpening(){
     if(Opening.active||page!=='home'||panel.open)return;
-    view?.world.pause(true);
-    Opening.show(load3D,()=>{
-      if(page==='home')showStreet();
-    });
+    Opening.show(load3D,()=>{if(page==='home')showBayPhoto();});
     Vault.note('prologueSeen',true).catch(()=>{});
   }
-  async function showStreet(){
-    const spot=$('.stage');
-    if(!spot||Opening.active||!initialized)return;
-    const replay=!!spot.closest('.replaying'),base=!!spot.closest('.stationWindow');
-    const showLanding=replay||!!spot.closest('.descent'),firstLamp=!!spot.closest('.lightOnRoad');
-    try{
-      // Revisit a single-correction scene even after the city has grown.
-      const W=await load3D(),st=replay?{windows:['fixed'],own:{},color:s.world.color}:street();
-      const sign=JSON.stringify([base,showLanding,firstLamp,st.windows,st.lamps,st.gold,st.own,st.mat,st.color,memory?.time]);
-      if(!spot.isConnected||Opening.active||page==='drive')return;
-      if(view&&(view.sign!==sign||showLanding)){view.world.stop();view=null;}
-      if(!view){
-        const el=document.createElement('div');el.className='live';spot.append(el);
-        const onEnd=replay?()=>requestAnimationFrame(()=>{if(spot.isConnected){replaying=false;render('city',true);}}):null;
-        const world=W.start(el,st,{base:base||showLanding||firstLamp,landing:showLanding&&!calm,
-          onLanding:showLanding?expedition.captions(spot,onEnd):null});
-        view={el,sign,world};
-        el.querySelector('canvas')?.addEventListener('webglcontextlost',()=>el.classList.remove('ready'));
-        el.querySelector('canvas')?.addEventListener('webglcontextrestored',()=>el.classList.add('ready'));
-        requestAnimationFrame(()=>el.classList.add('ready'));
-      }else spot.append(view.el);
-      view.world.pause(calm);
-    }catch{
-      // A still is enough to visit the station or continue working.
-      if(!spot.isConnected)return;
-      if(replay){replaying=false;render('city',true);}
-      else if(base){
-        const station=spot.closest('.station');
-        station.querySelector('.replayDescent')?.remove();
-        if(station.querySelector('[data-a="drive"]')){
-          station.querySelector('.baseVoice h2').textContent='基地已就緒，暫時無法開車';
-          station.querySelector('.baseVoice p').textContent='這次沒能開啟 3D。可以先練習，稍後重新整理再試。';
-          station.querySelector('.launchStrip').innerHTML=btn('go:home','回到今天','gold','home');
-        }
+
+  // Keep the notebook in the parent. The bay receives only a projection and
+  // asks the same serialized IndexedDB transaction used by the practice desk.
+  const sessionKey=C.harbor.uid();
+  function mountBay(){
+    const slot=$('#bayMount');
+    if(!slot)return;
+    const frame=document.createElement('iframe'),B=C.harbor;
+    frame.title='自己蓋弧光灣';frame.id='bayFrame';
+    const current=()=>page==='city'&&frame.isConnected;
+    const state=()=>{
+      const w=s.world,b=w.bay,clock=C.playTime(s,day);
+      const lesson=s.run||C.plan(s,day).length||C.plan(s,day,true).length;
+      return {items:C.copy(B.live(b)),budget:B.budget(w),clock,day,
+        study:lesson?'練一題':s.qs.length?'去錯題本':'存第一題',signature:B.signature(b)};
+    };
+    frame.bay={
+      model:B,read:state,readDay:today,
+      ready(){
+        if(!current())return;
+        document.body.classList.add('inBay');frame.classList.add('ready');
+        frame.focus({preventScroll:true});
+      },
+      failed(){if(current())$('#bayStatus').textContent='海圖尚未載入，連上網路後再試一次。';},
+      leave(to){
+        if(!current())return;
+        safe(async()=>{
+          if(to==='record'){ledger=true;render('city');return;}
+          if(to==='study'){
+            if(s.run||C.plan(s,day).length)return begin();
+            if(C.plan(s,day,true).length)return begin(true);
+            return go(s.qs.length?'book':'add');
+          }
+          go('home');
+        });
+      },
+      snapshot(signature,image){
+        if(current()&&signature===B.signature(s.world.bay)&&image.length<260000)
+          Vault.note('bayPreview',{signature,image}).catch(()=>{});
+      },
+      async write(ms,prior,next,d){
+        return quiet(async()=>{
+          if(!current())throw Error('已離開海灣。');
+          const now=today();
+          if(now!==day){await change(t=>C.refresh(t,now));day=now;}
+          if(d!==day)return {...state(),error:'日期已更新，請重新選擇。'};
+          const gate=C.playTime(s,day);
+          if(!gate.leftMs)return {...state(),error:gate.why};
+          const elapsed=Number.isFinite(ms)?Math.max(0,Math.min(gate.leftMs,Math.floor(ms))):0;
+          const expired=elapsed>=gate.leftMs;
+          if(elapsed||next)await change(t=>{
+            if(elapsed)B.tick(t.world.bay,day,sessionKey,elapsed);
+            if(next&&!expired)B.edit(t.world,prior,next);
+          });
+          return state();
+        }).catch(e=>{if(Vault.overtaken(e))error(e);throw e;});
       }
-    }
-  }
-  const minutes=n=>n>=60?Math.floor(n/60)+' 分'+(n%60?' '+n%60+' 秒':'鐘'):n+' 秒';
-  function driveButton(cls){
-    const p=C.playTime(s,day);
-    return p.left?btn('drive',p.trial?'先開車試試':'開車 '+minutes(p.left),cls,'car'):'';
-  }
-  function garage(landed){
-    const w=s.world,p=C.playTime(s,day);
-    const cards=Object.entries(C.goods).filter(([k,g])=>!w.own[k]&&(!g.need||w.own[g.need])).map(([k,g])=>{
-      const have=g.rp?w.rp:w.mat,cost=g.rp||g.mat,ok=have>=cost;
-      return `<div class="good ${ok?'can':''} ${g.rp?'rare':''}"><h3>${g.name}</h3><p>${g.why}</p><div class="meter"><i style="width:${Math.min(100,have/cost*100)}%"></i></div>
-        ${ok?btn('build:'+k,`用 ${cost} ${g.rp?'研究點':'建材'}${k==='garage'||k==='bay'?'蓋':'換'}`,'primary'):`<small>還差 ${cost-have} ${g.rp?'研究點':'建材'}</small>`}</div>`;
-    }).join('');
-    const mine=Object.keys(w.own).filter(k=>k!=='garage').map(k=>C.goods[k].name);
-    return `<section class="card depot"><div class="sectionline"><h2>${w.own.garage?'我的車庫':'我的第一座車庫'}</h2>${!landed&&p.left?driveButton('primary'):''}</div>
-      ${landed||p.left?'':`<p class="note">${p.why}</p>`}
-      ${w.runs?`<p class="record">最快紀錄 <b>${w.best.toFixed(1)}</b> 秒　·　跑了 ${w.runs} 趟${mine.length?'　·　已裝 '+mine.join('、'):''}</p>`:''}
-      ${w.own.garage?`<div class="paints" role="group" aria-label="車子顏色">${['#ffb23e','#ff6f61','#55d6be','#6aa7ff','#c58bff','#f4f1ff'].map(c=>`<button type="button" data-a="paintCar:${c}" style="background:${c}" class="${w.color===c?'chosen':''}" aria-label="換顏色" aria-pressed="${w.color===c}"></button>`).join('')}</div>`:''}
-      <div class="goods">${cards||'<p>全部都裝好了！</p>'}</div></section>`;
-  }
-  function driving(){
-    return expedition.cockpit(drive,!!s.world.own.boost);
-  }
-  async function goDrive(){
-    const p=C.playTime(s,day);
-    if(!p.left)return msg(p.why);
-    let W;try{W=await load3D();}catch(e){Report.log('3D 開不了：'+e.message);return msg('這台裝置現在開不了 3D 畫面，練習不受影響。',true);}
-    if(view){view.world.stop();view=null;}
-    drive={left:p.left,total:p.left,trial:!!p.trial,used:0,saved:0,day,
-      landed:hasLanding(),home:hasLanding()?'基地':'起點'};
-    if(test())window.__drive=()=>drive;
-    render('drive');lap(W);
-  }
-  function lap(W){
-    drive.world?.stop();drive.world=null;
-    const d=drive;
-    d.ending=false;
-    const screen=$('.cockpit');
-    screen.classList.remove('ended','docked');
-    $('#finishBox').hidden=true;$('.pads').hidden=false;
-    const camera=screen.querySelector('[data-a=topView]');
-    camera.setAttribute('aria-pressed','false');
-    camera.innerHTML=icon('eye')+'俯瞰';
-    const update=expedition.navigatorFor(screen,d);
-    let elapsed=0;
-    function end(r){
-      if(d!==drive||d.ending)return;
-      d.ending=true;d.world.pause(true);
-      safe(()=>settle(r));
-    }
-    try{
-      d.world=W.start($('#road'),street(),{drive:true,
-        onTick(t){
-          if(d!==drive||d.ending)return;
-          // Use the rover's clock: stationary before launch and frozen in a hidden tab.
-          const dt=Math.min(d.left,Math.max(0,t.time-elapsed));elapsed=t.time;
-          d.used+=dt;d.left-=dt;
-          update(t);
-          if(d.left<=0&&!t.over)end(null);
-        },
-        onFinish:end
-      });
-    }catch(e){
-      render(s.qs.length?'city':'home');
-      msg('這次沒有開出車子，請重新整理再試。練習進度已保留。',true);
-    }
-  }
-  async function settle(r){
-    const d=drive;
-    if(!d)return;
-    const w=s.world,best=r&&(!w.best||r.time<w.best),before=w.best,spent=d.used-d.saved;
-    await change(t=>{C.played(t,d.day,spent,d.trial);if(r){t.world.runs++;if(best)t.world.best=+r.time.toFixed(2);}});
-    d.saved=d.used;
-    if(best){memory={time:r.time,run:r.run.slice(0,3000)};Vault.note('lap',memory).catch(()=>{});}
-    const p=C.playTime(s,day),again=!d.trial&&d.left>12&&p.left>12&&d.day===today();
-    $('.pads').hidden=true;$('.cockpit').classList.add('ended');
-    $('.cockpit').classList.toggle('docked',!!r&&d.landed);
-    const box=$('#finishBox');box.hidden=false;
-    box.innerHTML=expedition.delivery(s,day,d,r,before,best,again);
-    box.scrollTop=0;
-    box.querySelector('h2').focus({preventScroll:true});
-  }
-  async function leaveDrive(){
-    if(!drive)return;
-    const d=drive;
-    d.world?.pause(true);
-    // Finish the existing time debit before evaluating the station's next action.
-    const spent=d.used-d.saved;
-    if(spent>1||d.trial&&spent>0&&d.used>8){
-      await change(t=>C.played(t,d.day,spent,d.trial));d.saved=d.used;
-    }
-    render(s.qs.length?'city':'home');
+    };
+    frame.src='app/bay/index.html?v='+APP_VERSION;
+    slot.append(frame);
   }
   function worldBar(){
     const w=s.world,all=s.qs.filter(q=>q.doc),L=q=>C.ladder(q).length;
@@ -1505,11 +1423,12 @@
     cityPage=Math.min(pages-1,Math.max(0,cityPage));
     const group=s.qs.slice(cityPage*24,cityPage*24+24);
     const flash=shine;shine=0;
-    const landed=hasLanding();
-    const front=landed?expedition.station(s,day,C.playTime(s,day),scenery(true),correction.beacon(true),replaying,calm):
-      heading('我的世界','弧光灣　訂正第一題，點亮引航燈。')+
-      `<section class="cityscape big"><div class="stage">${scenery()}</div><div class="cityintro"><h2>${icon('bulb',25)} ${lit} 盞路燈</h2><p>共 ${total} 扇窗</p></div></section>`;
-    return `${front}${landed&&!replaying?returnUI.site(s,correctedIds().size,true):''}${worldBar()}${garage(landed)}
+    if(!ledger)return `<div id="bayMount"><section class="card bayWait">
+      <h1>自己蓋弧光灣</h1><p id="bayStatus">正在展開海圖…</p>
+      <div class="actions">${btn('go:city','重新載入','primary','undo')}${btn('go:home','回首頁','soft','home')}</div>
+      </section></div>`;
+    return `<div class="sectionline"><h1>弧光灣成長紀錄</h1>${btn('go:city','回到海灣','primary','city')}</div>
+      ${returnUI.site(s,correctedIds().size,true)}${worldBar()}
       ${total?`<section class="card tower"><h2>我的錯題大樓<small>點一扇窗，看那一題</small></h2>
       <div class="windows">${group.map(q=>btn('detail:'+q.id,`<span>${q.id}</span>`,'window '+(q.lit?'on ':'')+(q.doc&&q.step>=C.ladder(q).length?'gold ':q.doc&&q.step>0?'fixed ':'')+(q.id===flash?'newwin':''),'',`aria-label="${name(q)} ${esc(subjectName(q))} ${q.lit?'已亮燈':'尚未亮燈'}" title="${name(q)} · ${esc(subjectName(q))}"`)).join('')}</div></section>`:''}
       <div class="actions centered">${btn('go:add',total?'再收一題':'存第一題','soft','camera')}</div>
@@ -1533,7 +1452,7 @@
     const {mins,off,dates,exam}=s.settings;
     const due=!member()&&C.plus(s.backup||s.born,7)<day;
     return heading('我的','帳號、學習紀錄與設定')+
-      Family.account(!!(s.qs.length||s.history.length||scan.pages.length||AI.ready()||s.world?.trial||recovered||s.backup))+
+      Family.account(!!(s.qs.length||s.history.length||scan.pages.length||AI.ready()||s.world?.bay?.first||s.world?.trial||recovered||s.backup))+
       `<div class="stats">
       <section class="card"><p>這週的錯題</p><strong>存了 ${s.qs.filter(q=>inWeek(q.created)).length} 題　練會 ${s.qs.filter(q=>inWeek(q.lit)).length} 題</strong></section>
       <section class="card"><p>近兩週「還不會」最多</p><strong>${most}</strong></section>
@@ -1542,8 +1461,8 @@
         <div class="actions">${Report.button('我要回報','primary')}${member()?`<button type="button" class="soft" data-family="reported">我的回報${news.replies?'（有回覆）':''}</button>`:''}</div></section>
       ${Family.report(learningSummary(s,day))}${learned()}<div class="parentgrid"><section class="card setting"><h2>練習設定</h2>
       <label class="minutes">每天 <input id="mins" type="number" min="1" max="120" inputmode="numeric" value="${mins}"> 分鐘</label>
-      <label class="minutes">每天開車最多 <input id="play" type="number" min="0" max="120" inputmode="numeric" value="${s.settings.play??30}"> 分鐘</label>
-      <p class="fine">要先完成當天的一題，完成一題得到 3 分鐘。填 0 就關掉遊戲。</p>
+      <label class="minutes">每天遊戲時間 <input id="play" type="number" min="0" max="120" inputmode="numeric" value="${s.settings.play??30}"> 分鐘</label>
+      <p class="fine">只計算建造時間。先完成今天的一題就能蓋，休息日除外。填 0 仍可看海灣。</p>
       ${Family.weights(s.settings)}
       <h3>段考日期</h3>
       <div class="dates"><label>第一天<input id="start" type="date" value="${exam.start}"></label><label>最後一天<input id="end" type="date" value="${exam.end}"></label></div>
@@ -1593,7 +1512,7 @@
     const weights=Family.readWeights($('.setting'));
     if(!C.validWeights(weights))return msg('每科請選 1 到 4。');
     const play=Number($('#play').value);
-    if(!Number.isInteger(play)||play<0||play>120)return msg('開車時間請填 0 到 120 分鐘。');
+    if(!Number.isInteger(play)||play<0||play>120)return msg('每天遊戲時間請填 0 到 120 分鐘。');
     const mins=Number($('#mins').value),start=$('#start').value,end=$('#end').value||start;
     const selected=name=>all('input[name="'+name+'"]:checked').map(x=>x.value);
     const subs=selected('exams'),off=selected('off').map(Number);
@@ -1655,32 +1574,24 @@
     confirm('確定要還原嗎？','這份備份有 '+pendingRestore.s.qs.length+' 題。還原會蓋掉'+(member()?'帳號裡的 ':'目前的 ')+s.qs.length+' 題、照片和全部進度，'+(member()?'其他裝置也會一起換掉，':'')+'無法復原。','replaceAll','確定覆蓋還原','danger');
   }
 
-  function parkCar(){
-    const d=drive;
-    if(!d)return;
-    drive=null;d.world?.stop();
-    const spent=d.used-d.saved;
-    if(spent>1||d.trial&&spent>0&&d.used>8)quiet(()=>change(t=>C.played(t,d.day,spent,d.trial))).catch(error);
-  }
   function render(to,keep=false){
     cleanup();
     if(page!==to)toast.classList.remove('visible');
     if(['worksheet','proof'].includes(page)&&!['worksheet','proof'].includes(to))worksheet.clear();
     page=to;
-    if(to!=='city'){receipt=null;replaying=false;}
+    if(to!=='city'){receipt=null;if(to!=='detail')ledger=false;}
     if(to!=='finish')landing=false;
     if(page!=='practice'){answer=false;started=0;originalOnDesk=0;}
     else if(!started && !document.hidden){started=performance.now();lastTick=started;}
-    if(to!=='drive')parkCar();
-    if(view)view.world.pause(true);
+    document.body.classList.remove('inBay');
     touched=false;
     if(booted&&member()&&!Family.lost())Sync.kick(1200);
-    const pages={home,book,worksheet:()=>worksheet.choice(s),proof:worksheet.proof,add,scan:scanPage,drive:driving,practice,city,mine,detail,finish};
+    const pages={home,book,worksheet:()=>worksheet.choice(s),proof:worksheet.proof,add,scan:scanPage,practice,city,mine,detail,finish};
     const pos=scrollY;
-    root.innerHTML=page==='drive'?driving():nav()+`<main class="${page}Page">${pages[page]()}</main>`;
+    root.innerHTML=nav()+`<main class="${page}Page">${pages[page]()}</main>`;
     if(page==='mine')Family.alert().catch(error);
-    document.body.classList.toggle('driving',page==='drive');
-    if(page==='home'||page==='city'||(page==='finish'&&$('.arrival')))showStreet();
+    if(page==='city'&&!receipt&&!ledger)mountBay();
+    if(page==='home'||page==='finish')showBayPhoto();
     document.body.classList.toggle('practicing',page==='practice');
     if(page==='add')pending();
     if(page!=='proof')showImages(root);
@@ -1697,7 +1608,7 @@
     if(to==='add'&&!AI.ready()&&!Family.guest())return beginAdd();
     if(to==='add')to='scan';
     if(to==='book'){org.clear();filter='全部';subject='';batch=0;}
-    if(to==='city')receipt=null;
+    if(to==='city'){receipt=null;ledger=false;}
     if(to==='city'&&!shine)cityPage=Math.max(0,Math.ceil(s.qs.length/24)-1);
     render(to);
   }
@@ -1772,9 +1683,6 @@
         // A detour via the station must not open the next question on reload.
         if(page==='finish'&&x==='city'&&s.run&&!s.run.paused)await change(t=>{t.run.paused=true;});
         leave(x);break;
-      case 'descent':
-        if(page==='city'&&hasLanding()&&!calm){replaying=!replaying;render('city',true);}
-        break;
       case 'replay':showOpening();break;
       case 'resumeDraft':resumeDraft();break;
       case 'dropDraftYes':await Vault.writeDraft(null);recovered=null;break;
@@ -1915,21 +1823,6 @@
         picked=[];phase='try';render('finish');solveAll();break;
       }
       case 'next':continueRun();break;
-      case 'paintCar':await change(t=>{t.world.color=x;});render('city',true);break;
-      case 'drive':await goDrive();break;
-      case 'lapAgain':
-        if(!drive||drive.day!==day||!C.playTime(s,day).left){render('city');break;}
-        lap(window.World);break;
-      case 'rescue':drive?.world.rescue();break;
-      case 'topView':{
-        const top=drive?.world.view();
-        b.setAttribute('aria-pressed',String(!!top));b.innerHTML=icon('eye')+(top?'跟車':'俯瞰');break;
-      }
-      case 'endDrive':await leaveDrive();break;
-      case 'build':{
-        const g=await change(t=>C.build(t,day,x));
-        render('city');msg(x==='garage'?'車庫蓋好了！現在可以改裝車子。':g.name+'裝好了，去試試看！',true);break;
-      }
       case 'manual':
         if(s.run&&s.run.ids[0]!==activeId)confirm('改練這一題？','今天還沒練完的題目和已用時間都會保留。','manualYes','練這一題');
         else await begin(true,activeId);
@@ -1953,9 +1846,12 @@
         landing=!wasLanded&&!s.undo.early&&rate===C.rates[0]&&hasLanding();
         if(q.lit&&!s.undo.q.lit){
           shine=q.id;cityPage=Math.floor(s.qs.findIndex(z=>z.id===q.id)/24);
-          if(s.run)msg('練會了，城市多亮了一盞燈！');
+          if(s.run)msg('練會了，這一題的窗亮了！');
         }
-        if(landing){last=null;render('finish');}else continueRun();
+        if(landing){last=null;render('finish');}else{
+          continueRun();
+          if(s.run&&s.undo?.earned)msg('答對了，獲得 2 份建材。');
+        }
         if(retire&&s.run&&q.track==='retired')msg((s.undo.early?earlyNotice+'。':'')+retiredNotice);
         break;
       }
@@ -2043,23 +1939,6 @@
       const b=e.target.closest('[data-a]');
       if(b&&!b.disabled)safe(()=>act(b));
     });
-    // Steering with thumbs: hold to turn, release to let go.
-    const pads=new Map(),press=()=>{
-      if(!drive?.world)return;
-      const on=new Set(pads.values()),i=drive.world.input;
-      i.steer=(on.has('right')?1:0)-(on.has('left')?1:0);i.gas=on.has('gas')||on.has('boost')?1:0;i.brake=on.has('brake')?1:0;i.boost=on.has('boost')?1:0;
-      all('.pad').forEach(p=>p.classList.toggle('held',on.has(p.dataset.pad)));
-    };
-    const clearPads=()=>{pads.clear();press();};
-    window.addEventListener('blur',clearPads);
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)clearPads();});
-    document.addEventListener('pointerdown',e=>{
-      const p=e.target.closest?.('.pad');if(!p||drive?.ending)return;
-      e.preventDefault();p.setPointerCapture?.(e.pointerId);pads.set(e.pointerId,p.dataset.pad);press();
-    });
-    document.addEventListener('pointermove',e=>{if(!pads.has(e.pointerId))return;const p=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('.pad');if(p&&p.dataset.pad!==pads.get(e.pointerId)){pads.set(e.pointerId,p.dataset.pad);press();}});
-    for(const t of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(t,e=>{if(pads.delete(e.pointerId))press();});
-    document.addEventListener('contextmenu',e=>{if(e.target.closest?.('.cockpit'))e.preventDefault();});
     root.addEventListener('focusin',e=>{
       const box=e.target.closest('.drop');
       if(box)target(box.dataset.side);
@@ -2124,7 +2003,7 @@
     let asleep=false;
     const tabs=typeof BroadcastChannel==='function'?new BroadcastChannel('star-open'):null;
     if(tabs){
-      tabs.onmessage=()=>{if(document.hidden&&!busy&&!reading&&!solving&&!draft&&page!=='drive'){asleep=true;Vault.close();}};
+      tabs.onmessage=()=>{if(document.hidden&&!busy&&!reading&&!solving&&!draft){asleep=true;Vault.close();}};
       tabs.postMessage('open');
     }
     document.addEventListener('visibilitychange',()=>{if(asleep&&!document.hidden)location.reload();});
@@ -2207,7 +2086,6 @@
       s=await Vault.open(day);
       await AI.load();
       scan=await Vault.note('scan')||scan;
-      memory=await Vault.note('lap')||null;
       paperSeen=!!await Vault.note('paperSeen').catch(()=>true);
       // Another page may save in this very moment. Then read its result and go on from there.
       for(let tries=1;;tries++){
@@ -2239,10 +2117,9 @@
       await offerDraft();
       if(initialNews!==news&&page==='home'&&!panel.open&&!Family.showing()&&
         (initialNews.replies!==news.replies||initialNews.reports!==news.reports||initialNews.look!==news.look||Share.asks()))render('home',true);
-      initialized=true;
       if(!seen&&page==='home'&&!panel.open&&!Family.showing()){
-        try{showOpening();}catch{showStreet();}
-      }else if(page==='home')showStreet();
+        try{showOpening();}catch{showBayPhoto();}
+      }
       booted=true;
       if(member())Promise.race([first||startSync(),new Promise(done=>setTimeout(done,9000))]).then(()=>solveAll());
       else solveAll();

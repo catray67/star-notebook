@@ -25,13 +25,13 @@ function testSchedule(){
  C.undo(early);assert.equal(early.qs[0].track,'live');
  const typed=C.fresh(d);C.save(typed,d,{...data,doc});C.start(typed,d);
  C.done(typed,d,{ok:true,solo:true,retire:true});
- assert.deepEqual([typed.qs[0].track,typed.qs[0].step,typed.world.mat,typed.world.rp,typed.world.bank],['retired',1,2,0,180]);
+ assert.deepEqual([typed.qs[0].track,typed.qs[0].step,typed.world.mat,typed.world.rp,typed.world.bank],['retired',1,3,0,0]);
  C.start(typed,tomorrow,true,1);C.done(typed,tomorrow,{ok:true,solo:true});
- assert.equal(typed.world.mat,2);assert.equal(typed.history.length,1);assert.deepEqual(C.plan(typed,C.plus(d,90)),[]);
+ assert.equal(typed.world.mat,3);assert.equal(typed.history.length,1);assert.deepEqual(C.plan(typed,C.plus(d,90)),[]);
  const normal=C.fresh(d);C.save(normal,d,{...data,doc});C.start(normal,d);
  C.done(normal,d,{ok:true,solo:true});assert.deepEqual(C.plan(normal,tomorrow),[1]);
  C.start(normal,d,true,1);C.done(normal,d,{ok:true,solo:true,retire:true});
- assert.equal(normal.world.mat,2);assert.deepEqual(C.plan(normal,tomorrow),[]);
+ assert.equal(normal.world.mat,3);assert.deepEqual(C.plan(normal,tomorrow),[]);
  // If today really finishes the scheduled reviews, earned mastery still counts.
  const finalPhoto=C.fresh(d);
  C.save(finalPhoto,C.plus(d,-3),{...data,why:'看錯'});

@@ -345,7 +345,7 @@ const Family=(()=>{
   }
   function suggestion(x){
     const labels={plan:'練習安排',exam:'段考日期',photo:'送來一張題目',edit:'題幹修正'};
-    const text=x.kind==='plan'?'每天練習 '+x.mins+' 分鐘，開車最多 '+x.play+' 分鐘。科目比重 '+Object.keys(x.weights).map(k=>C.catalog.label(handlers.bookSettings?.(),k)+' '+x.weights[k]).join('、'):
+    const text=x.kind==='plan'?'每天練習 '+x.mins+' 分鐘，每天遊戲時間 '+x.play+' 分鐘。科目比重 '+Object.keys(x.weights).map(k=>C.catalog.label(handlers.bookSettings?.(),k)+' '+x.weights[k]).join('、'):
       x.kind==='exam'?x.start+' ～ '+x.end+'　'+x.subs.map(k=>C.catalog.label(handlers.bookSettings?.(),k)).join('、'):x.kind==='edit'?'第 '+x.question+' 題 · '+x.text:'先看照片，再決定是否放進存題草稿。';
     return `<section class="card familyLink"><h2>${e(x.from)} · ${labels[x.kind]}</h2>
       <p>${e(text)}</p>${x.file?`<img class="familyPhoto" alt="家人送來的題目" src="${uri(x.file.blob)}">`:''}
@@ -389,12 +389,13 @@ const Family=(()=>{
   function familyPlan(c){
     const g=c.link.grant,t=c.settings;
     return `<section class="card familyLink"><h2>練習安排</h2>
-      <p>每天練習 ${t.mins} 分鐘，開車最多 ${t.play} 分鐘。</p>
+      <p>每天練習 ${t.mins} 分鐘，每天遊戲時間 ${t.play} 分鐘。</p>
+      <p>只計算建造時間，隨時都能看海灣。休息日不用先練習。</p>
       <p>${t.exam.start?'段考 '+e(t.exam.start)+' 至 '+e(t.exam.end)+' · '+e(t.exam.subs.map(k=>C.catalog.label(t,k)).join('、')):'尚未安排段考。'}</p>
       <p class="fine">科目比重 · ${C.catalog.keys(t).map(k=>e(C.catalog.label(t,k))+' '+(t.weights?.[k]||1)).join('　')}</p>
       ${g.train?`<details class="familyForm"><summary>建議練習與遊戲時間</summary>
         <div class="familyFields">${field('familyMins','練習（分鐘）','type="number" min="1" max="120" value="'+t.mins+'"')}
-        ${field('familyPlay','開車上限（分鐘）','type="number" min="0" max="120" value="'+t.play+'"')}</div>
+        ${field('familyPlay','每天遊戲時間（分鐘）','type="number" min="0" max="120" value="'+t.play+'"')}</div>
         ${weights(t)}${button('plan','送給孩子確認','soft')}</details>`:''}
       ${g.exam?`<details class="familyForm"><summary>建議段考安排</summary>
         <div class="familyFields">${field('familyStart','第一天','type="date" value="'+e(t.exam.start)+'"')}${field('familyEnd','最後一天','type="date" value="'+e(t.exam.end)+'"')}</div>

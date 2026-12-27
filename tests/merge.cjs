@@ -24,6 +24,7 @@ function act(d,log){
   if(k<4||!s.qs.length){
     const ai=rnd(4)>0,q=C.save(s,d.day,{sub:C.subjects[rnd(9)],why:C.reasons[rnd(4)],exam:!!rnd(2),text:ai?'':'答案：'+rnd(99),imgs:ai?[]:[hex()],answers:[],
       ...(ai?{doc:{ai:true,no:String(rnd(30)),kind:'choice',passage:'',stem:'題 '+hex(),options:[{key:'A',text:'1'},{key:'B',text:'2'}],told:'',page:hex()}}:{})});
+    (log.saved??={})[d.day]=1+(log.saved[d.day]||0);
     log.made.push(q.doc?.stem||q.imgs[0]);
   }else if(k<6){
     const q=s.qs.find(x=>x.issue==='AI 解題中');
@@ -36,7 +37,7 @@ function act(d,log){
       log.practised+=s.history.length-n;log.mat+=s.world.mat-mat;}}
   }else if(k===11){s.settings.mins=1+rnd(60);}
   else if(k===12){const q=any(),was=s.history.length;if(rnd(3)===0){log.dropped.add(q.doc?.stem||q.imgs[0]);C.remove(s,q.id,d.day);log.practised-=was-s.history.length;log.loose=true;}}
-  else if(k===13&&s.world.mat>=10&&!s.world.own.garage){C.build(s,d.day,'garage');log.loose=true;}
+  else if(k===13&&s.world.mat>=10&&!s.world.own.garage){s.world.own.garage=d.day;s.world.mat-=10;C.refresh(s,d.day);log.loose=true;}
   else if(k===14){const w=s.world.trips||={},n=['panel','pipe','tow'][rnd(3)];w[n]=(w[n]||0)+1;log.trips=(log.trips||0)+1;}
   else if(k===16){const q=s.qs.find(x=>x.doc?.page);if(q){log.bare.add(q.doc.stem);C.dropPage(s,q.doc.page);}}
   else if(k===17){const q=s.qs.find(x=>x.doc&&!x.card);if(q)q.card={unit:'其他',concept:'觀念',skill:'',trap:'',level:1,sent:''};}
@@ -66,7 +67,7 @@ for(let game=0;game<400;game++){
   assert.equal(kept.size,a.s.qs.length,'no duplicates');
   for(const q of a.s.qs){if(log.bare.has(q.doc?.stem))assert.equal(q.doc.page,'','a deleted page photo stays deleted');else if(q.doc)assert.ok(q.doc.page,'other page photos stay');
     if(log.sent.has(q.doc?.stem))assert.ok(q.card.sent,'a card is sent once');}
-  if(!log.loose){assert.equal(a.s.history.length,log.practised,'practice kept once');assert.equal(a.s.world.mat,log.mat,'materials counted once');}
+  if(!log.loose){assert.equal(a.s.history.length,log.practised,'practice kept once');assert.equal(a.s.world.mat,log.mat+Object.values(log.saved||{}).reduce((n,v)=>n+Math.min(10,v),0),'practice plus up to ten saves per day counted once');}
   assert.equal(Object.values(a.s.world.trips||{}).reduce((x,y)=>x+y,0),log.trips||0,'every drive counted once');
 }
 // A guest book joining an account that already has questions.
