@@ -7,7 +7,7 @@ const url=file=>new URL(file,scope).href;
 const shell=url('./');
 const entries=new Set(['./','index','index.html','點兩下開始','點兩下開始.html'].map(url));
 const assets=new Set(['app/icon.png','app/icon-512.svg','app/install.js','app/style.css','app/offline.webmanifest','app/start.js','app/version.js',
-  'app/merge.js','app/cloud.js','app/demo.js','app/report.js','app/profiles.js','app/ai-admin.css','app/ai-admin.js','app/units.js','app/share.js','app/share.css','app/family.js',
+  'app/bay.js','app/merge.js','app/cloud.js','app/demo.js','app/report.js','app/profiles.js','app/ai-admin.css','app/ai-admin.js','app/units.js','app/share.js','app/share.css','app/family.js',
   'app/boarding.css','app/first-steps.css','app/prologue/transport.svg',
   'app/scan.js','app/scan.css',
   'app/correction.js','app/correction.css','app/prologue/beacon.svg',
@@ -21,6 +21,11 @@ const assets=new Set(['app/icon.png','app/icon-512.svg','app/install.js','app/st
   'app/prologue/valley.webp','app/prologue/landed.webp','app/prologue/nova.webp','app/prologue/moon.webp',
   'app/shelf.js','app/organize.js','app/organize.css','app/core.js','app/vault.js','app/art.js','app/photo.js','app/ai.js','app/world.js','app/main.js','app/katex/katex.min.js','app/katex/katex.min.css',
   ...['AMS-Regular','Caligraphic-Bold','Caligraphic-Regular','Fraktur-Bold','Fraktur-Regular','Main-Bold','Main-BoldItalic','Main-Italic','Main-Regular','Math-BoldItalic','Math-Italic','SansSerif-Bold','SansSerif-Italic','SansSerif-Regular','Script-Regular','Size1-Regular','Size2-Regular','Size3-Regular','Size4-Regular','Typewriter-Regular'].map(f=>'app/katex/fonts/KaTeX_'+f+'.woff2')].map(url));
+
+// The editor and the seven art sheets are cached on first use in My World.
+const bayAssets=new Set(['index.html','ui.js','atlas.js','paint.js','ui.css',
+  ...['bay','ceramic','glass','wood','props','rock','terrain'].map(k=>'art/'+k+'.webp')
+].map(file=>url('app/bay/'+file)));
 
 // Preload the directory URL. A host can redirect every .html request to a clean URL.
 self.addEventListener('install',event=>event.waitUntil((async()=>{
@@ -64,11 +69,16 @@ self.addEventListener('fetch',event=>{
   if(req.method!=='GET')return;
   const addr=new URL(req.url);addr.search='';addr.hash='';
   const key=req.mode==='navigate'&&entries.has(addr.href)?shell:addr.href;
-  if(key!==shell&&!assets.has(key))return;
+  if(key!==shell&&!assets.has(key)&&!bayAssets.has(key))return;
   event.respondWith((async()=>{
     const cache=await caches.open(cacheName);
     const hit=await cache.match(key);
-    if(!hit)return fetch(req);
+    if(!hit){
+      if(!bayAssets.has(key))return fetch(req);
+      const res=await fetch(req,{cache:'no-cache'});
+      if(res.ok&&!res.redirected)await cache.put(key,res.clone()).catch(()=>{});
+      return res;
+    }
     if(key.endsWith('.mp3')&&req.headers.has('Range'))return slice(hit,req.headers.get('Range'));
     return hit;
   })());
