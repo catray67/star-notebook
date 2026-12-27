@@ -188,11 +188,12 @@ const Sync=(()=>{
       const mine=Merge.split(host.book()),change=Merge.diff(base,mine);
       if(!change.head&&!change.items.length){if(sent.length)await Vault.note('cloudPush',null);await sweep(mine);return true;}
       const there=Merge.allPictures(base),left=Merge.allPictures(mine);
-      const fresh=[...new Set(change.items.flatMap(x=>x.data?Merge.pictures(x.data):[]))].filter(id=>!there.has(id));
+      const fresh=[...left].filter(id=>!there.has(id));
       await watch([...fresh,...[...there].filter(id=>!left.has(id))]);
       for(const id of fresh){
         const blob=await Vault.localPhoto(id);
         if(blob)await Cloud.putPhoto(id,blob);
+        else if(Core.materials(host.book()).some(n=>n.imgs.includes(id)))throw Cloud.problem('學習資料照片尚未同步，請稍後再試。','later');
       }
       const push=hex();
       await Vault.note('cloudPush',[...alive,{id:push,...Merge.freeze(mine,got.rev+1)}]);
@@ -212,7 +213,7 @@ const Sync=(()=>{
     if(fetching)return;
     fetching=true;
     try{
-      const want=[...new Set(host.book().qs.flatMap(q=>q.imgs.concat(q.answers||[])))];
+      const want=[...new Set(host.book().qs.flatMap(q=>q.imgs.concat(q.answers||[])).concat(Core.materials(host.book()).flatMap(n=>n.imgs)))];
       for(const id of await Vault.missing(want.filter(id=>!absent.has(id)))){if(document.hidden)break;if(!await Vault.photo(id))absent.add(id);}
     }catch{/* They are fetched again when opened. */}
     finally{fetching=false;}

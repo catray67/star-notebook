@@ -163,7 +163,7 @@ function createProfiles(database,readBook,packBook,steady){
   async function guestWork(day){
     if(active?.role!=='guest')return false;
     const b=await readBook(day,slot);
-    return !!(b.qs.length||b.history.length||b.world?.trial);
+    return !!(b.qs.length||Core.materials(b).length||b.history.length||b.world?.trial);
   }
 
   // ---- Family. The server decides again on every call ----
@@ -195,7 +195,10 @@ function createProfiles(database,readBook,packBook,steady){
     const b=await Cloud.rpc('family_book',{link:id});
     if(!b?.head)bad('孩子還沒有同步過題目。');
     const book={...Core.fresh(day),...b.head,qs:b.items};
-    return packBook(book,key=>Cloud.getPhoto(b.student,key));
+    // The 4.12 storage policy grants access only to question and answer photos.
+    // Students retain their full export. Mark family exports so restore preserves local references.
+    delete book.materials;
+    return packBook(book,key=>Cloud.getPhoto(b.student,key),true);
   }
   const rights={photo:'send',plan:'train',exam:'exam',edit:'edit'};
   const text64=blob=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(r.error);r.readAsDataURL(blob);});

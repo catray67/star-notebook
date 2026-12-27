@@ -90,7 +90,7 @@ const Share=(()=>{
 // ---- The site owner looks after the shared bank ----
 function createBankAdmin({box,layout,button,e,feedback,back}){
   const $=s=>box.querySelector(s);
-  const money=n=>'US$'+Number(n||0).toFixed(2);
+  const money=n=>TaiwanCost.format(n);
   const text=t=>String(t).split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/).map((x,i)=>{
     if(i%2===0)return e(x).replace(/\n/g,'<br>');
     try{return katex.renderToString(x.replace(/^\$+|\$+$/g,''),{throwOnError:false,output:'html'});}catch{return e(x);}
@@ -108,7 +108,7 @@ function createBankAdmin({box,layout,button,e,feedback,back}){
       <section class="card familyLink"><h2>現在有 ${n('ok')} 題可以練</h2>
         <p>來自 ${v.cards} 個考點。${n('draft')?'正在檢查 '+n('draft')+' 題。':''}${n('hold')?'暫停中 '+n('hold')+' 題。':''}目前有 ${v.sharing} 人願意分享。</p>
         <p>本月出題花了 ${money(v.used)}，上限 ${money(v.cap)}。到了上限就先不出新題，已有的題目照樣能練。</p>
-        <details><summary>調整出題上限</summary><label class="field">公用題庫每月上限（美元）<input id="bankUsd" type="number" min="0" max="50" step="0.5" inputmode="decimal" value="${e(v.cap)}"></label>
+        ${TaiwanCost.info()}<details><summary>調整出題上限</summary><label class="field">公用題庫每月上限（新台幣）<input id="bankUsd" ${TaiwanCost.attrs(v.cap,50)} data-original="${e(v.cap)}" required></label>
         ${button('bankCap','儲存','soft')}<p class="fine">填 0 就暫停出新題。這筆錢也算在全站上限裡。</p></details></section>
       <section class="card familyLink"><h2>請你看看${v.look.length?' '+v.look.length+' 題':''}</h2>
         ${v.look.length?`<p>每週抽 5 題。被回報的會先停用，看過才恢復。</p>${v.look.map(card).join('')}`:'<p>這週都看完了。</p>'}</section>
@@ -119,7 +119,7 @@ function createBankAdmin({box,layout,button,e,feedback,back}){
     if(a==='bankCap'){
       const el=$('#bankUsd');
       if(!Number.isFinite(el.valueAsNumber)||!el.reportValidity())return;
-      await Cloud.rpc('bank_cap',{p_usd:el.valueAsNumber});await open();feedback('已儲存。',true);return;
+      await Cloud.rpc('bank_cap',{p_usd:TaiwanCost.usd(el.value,el.dataset.original)});await open();feedback('已儲存。',true);return;
     }
     if(a==='bankGood'||a==='bankOff'){
       await Cloud.rpc('bank_judge',{p_question:Number(id),p_good:a==='bankGood'});
