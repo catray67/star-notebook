@@ -1,6 +1,7 @@
 'use strict';
 const Core = (() => {
   const catalog=typeof module!=='undefined'?require('./shelf.js'):Shelf;
+  const harbor=typeof module!=='undefined'?require('./bay.js'):Harbor;
   const subjects=catalog.legacy;
   const validWeights=w=>!!w&&typeof w==='object'&&!Array.isArray(w)&&Object.keys(w).every(k=>catalog.validKey(k)&&[1,2,3,4].includes(w[k]));
   const rules = {'看錯':[3], '猜對':[3], '沒背熟':[1,3,7], '不會':[1,7,30]};
@@ -49,6 +50,7 @@ const Core = (() => {
   }
   function refresh(s,day) {
     s.world ||= {mat:0,xp:0,rp:0,own:{},color:'#ffb23e',bank:0,playDay:'',used:0,trial:false,best:0,runs:0};
+    harbor.init(s);
     const exam=s.settings.exam;
     if(exam.end && day>exam.end) {
       s.restAfter=plus(exam.end,1);
@@ -74,6 +76,7 @@ const Core = (() => {
   }
   function save(s,day,fields,id) {
     let q=byId(s,id);
+    const created=!q;
     if(!q) {
       q={id:++s.serial,created:day,track:'wait',step:0,lit:'',misses:0,last:''};
       s.qs.push(q);
@@ -88,6 +91,7 @@ const Core = (() => {
     // A missing replacement answer must not erase a previous graduation.
     s.undo=null;
     refresh(s,day);
+    if(created)harbor.onSave(s,q,day);
     return q;
   }
   // The AI finished a question that was waiting for its answer.
@@ -188,7 +192,7 @@ const Core = (() => {
   function done(s,d,{ok,solo,retire=false}) {
     const q=byId(s,s.run.ids[0]),L=ladder(q),stage=q.step;
     if(!q||q.issue)throw Error('題目已變更，請重新開啟。');
-    const out={id:q.id,ok,solo,stage,early:q.due>d&&q.track!=='done',mat:0,rp:0,play:0,fresh:false,lamp:false,long:false};
+    const out={id:q.id,ok,solo,stage,early:q.due>d&&q.track!=='done',mat:0,rp:0,beacon:false,fresh:false,lamp:false,long:false};
     s.undo=null;
     if(out.early||q.track==='done'||q.track==='retired'){
       complete(s,d,q,retire&&ok,false);
@@ -199,11 +203,16 @@ const Core = (() => {
     s.history.push({day:d,id:q.id,sub:q.sub,rate:solo?rates[0]:ok?rates[1]:rates[2],stage,fresh:out.fresh});
     q.last=d;
     if(v)v.seen=d;
-    if(ok){out.mat=2;s.world.mat+=2;s.world.xp+=10;out.play=Math.min(3600-s.world.bank,180);s.world.bank+=out.play;}
+    if(ok){
+      out.mat=2;s.world.mat+=2;s.world.xp+=10;
+      if(!s.world.bay.first){s.world.bay.first=true;out.beacon=true;}
+    }
     if(stage===0?ok:solo&&v)q.step++;
     else if(!ok)q.misses++;
     if(q.step>stage&&stage>0){
-      out.lamp=!q.lit;q.lit ||= d;
+      const key=harbor.key(q);
+      out.lamp=!q.lit&&!s.world.bay.lights[key];q.lit ||= d;
+      s.world.bay.lights[key]=true;
       out.long=q.step>=L.length;out.rp=out.long?2:1;s.world.rp+=out.rp;
     }
     if(q.step>=L.length){q.track='done';q.due='';}
@@ -211,38 +220,17 @@ const Core = (() => {
     complete(s,d,q,retire&&ok);
     return out;
   }
-  // Effort buys things to build with. Only a new question solved alone buys the jet.
-  const goods={
-    garage:{name:'車庫',mat:10,why:'月球車有自己的家，之後才能改裝'},
-    tyre:{name:'抓地輪胎',mat:6,need:'garage',why:'過彎不容易打滑'},
-    cell:{name:'大電池',mat:6,need:'garage',why:'電量從 10 格變 14 格'},
-    motor:{name:'強力馬達',mat:8,need:'garage',why:'爬坡和直線都更快'},
-    boost:{name:'噴射加速',rp:3,need:'garage',why:'要靠自己解開新題的研究點才能換'},
-    bay:{name:'第二車位',mat:10,need:'garage',why:'車庫變大，多停一台工程車'}
-  };
-  function build(s,d,what) {
-    const w=s.world,g=goods[what];
-    if(!g||w.own[what]||g.need&&!w.own[g.need])throw Error('現在還不能蓋這個。');
-    if(w.mat<(g.mat||0))throw Error('建材還不夠。');
-    if(w.rp<(g.rp||0))throw Error('研究點還不夠。');
-    w.mat-=g.mat||0;w.rp-=g.rp||0;w.own[what]=d;
-    return g;
-  }
-  // Play time: finish one piece of work first, then use what was earned, up to the daily limit.
-  function playTime(s,d) {
-    const w=s.world,limit=(s.settings.play??30)*60,used=w.playDay===d?w.used:0;
-    if(!limit)return {left:0,why:'目前未開放開車時間'};
-    if(!w.trial)return {left:90,trial:true,why:'免費試駕'};
+  // Keep the previous inventory and daily preference. Watching the bay is free.
+  const goods=harbor.goods;
+  function playTime(s,d){
+    const limit=(s.settings.play??30)*60000;
+    const leftMs=Math.max(0,limit-harbor.time(s.world.bay,d));
     const first=isRest(s,d)||s.history.some(h=>h.day===d&&h.rate!==rates[2]);
-    if(used>=limit)return {left:0,why:'今天的遊戲時間用完了，明天再來'};
-    if(!first)return {left:0,why:'先完成今天的一題，就可以開車'};
-    if(w.bank<5)return {left:0,why:'完成一題可以再得到 3 分鐘'};
-    return {left:Math.floor(Math.min(w.bank,limit-used)),why:''};
-  }
-  function played(s,d,sec,trial) {
-    const w=s.world;sec=Math.max(0,Math.round(sec));
-    if(trial){w.trial=true;return;}
-    w.bank=Math.max(0,w.bank-sec);w.used=(w.playDay===d?w.used:0)+sec;w.playDay=d;
+    const why=!limit?'每天遊戲時間設為 0 分鐘，仍然可以欣賞海灣。':
+      !leftMs?'今天的遊戲時間已用完，仍然可以看看海灣。':
+      !s.world.bay.first?'訂正第一題，就能獲得第一盞引航燈。':
+      !first?'完成今天的第一題，就可以繼續建設你的家園。':'';
+    return {leftMs:why?0:leftMs,why,practice:!!limit&&!!leftMs&&(!first||!s.world.bay.first)};
   }
   function flag(s,d,reason) {
     byId(s,s.run.ids[0]).issue=reason;
@@ -259,6 +247,10 @@ const Core = (() => {
       s.undo.early=q.track!=='retired';
       complete(s,d,q,stop,false);
       return q;
+    }
+    if(rate===rates[0]){
+      s.undo.earned=2;s.world.mat+=2;
+      if(!s.world.bay.first){s.undo.beacon=true;s.world.bay.first=true;}
     }
     s.history.push({day:d,id:q.id,sub:q.sub,rate});
     q.last=d;
@@ -289,6 +281,12 @@ const Core = (() => {
   function undo(s) {
     const u=s.undo;
     if(!u)return;
+    if(u.earned){
+      if(s.world.mat<u.earned||u.beacon&&harbor.available(s.world).lamps===0)
+        throw Error('請先收回剛才用掉的建材或引航燈，再復原自評。');
+      s.world.mat-=u.earned;
+      if(u.beacon)s.world.bay.first=false;
+    }
     if(!u.early&&u.q.track!=='retired')s.history.pop();
     s.qs.forEach(q=>{if(q.track==='live' && !u.live.includes(q.id))q.track='wait';});
     Object.assign(byId(s,u.q.id),u.q);
@@ -298,6 +296,6 @@ const Core = (() => {
     s.undo=null;
   }
   return {catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,inScope,examTime,isRest,
-    ladder,unseen,face,done,goods,build,playTime,played,hasAnswer,status,fill,refresh,save,answered,remove,dropPage,plan,start,flag,early,mark,undo};
+    ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,status,fill,refresh,save,answered,remove,dropPage,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;

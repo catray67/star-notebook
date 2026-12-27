@@ -118,6 +118,7 @@ const Merge=(()=>{
     else if(later(m.playDay,t.playDay)){out.playDay=m.playDay;out.used=m.used;}
     out.own={...m.own,...t.own};
     for(const k of Object.keys(out.own))if(m.own[k]&&m.own[k]<out.own[k])out.own[k]=m.own[k];
+    C.harbor.merge(out,b,m,t,reset);
     out.color=three(b,m,t,'color');
     out.trial=!!(m.trial||t.trial);
     out.best=m.best&&t.best?Math.min(m.best,t.best):m.best||t.best||0;
@@ -165,11 +166,17 @@ const Merge=(()=>{
       const v=three(b?.settings,m.settings,t.settings,k);
       if(v!==undefined)settings[k]=v;
     }
+    const prepare=(head,rows)=>{
+      if(!head.world||head.world.bay)return head.world;
+      const snapshot={world:C.copy(head.world),qs:[...rows.values()],history:head.history};
+      C.harbor.init(snapshot);
+      return snapshot.world;
+    };
     const head={version:1,serial:Math.max(serial,...items.keys(),0),born:m.born<t.born?m.born:t.born,
       history:histories(b?.history,renamed,t.history).filter(h=>items.has(h.id)),
       finished:later(m.finished,t.finished)?m.finished:t.finished,
       restAfter:later(m.restAfter,t.restAfter)?m.restAfter:t.restAfter,
-      settings,world:worlds(b?.world,m.world,t.world,reset)};
+      settings,world:worlds(b?.world,prepare(m,mine.items),prepare(t,theirs.items),reset)};
     // A new device has a blank shelf before it retrieves an older notebook.
     // Migrate the remote book first so exam subjects without any questions survive.
     let remote=t.shelf;
