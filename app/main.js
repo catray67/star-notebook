@@ -32,6 +32,13 @@
     timer=setTimeout(()=>toast.classList.remove('visible'),long?6800:3000);
   }
   function error(e){
+    // Another page saved newer progress. Start again from it, unless something is being written here.
+    // At most once a minute, so two windows side by side do not keep restarting each other.
+    if(Vault.overtaken(e)&&booted&&!draft&&!reading&&!Report.showing()&&Date.now()-(sessionStorage.getItem('star-overtaken')||0)>60000){
+      sessionStorage.setItem('star-overtaken',Date.now());
+      sessionStorage.setItem('star-notice','另一個視窗有新進度，已經換成最新的。剛才那一步請再按一次。');
+      return location.reload();
+    }
     const m=e.name==='QuotaExceededError'?'空間不足，這次沒有存好。請先備份並清出裝置空間。':
       e.name==='Error'?e.message:'這次沒有存好。請確認有足夠空間，並用一般瀏覽視窗開啟。';
     if(e.name!=='Error')Report.log('存檔失敗：'+e.name+' '+e.message);
@@ -2202,10 +2209,19 @@
       scan=await Vault.note('scan')||scan;
       memory=await Vault.note('lap')||null;
       paperSeen=!!await Vault.note('paperSeen').catch(()=>true);
-      const prev=JSON.stringify(s);
-      Shelf.init(s);
-      C.refresh(s,day);
-      if(s.rev===0 || prev!==JSON.stringify(s))await Vault.commit(s);
+      // Another page may save in this very moment. Then read its result and go on from there.
+      for(let tries=1;;tries++){
+        const prev=JSON.stringify(s);
+        Shelf.init(s);
+        C.refresh(s,day);
+        if(s.rev&&prev===JSON.stringify(s))break;
+        try{await Vault.commit(s);break;}
+        catch(e){
+          if(!Vault.overtaken(e)||tries>5)throw e;
+          await new Promise(r=>setTimeout(r,120*tries));
+          s=await Vault.open(day);
+        }
+      }
       let first=null;
       // The first visit on a new device: fetch the notebook before showing an empty one.
       if(member()&&!Family.lost()&&!s.qs.length&&!s.history.length&&!await Vault.note('cloudBase')){

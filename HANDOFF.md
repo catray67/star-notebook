@@ -1,6 +1,6 @@
 # 給 GPT 的交接說明：畫面由你做，雲端和規則由 Claude 做
 
-更新：2026-12-27，版本 4.11.7。家長選了你的畫風，畫面繼續交給你。Claude 負責讀企畫、寫故事和規則、雲端帳號與同步、檢查成品，並上傳。
+更新：2026-12-27，版本 4.11.8。家長選了你的畫風，畫面繼續交給你。Claude 負責讀企畫、寫故事和規則、雲端帳號與同步、檢查成品，並上傳。
 
 - 正式網站：https://catray67.github.io/star-notebook/
 - 全部程式：https://github.com/catray67/star-notebook （ZIP：`/archive/refs/heads/main.zip`）
@@ -62,6 +62,12 @@ GPT 製作，Claude 修正。說明在 [docs/會員AI權限管理中心.md](docs
 - **公用題庫的題目**：`q.more.vs[]` 裡有 `bank` 編號的，就是公用題庫的題目。按「這題怪怪的」會先停用。
 - 新增的欄位：`q.doc.was`（刪掉的原卷編號）、`q.card`（考點）、`s.settings.dropPage`。改設定時請保留不認得的欄位。
 - `app/main.js` 新增的操作名稱：`cutPage`、`cutPages`、`keepPages`、`paperOk`、`shareAsk`、`shareNo`、`shareYes`、`oddBank`。`dropPage` 是讀題時移除照片，兩個不要混用。
+
+## 4.11.8 同時開兩個視窗
+
+- 打開錯題本時，如果另一個視窗剛好在存檔，現在會讀取最新內容再試，不會停在「無法打開本機錯題本」。
+- 使用中被另一個視窗超前時，頁面會自己換成最新進度，並請使用者再按一次；正在存題或 AI 讀題時不會重開。一分鐘最多一次。
+- 判斷用 `Vault.overtaken(e)`，測試是 `tests/two-pages.cjs`。
 
 ## 4.11.7 片頭配樂（Claude 製作）
 

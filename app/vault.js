@@ -302,5 +302,5 @@ const Vault=(()=>{
     await profiles.check();
     return file;
   }
-  return {connect,close:()=>{asleep=true;db?.close();},profiles,note,open,commit,writeDraft,readDraft,persist,pack,asText,unpack,validate,photo,localPhoto,missing,photos};
+  return {overtaken:e=>e?.message===conflict,connect,close:()=>{asleep=true;db?.close();},profiles,note,open,commit,writeDraft,readDraft,persist,pack,asText,unpack,validate,photo,localPhoto,missing,photos};
 })();
