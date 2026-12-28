@@ -817,7 +817,7 @@
   function typedAnswer(q){
     const [head,...rest]=C.explained(q).split('\n');
     return `<div class="solution typed"><h3>${math(head)}</h3>${rich(rest.join('\n'))}
-      ${q.explanation!==undefined?tip('這份解析由你編輯。','edit'):q.demo?tip('這是體驗題，答案是事先準備好的。','book'):q.doc.bank?tip('這是公用題庫的題目，AI 出題，也由另一個 AI 檢查過。覺得不對，按「這題怪怪的」。','spark'):q.doc.ai&&q.text?tip(q.issue?'AI 自己核對時有不同答案，請先問老師或家長。':'解析是 AI 寫的，已由另一個 AI 核對過。覺得不對，按「這題怪怪的」。','spark'):''}</div>`;
+      ${q.explanation!==undefined?tip('這份解析由你編輯。','edit'):q.demo?tip('這是體驗題，答案是事先準備好的。','book'):q.doc.bank?tip('這是公用題庫的題目，AI 出題，也由另一個 AI 檢查過。覺得不對，按「這題怪怪的」。','spark'):q.doc.ai&&q.text?tip(q.issue?'答案還需要確認，請先對照原卷或請教老師。':'解析是 AI 寫的，已由另一個 AI 核對過。覺得不對，按「這題怪怪的」。','spark'):''}</div>`;
   }
 
   // ---- Scan: detect red circles, transcribe those questions, confirm once ----
@@ -860,7 +860,7 @@
       <textarea id="scanInstruction" maxlength="300" rows="2" aria-describedby="scanScope" placeholder="例如：第 8 題只收（1），保留附圖。">${esc(scan.instruction||'')}</textarea>
       <p id="scanScope">只套用在這次的紅圈題。留空就照紅圈讀取，請勿填寫個資。</p></div>`;
   const org=createOrganizer({book:()=>s,draft:()=>draft,scan:()=>scan,esc,btn,panel,popup,change,render,remember,keepScan,msg,current:()=>page,reset:()=>{subject='';batch=0;filter='全部';}});
-  const scanUI=createScanUI({btn,ib,image,esc,typed,instructionField,picker:org.picker});
+  const scanUI=createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker:org.picker});
   // A failed photo stays in the existing draft. Device-only explanations are not part of a question or backup.
   const scanIssues=new WeakMap();
   let repairing=false;
@@ -962,6 +962,65 @@
       }
     }
   }
+  // Answers use the same solver and verification as saved questions. Only a
+  // completed result belongs in the local draft. In-flight work stays in memory.
+  const previews=new WeakMap(),carried=new Map();
+  let previewCount=0;
+  function previewSlot(x){
+    if(page!=='scan'||reading||repairing||!x.on)return;
+    const i=scan.items?.indexOf(x)??-1;
+    const slot=i>=0&&root.querySelector(`[data-scan-answer="${i}"]`);
+    if(slot)scanUI.answer(slot,x,i,previews.get(x));
+  }
+  function resetPreview(x){
+    previews.delete(x);delete x.preview;delete x.holdAnswer;
+  }
+  function startPreviews(){
+    if(page!=='scan'||reading||repairing||!hasReview()||!AI.ready())return;
+    for(const x of scan.items){
+      if(previewCount>=3)break;
+      if(!x.on||x.preview||previews.has(x))continue;
+      const job={},batch=scan;
+      previews.set(x,job);previewCount++;
+      // Use the subject suggested by the reader until the new subject exists.
+      const sub=x.sub===Shelf.inbox&&!x.filed&&x.aiClass?.sure?x.aiClass.subject:x.sub;
+      const doc={...x.doc,sub};
+      const current=()=>scan===batch&&previews.get(x)===job;
+      job.answer=AI.solve(doc,x.figs.map(f=>f.blob),first=>{
+        if(!current()||!first.answer)return;
+        job.first=first;previewSlot(x);
+      }).then(r=>{
+        if(x.complete===false&&!x.amended&&!r.problem)
+          r={...r,problem:'原卷可能沒拍完整，請先核對題目和附圖。'};
+        if(!r.answer||r.problem||scanUI.conflicts(doc,r.answer)||(['choice','multi'].includes(doc.kind)&&!scanUI.choiceKeys(doc,r.answer).length))
+          r={...r,sure:false};
+        return r;
+      }).catch(e=>{job.error=scanUI.reason(e);return null;});
+      job.answer.then(async r=>{
+        if(!current())return;
+        if(r)x.preview=r;
+        delete job.first;previewSlot(x);
+        if(r)await quiet(()=>{if(current())return keepScan();});
+      }).catch(error).finally(()=>{previewCount--;startPreviews();});
+    }
+  }
+  function showPreviews(){
+    if(!hasReview()||repairing||reading)return;
+    for(const slot of root.querySelectorAll('[data-scan-answer]')){
+      const i=Number(slot.dataset.scanAnswer),x=scan.items[i];
+      scanUI.answer(slot,x,i,previews.get(x));
+    }
+    startPreviews();
+  }
+  // Page + question number survive a sync renumbering. Include the content
+  // and figures too, so an edit can never inherit an older response.
+  const solveKey=q=>JSON.stringify([q.doc.page||q.doc.was,q.doc.no,q.doc.kind,q.doc.passage,q.doc.stem,q.doc.options,q.imgs]);
+  function applySolution(t,q,r){
+    if(!q||q.issue!=='AI 解題中')return;
+    const text='答案：'+(r.answer||'不確定').replace(/\n+/g,' ')+'\n'+r.explanation+(r.problem?'\n\n題目可能有問題：'+r.problem:'');
+    C.answered(t,q.id,day,text,r.sure);
+    if(r.card)q.card={...r.card,sent:q.card?.sent||r.card.sent};
+  }
   async function keepItems(){
     if(scan.mode!==scanMode||!scan.items)return;
     const list=scan.items.filter(x=>x.on);
@@ -976,7 +1035,17 @@
       x.figs.forEach(f=>blobs.set(f.id,f.blob));
     }
     const before=C.harbor.saved(s.world.bay,day);
-    const ids=await change(t=>list.map(x=>C.save(t,day,{sub:x.sub||Shelf.inbox,folder:x.folder||x.sub||Shelf.inbox,labels:x.labels,aiClass:x.aiClass,why:x.why,exam:true,text:'',imgs:x.figs.map(f=>f.id),answers:[],doc:{...x.doc,...(bare?{page:'',was:pageIds[x.page]}:{page:pageIds[x.page]})}}).id),blobs);
+    const handoff=new Map();
+    const ids=await change(t=>list.map(x=>{
+      const q=C.save(t,day,{sub:x.sub||Shelf.inbox,folder:x.folder||x.sub||Shelf.inbox,labels:x.labels,
+        aiClass:x.aiClass,why:x.why,exam:true,text:'',imgs:x.figs.map(f=>f.id),answers:[],
+        doc:{...x.doc,...(bare?{page:'',was:pageIds[x.page]}:{page:pageIds[x.page]})}});
+      const job=previews.get(x);
+      if(x.preview)applySolution(t,q,x.holdAnswer?{...x.preview,sure:false}:x.preview);
+      else if(job?.answer&&!job.error)handoff.set(solveKey(q),job.answer);
+      return q.id;
+    }),blobs);
+    for(const [key,answer] of handoff)carried.set(key,answer);
     protect.then(v=>protectedStore=v);
     repairing=false;scanHint='';scan={pages:[],items:null};await Vault.note('scan',null);
     shine=ids[ids.length-1];cityPage=Math.floor((s.qs.length-1)/24);
@@ -1039,13 +1108,19 @@
         if(!q||aiTrouble)return;
         tried.add(q.id);
         try{
-          const figures=(await Promise.all(q.imgs.map(id=>Vault.photo(id)))).filter(Boolean);
-          const r=await AI.solve({...q.doc,sub:q.sub},figures);
-          const text='答案：'+(r.answer||'不確定').replace(/\n+/g,' ')+'\n'+r.explanation+(r.problem?'\n\n題目可能有問題：'+r.problem:'');
+          const key=solveKey(q),pending=carried.get(key);
+          let r;
+          if(pending){
+            carried.delete(key);
+            r=await pending;
+            if(!r)throw Error('先前的解析未完成');
+          }else{
+            const figures=(await Promise.all(q.imgs.map(id=>Vault.photo(id)))).filter(Boolean);
+            r=await AI.solve({...q.doc,sub:q.sub},figures);
+          }
           await quiet(()=>change(t=>{
-            const id=nowId(q.id,era),z=C.byId(t,id);
-            C.answered(t,id,day,text,r.sure);
-            if(z&&r.card)z.card={...r.card,sent:z.card?.sent||r.card.sent};
+            const z=C.byId(t,nowId(q.id,era));
+            if(z?.doc&&solveKey(z)===key)applySolution(t,z,r);
           }));
           if(!panel.open&&!$('#bayFrame')&&['home','book','city','detail'].includes(page))render(page,true);
         }catch(e){Report.log('AI 解析失敗：'+e.message);aiTrouble='解析還沒完成。題目已存好，請稍後再試。';}
@@ -1766,6 +1841,7 @@
     document.body.classList.toggle('practicing',page==='practice');
     if(page==='add')pending();
     if(page!=='proof')showImages(root);
+    if(page==='scan')showPreviews();
     if(page==='proof'||page==='worksheet')worksheet.mount(page,day);
     window.scrollTo(0,keep?pos:0);
   }
@@ -1843,7 +1919,11 @@
     if(a==='saveText'){
       if(!panel.querySelector('#fStem').value.trim()){msg('題目不能空白。');return;}
       const d=readForm(fixing.doc);
-      if(fixing.item!==undefined){scan.items[fixing.item].doc=d;panel.close();await keepScan();render('scan',true);return;}
+      if(fixing.item!==undefined){
+        const item=scan.items[fixing.item];
+        if(!Merge.same(item.doc,d)){item.doc=d;item.amended=true;resetPreview(item);}
+        panel.close();await keepScan();render('scan',true);return;
+      }
       const again=x==='again',text=again?'':panel.querySelector('#fAnswer').value.trim(),id=fixing.id;
       panel.close();
       await change(t=>{
@@ -1962,12 +2042,24 @@
       case 'dropScanYes':repairing=false;scanHint='';scan={pages:[],items:null};await Vault.note('scan',null);render('scan');break;
       case 'toggleItem':scan.items[x].on=!scan.items[x].on;await keepScan();render('scan',true);break;
       case 'itemWhy':scan.items[x].why=y;await keepScan();render('scan',true);break;
+      case 'retryAnswer':{
+        const item=scan.items?.[x];
+        if(item?.on&&previews.get(item)?.error){resetPreview(item);previewSlot(item);startPreviews();}
+        break;
+      }
+      case 'holdAnswer':{
+        const item=scan.items?.[x];
+        if(item?.on&&item.preview?.sure){
+          item.holdAnswer=!item.holdAnswer;previewSlot(item);await keepScan();
+        }
+        break;
+      }
       case 'fixText':fixing={item:Number(x),doc:scan.items[x].doc};textForm(fixing.doc);break;
       case 'addFigure':{
         const item=scan.items[x];
-        await Photo.edit(scan.pages[item.page].blob,p=>{item.figs=[p];keepScan();render('scan',true);},'crop');break;
+        await Photo.edit(scan.pages[item.page].blob,p=>{item.figs=[p];item.amended=true;resetPreview(item);keepScan();render('scan',true);},'crop');break;
       }
-      case 'noFigure':scan.items[x].figs=[];await keepScan();render('scan',true);break;
+      case 'noFigure':scan.items[x].figs=[];scan.items[x].amended=true;resetPreview(scan.items[x]);await keepScan();render('scan',true);break;
       case 'keep':await keepItems();break;
       case 'analysis':openReceipt(s.qs.filter(q=>q.issue==='AI 解題中').map(q=>q.id));break;
       case 'solveNow':if(member()&&Family.lost()){msg('請先重新登入，再使用 AI。',true);break;}s.qs.forEach(q=>Sync.mine(q.id));if(!receipt)msg('AI 開始寫解析。');solveAll().then(()=>{if(page==='detail'||page==='mine')render(page,true);});if(page==='detail')render('detail',true);break;

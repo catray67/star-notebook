@@ -218,3 +218,38 @@
   .waitingScan .afterRead{font-size:14px;margin:9px 0;gap:6px}
   .waitingScan .longRead{padding-block:0}
 }
+
+/* Scan review: show the reasoning below the printed options, before saving. */
+.checkScan .option.scanCorrect{
+  background:#e5f6ef;color:#105f50;border-radius:11px;padding:5px 10px 5px 6px;
+  font-weight:650;align-items:center;box-shadow:inset 0 0 0 1px #b2e1d2
+}
+.checkScan .option.scanCorrect b{background:#137361;color:white}
+.checkScan .option.scanCorrect::after{content:"✓";font-size:20px;font-weight:800;margin-left:auto;line-height:1}
+.scanAnswer{
+  --answerInk:#4237a0;--answerTint:#efefff;--answerLine:#d9d9fa;
+  border:1px solid var(--answerLine);border-radius:16px;background:var(--answerTint);
+  padding:13px 15px;margin:16px 0 0;overflow-wrap:anywhere
+}
+.scanAnswer.answerReady{--answerInk:#126253;--answerTint:#f0faf6;--answerLine:#c7e9df}
+.scanAnswer.answerAlert{--answerInk:#834509;--answerTint:#fff7e9;--answerLine:#efd4a1}
+.ansHeading,.ansAside,.ansFoot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ansHeading{color:var(--answerInk);font-weight:700;font-size:17px;line-height:1.5}
+.ansHeading>svg{flex:none}
+.ansHeading>span{flex:1;min-width:6em;overflow-x:auto}
+.ansHeading strong{font-size:20px;margin-left:4px}
+.ansHeading small{font-size:14px;border-radius:20px;background:white;color:var(--answerInk);padding:3px 11px;flex:none}
+.scanAnswer .ansBody{font-size:17px;line-height:1.75;margin-top:9px;border-top:1px solid var(--answerLine);padding-top:9px}
+.ansBody h3{color:var(--answerInk);font-size:16px;margin:0 0 3px}
+.ansBody p+p{margin-top:5px}
+.scanAnswer .ansNote,.scanAnswer>p,.ansAside p{font-size:16px;color:var(--answerInk);line-height:1.6;margin-top:5px}
+.ansAside p{flex:1 1 160px}
+.ansFoot{justify-content:flex-end;margin:0 -5px -9px 0}
+.ansFoot .link{padding:6px;gap:6px;font-size:16px;color:var(--answerInk);font-weight:600}
+.ansFoot .link,.ansAside .soft{min-height:48px}
+.ansAside .soft{background:white;color:var(--answerInk);font-size:16px}
+@media(max-width:375px){
+  .scanAnswer{padding:11px 12px}
+  .ansHeading{gap:6px;font-size:16px}
+  .ansHeading small{padding:2px 8px}
+}
