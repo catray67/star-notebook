@@ -68,15 +68,107 @@
     await Vault.commit(next,added,Vault.photos(s).filter(k=>!keep.has(k)),false,clearDraft);
     s=next;return result;
   }
-  async function loadImage(id){
+  // An unedited camera file is only available during this capture. Never put
+  // it in drafts, backups or sync. Cropping/painting creates a new photo object.
+  const cameraFiles=new WeakMap();
+  const photoFormats=new Map([['image/jpeg','jpg'],['image/jpg','jpg'],['image/png','png'],['image/webp','webp']]);
+  function keepCapture(p,file,camera){
+    if(camera&&file.size&&photoFormats.has(file.type))cameraFiles.set(p,file);
+  }
+  async function imageBlob(id){
+    const part=/^(?:scan(\d+)|fig(\d+)-(\d+))$/.exec(id);
+    return part?(part[1]?scan.pages[part[1]]:scan.items[part[2]].figs[part[3]])?.blob:
+      draft?.imgs.concat(draft.answers).find(p=>p.id===id)?.blob || await Vault.photo(id);
+  }
+  async function loadImage(id,ready){
     if(!urls.has(id)){
-      const part=/^(?:scan(\d+)|fig(\d+)-(\d+))$/.exec(id);
-      const blob=part?(part[1]?scan.pages[part[1]]:scan.items[part[2]].figs[part[3]])?.blob:
-        draft?.imgs.concat(draft.answers).find(p=>p.id===id)?.blob || await Vault.photo(id);
+      const blob=ready||await imageBlob(id);
       if(!blob)throw Error('照片無法讀取，請到錯題本重拍這張照片。');
       if(!urls.has(id))urls.set(id,URL.createObjectURL(blob));
     }
     return urls.get(id);
+  }
+  // Only the student's own whole pages and manually photographed questions.
+  // Never offer a book, answer photo, extracted figure or another account's image.
+  function exportSource(id){
+    const shot=/^scan(\d+)$/.exec(id);
+    const pending=shot?scan.pages[shot[1]]:!draft?.material&&draft?.imgs.find(p=>p.id===id);
+    const saved=!pending&&s.qs.find(q=>!q.demo&&(q.doc?.page===id||(!q.doc&&q.imgs.includes(id))));
+    if(!pending&&!saved)return null;
+    const paper=!!shot||saved?.doc?.page===id;
+    return {id,pending,raw:pending&&cameraFiles.get(pending),paper,
+      label:paper?'原卷':'照片',date:saved?.created||day,key:pending?.id||id};
+  }
+  function photoFile(source,blob){
+    const image=source.raw||blob;
+    const ext=photoFormats.get(image.type||'image/jpeg');
+    if(!image.size||!ext)throw Error('照片格式無法下載，請重新開啟原卷。');
+    const name='星域'+source.label+'-'+source.date+'-'+source.key.slice(-8)+'.'+ext;
+    return new File([image],name,{type:image.type||'image/jpeg'});
+  }
+  function downloadFile(file){
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(file);a.download=file.name;
+    (panel.open?panel:document.body).append(a);
+    try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);}
+  }
+  async function openPhoto(id,direct=false){
+    const source=exportSource(id),fromList=picker?.downloads&&panel.open;
+    if(direct&&!source)return;
+    const boundary=epoch;
+    let blob,file;
+    if(source){
+      try{
+        blob=await imageBlob(id);
+        if(!blob?.size)throw Error();
+        file=photoFile(source,blob);
+      }catch{
+        const reason='目前讀不到這張照片。若是其他裝置拍的，請連線同步後再試。';
+        const status=panel.querySelector('.downloadHint');
+        if(status)status.textContent=reason;else msg(reason,true);
+        return;
+      }
+      if(boundary!==epoch||source.key!==exportSource(id)?.key||(fromList&&!panel.open))return;
+    }
+    const canDownload='download' in document.createElement('a');
+    // On Apple devices let the student choose Photos or Files. A slow read
+    // likewise needs a fresh tap before the system can accept the file.
+    if(direct&&!apple&&canDownload&&navigator.userActivation?.isActive!==false){
+      downloadFile(file);msg('已送出下載，請查看瀏覽器的下載項目。');return;
+    }
+    const url=await loadImage(id,blob);
+    if(boundary!==epoch||(fromList&&!panel.open))return;
+    const native=file&&typeof navigator.share==='function'&&shareable(file);
+    const close=fromList?btn('pickBack','回到清單','plain','back'):btn('dismiss','關閉','plain','close');
+    const hint=!canDownload&&!native?'請長按照片或按滑鼠右鍵，選擇儲存圖片。':
+      native&&apple?'存到相簿請按「分享」，再選「儲存影像」。':
+      native?'可直接下載，或按「分享」選擇儲存位置。':'下載後，請查看瀏覽器的下載項目。';
+    panel.className='viewer'+(file?' exportViewer':'');
+    panel.innerHTML=`<div class="dialogtop">${btn('enlarge','放大','soft','zoom')}${close}</div>
+      <div class="scrollpic"><img alt="${file&&source.paper?'原卷照片':'放大照片'}"></div>
+      ${file?`<div class="originalExport">
+        <div>${canDownload?'<button class="primary" type="button" data-photo-download>'+icon('download',20)+'下載'+source.label+'</button>':''}
+        ${native?'<button class="soft" type="button" data-photo-share>分享</button>':''}</div>
+        <p role="status">${hint}</p>
+        ${source.raw?'<small>這是相機原檔，可能含拍攝位置。分享前請確認。</small>':''}
+      </div>`:''}`;
+    panel.querySelector('img').src=url;
+    const status=panel.querySelector('.originalExport p');
+    panel.querySelector('[data-photo-download]')?.addEventListener('click',()=>{
+      try{downloadFile(file);status.textContent='已送出下載，請查看瀏覽器的下載項目。';}
+      catch{status.textContent='請長按照片或按滑鼠右鍵，選擇儲存圖片。';}
+    });
+    panel.querySelector('[data-photo-share]')?.addEventListener('click',async ev=>{
+      const button=ev.currentTarget;button.disabled=true;
+      try{await navigator.share({files:[file]});status.textContent=hint;}
+      catch(err){status.textContent=err?.name==='AbortError'?'已取消分享，照片仍在這裡。':
+        (canDownload?'這次無法開啟分享，請改用下載。':'請長按圖片，選擇儲存。');}
+      finally{button.disabled=false;}
+    });
+    if(!panel.open)panel.showModal();else panel.querySelector('button').focus();
+    if(!direct&&!paperSeen&&source?.paper&&!source.pending){
+      paperSeen=true;Vault.note('paperSeen',true).catch(()=>{});$('.paperTip')?.remove();
+    }
   }
   function cleanup(){
     epoch++;
@@ -785,12 +877,13 @@
       `${circleGuide()}<section class="card scanInstructions">${instructionField()}</section>
         <p class="other">${btn('manualAdd','不用 AI，直接存照片','link','photo')}</p>`;
   }
-  async function takePages(files,replacement){
+  async function takePages(files,replacement,camera=false){
     if(!files.length||reading)return;
     scanHint='';
     for(const f of files){
       try{
         const p=await Photo.add(f);
+        keepCapture(p,f,camera);
         // Replace only after decoding succeeds, so cancelling or a bad image never removes the original.
         if(replacement!==undefined)scan.pages[Number(replacement)]=p;
         else scan.pages.push(p);
@@ -1014,7 +1107,46 @@
     return `<section class="card"><h2>${icon('photo')} 原卷照片</h2>
       <p>AI 讀完題後，整張原卷也會留著，在題目頁按「看原卷」就能對照。${n?`現在有 ${n} 張。`:''}</p>
       <button type="button" class="switchLine" data-a="keepPages" aria-pressed="${off}"><i></i><span><strong>確認存入後，不留原卷照片</strong><small>打開後，就不能再對照 AI 有沒有抄對。</small></span></button>
-      ${n?`<div class="actions">${btn('cutPages','刪除所有原卷照片','plain','trash')}</div>`:''}</section>`;
+      ${n?`<div class="actions">${btn('getOriginals','下載原卷','soft','download')}${btn('cutPages','刪除所有原卷照片','plain','trash')}</div>`:''}</section>`;
+  }
+  let picker=null;
+  function chooseOriginals(){
+    const byPhoto=new Map();
+    for(const q of s.qs){
+      const id=q.doc?.page;
+      if(!id||q.demo)continue;
+      if(!byPhoto.has(id))byPhoto.set(id,[]);
+      byPhoto.get(id).push(q);
+    }
+    const list=Array.from(byPhoto,([id,qs])=>{
+      const mastered=qs.filter(q=>q.track==='done'||q.track==='retired').length;
+      const first=qs[0];
+      return {id,qs,complete:mastered===qs.length,mastered,day:first.created,subject:subjectName(first)};
+    }).sort((a,b)=>b.day.localeCompare(a.day)||b.qs[0].id-a.qs[0].id);
+    if(!list.length)return;
+    picker={list,at:0,downloads:true};
+    drawOriginals();
+  }
+  function drawOriginals(){
+    const {list,at}=picker,n=8,start=at*n,total=Math.ceil(list.length/n);
+    const cards=list.slice(start,start+n).map(({id,qs,subject,day,complete,mastered},i)=>{
+      const label=qs.map(q=>q.doc.no||q.id).slice(0,4).join('、')+(qs.length>4?'…':'');
+      const row=`<span class="originalThumb"><img alt="原卷 ${start+i+1}" data-original="${esc(id)}"></span>
+        <span class="originalInfo"><strong>${esc(subject)} · 第 ${esc(label)} 題</strong>
+        <small>${esc(day)}${qs.length>1?' · '+qs.length+' 題共用':''}</small>
+        <small class="${complete?'allLearned':''}">${complete?'已學會':mastered?'已學會 '+mastered+'／'+qs.length+' 題':'練習中'}</small></span>`;
+      return btn('zoom:'+esc(id),row+'<span class="goPreview">預覽</span>','originalRow downloadRow');
+    }).join('');
+    popup('下載原卷照片',`<p class="pickerHint downloadHint" role="status">點選照片預覽，再下載整張原卷。多題共用的原卷只列一次。</p>
+      <div class="originalList">${cards}</div>
+      ${total>1?`<div class="originalPages">${btn('pickPrev','上一頁','link','',at?'':'disabled')}<span>${at+1}／${total}</span>${btn('pickNext','下一頁','link','',at+1<total?'':'disabled')}</div>`:''}`,
+      btn('dismiss','完成','soft'));
+    panel.classList.add('originalPicker');
+    panel.scrollTop=0;
+    for(const img of panel.querySelectorAll('[data-original]')){
+      loadImage(img.dataset.original).then(url=>{if(img.isConnected)img.src=url;})
+        .catch(()=>{if(img.isConnected)img.parentElement.textContent='無預覽';});
+    }
   }
   function shareCard(){
     if(!member()||!Share.known())return '';
@@ -1065,7 +1197,7 @@
       <section class="card"><div class="sectionline"><h2>${chip(q)} ${name(q)}</h2>${q.lit?`<span class="lit">${icon('bulb')}已亮燈</span>`:''}</div>
       <p class="meta">${q.why}　·　${md(q.created)} 存　·　${q.exam?'下次段考':'不在下次段考範圍'}</p>
       <p class="note">${waiting?'AI 正在寫解析，寫好就會排進練習。'+(aiTrouble?'<br>'+esc(aiTrouble):''):q.issue?'待修理 · '+q.issue:C.status(q)+'　'+(q.track==='live'?nextLabel(q):'')}　·　${q.track==='retired'?'只在你自己挑選時練習':q.doc?['還沒訂正','已訂正，等新題','換新題也會了','兩次換題都會','長期記得'][q.step>=C.ladder(q).length?4:q.step]:'自己會 '+q.step+' / '+C.rules[q.why].length+' 次'}${q.more?.concept&&q.step>1?'　·　'+esc(q.more.concept):''}</p>
-      <div class="actions">${go}${!q.issue?btn('edit',q.doc?'修改':'修改或重拍','soft','edit'):''}${q.doc?.page?btn('zoom:'+q.doc.page,'看原卷','soft','zoom'):''}${q.track==='archive'||q.track==='retired'?btn('recover','移回練習','soft'):''}</div>
+      <div class="actions">${go}${!q.issue?btn('edit',q.doc?'修改':'修改或重拍','soft','edit'):''}${q.doc?.page?btn('zoom:'+q.doc.page,'看原卷','soft','zoom')+btn('getOriginal:'+q.doc.page,'下載原卷','soft','download'):''}${q.track==='archive'||q.track==='retired'?btn('recover','移回練習','soft'):''}</div>
       ${!waiting?btn('editExplanation:'+q.id,'編輯解析','soft editSolution','edit'):''}${org.picker(q,'q'+q.id)}${paperTip(q)}${q.doc?.page?`<p class="pageLine">${icon('photo',16)}<span>原卷照片還留著。</span>${btn('cutPage','只刪原卷照片','link')}</p>`:''}
       ${q.doc?typed(q.doc,q.imgs):pictures(q)}${C.hasAnswer(q)||q.explanation?`<details class="answerDetails"><summary>查看答案</summary>${solution(q)}</details>`:''}</section>`;
   }
@@ -1181,7 +1313,7 @@
     else f.removeAttribute('capture');
     f.click();
   }
-  async function receive(files,which,at=-1){
+  async function receive(files,which,at=-1,camera=false){
     if(!files.length||page!=='add')return;
     target(which);
     let errors=[];
@@ -1189,6 +1321,7 @@
       $('#pending').textContent='正在整理照片 '+(i+1)+' / '+files.length;
       try{
         const p=await Photo.add(file);
+        if(which==='imgs'&&!draft.material)keepCapture(p,file,camera);
         if(at>=0)draft[which][at]=p;
         else draft[which].push(p);
         remember(true);
@@ -1597,9 +1730,7 @@
         return;
       }
     }else{
-      const a=document.createElement('a');
-      a.href=URL.createObjectURL(file);a.download=file.name;
-      document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+      downloadFile(file);
     }
     readyBackup=null;
     await change(t=>t.backup=day);
@@ -1733,14 +1864,12 @@
       return;
     }
     if(a==='dropDraft'||a==='keepDraft'){draftPrompt(a==='dropDraft');return;}
-    if(a==='zoom'){
-      const url=await loadImage(x);
-      panel.className='viewer';
-      panel.innerHTML=`<div class="dialogtop">${btn('enlarge','放大','soft','zoom')}${btn('dismiss','關閉','plain','close')}</div><div class="scrollpic"><img alt="放大照片"></div>`;
-      panel.querySelector('img').src=url;panel.showModal();
-      if(!paperSeen&&s.qs.some(q=>q.doc?.page===x)){paperSeen=true;Vault.note('paperSeen',true).catch(()=>{});$('.paperTip')?.remove();}
-      return;
+    if(['pickBack','pickPrev','pickNext'].includes(a)&&picker&&panel.open){
+      if(a==='pickPrev'&&picker.at>0)picker.at--;
+      if(a==='pickNext'&&(picker.at+1)*8<picker.list.length)picker.at++;
+      drawOriginals();return;
     }
+    if(a==='zoom'||a==='getOriginal')return openPhoto(x,a==='getOriginal');
     if(a==='paperOk'){
       paperSeen=true;Vault.note('paperSeen',true).catch(()=>{});$('.paperTip')?.remove();return;
     }
@@ -1988,6 +2117,7 @@
         if(page)await change(t=>C.dropPage(t,page));
         render('detail',true);msg('原卷照片已刪除，題目還在。');break;
       }
+      case 'getOriginals':chooseOriginals();break;
       case 'cutPages':confirm('刪除所有原卷照片？','題目文字、題目的圖、解析和進度都會留著。之後就不能再對照原卷。','cutPagesYes','全部刪除','danger');break;
       case 'cutPagesYes':await change(t=>C.dropPage(t));render('mine',true);msg('原卷照片都刪除了，題目還在。');break;
       case 'keepPages':{
@@ -2073,9 +2203,9 @@
     };
     root.onchange=e=>{
       const el=e.target;
-      if(el.id==='pages')safe(()=>takePages([...el.files],el.dataset.replace));
+      if(el.id==='pages')safe(()=>takePages([...el.files],el.dataset.replace,el.hasAttribute('capture')));
       if(el.id==='orgTag'||el.dataset.multi)org.toggle(el);
-      if(el.id==='files')safe(()=>receive([...el.files],side,replaceAt));
+      if(el.id==='files')safe(()=>receive([...el.files],side,replaceAt,el.hasAttribute('capture')));
       if(el.id==='restoreFile')safe(()=>restore(el.files[0]));
     };
     document.addEventListener('dragover',e=>{
@@ -2106,7 +2236,7 @@
       if(panel.querySelector('[data-a="keepDraft"]'))draftPrompt();
     });
     panel.addEventListener('close',()=>{
-      if(!panel.open){panel.replaceChildren();pendingRestore=null;readyBackup=null;}
+      if(!panel.open){panel.replaceChildren();pendingRestore=null;readyBackup=null;picker=null;}
       // A hint or solution may have arrived while the original photo was enlarged.
       if(!panel.open&&page==='practice')refreshClues();
       if(!panel.open&&page==='city'&&receipt)render('city',true);
