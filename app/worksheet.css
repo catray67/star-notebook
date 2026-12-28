@@ -22,6 +22,16 @@
 .paperCount,.keyCheck{font-weight:700;padding:12px 0;border-top:1px solid #e1e6f1}
 .paperCount input{width:92px;color:#263462;text-align:center}
 #drawNote{font-size:15px;color:#56637d;margin-bottom:13px}
+.paperPlan{padding:12px 0;border-top:1px solid #e1e6f1}
+.paperPlan strong{display:block;margin-bottom:7px}
+.paperPlan>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.paperPlan button{background:white;border:1px solid #c6cfe1;color:#455274;border-radius:11px;min-height:48px;padding:8px 3px;gap:7px}
+.paperPlan button::before{content:"";box-sizing:border-box;width:16px;height:16px;flex:none;border:1px solid #9099ae;border-radius:50%;background:white}
+.paperPlan [aria-pressed=true]{border-color:#635ac2;color:#41389a;background:#efeeff}
+.paperPlan [aria-pressed=true]::before{border-color:#534bb9;background:#534bb9;box-shadow:inset 0 0 0 3px white}
+.paperPlan small{display:block;margin-top:6px;color:#59657d;font-size:14px;line-height:1.5}
+.proofPage .paperPlan{padding:0;border:0;margin:10px 0}
+@media(max-width:380px){.paperPlan button{font-size:15px;gap:4px}}
 .keyCheck small{display:block;color:#626e86;font-size:14px;font-weight:500}
 .pickHeading{margin:14px 0 7px}
 .paperList{background:white;border:1px solid #dce3f0;border-radius:16px}

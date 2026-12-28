@@ -6,7 +6,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
   const printer='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 8V3h12v5M6 18H3V8h18v10h-3M6 14h12v7H6zM16 11h2"/></svg>';
   const entry=()=>btn('paper',printer+'<span>錯題試卷</span><small>A4 列印 / PDF</small>'+icon('right',16),'paperEntry');
   let names={},skipped=0,pool=[],subjects=[],chosen=new Set(),selected=new Set(),order=[];
-  let mode='pick',amount,answers,limit,resize,serial;
+  let mode='pick',amount,answers,limit,resize,serial,compact=true;
   const shuffled=arr=>{
     const a=arr.slice();
     for(let i=a.length-1;i>0;i--){
@@ -40,7 +40,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
     skipped=scope.length-pool.length;
     subjects=Core.catalog.keys(s.settings).filter(k=>pool.some(q=>q.sub===k));
     chosen=new Set(subjects.includes(subject)?[subject]:subjects);
-    mode='pick';limit=30;amount=Math.min(10,eligible().length)||1;answers=false;
+    mode='pick';limit=30;amount=Math.min(10,eligible().length)||1;answers=false;compact=true;
     render('worksheet');
   }
   function clear(){
@@ -56,6 +56,16 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
       <span><span class="pickMeta">${chip(q)}<b>${name(q)}</b><small>${q.track==='retired'?'不再出題':md(q.created)}</small></span>
       <span class="oneLine">${title}</span></span></label>`;
   };
+  function layoutOptions(preview=false){
+    const option=(value,label,on)=>btn('paperLayout:'+value,label,'','','aria-pressed="'+on+'"');
+    const hint=compact?'依大小重排題目，答案與解析同步調整。':
+      (mode==='pick'?'照選題清單順序排版。':'照抽出的順序排版。');
+    return `<div class="paperPlan" role="group" aria-label="試卷排版">
+      ${preview?'':'<strong>試卷排版</strong>'}
+      <div>${option('auto','自動省紙排版',compact)}${option('original','保留原本順序',!compact)}</div>
+      ${preview?'':'<small>'+hint+'</small>'}
+    </div>`;
+  }
   function choice(s){
     const picking=mode==='pick';
     const list=eligible();
@@ -70,6 +80,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
         <div class="subjectChecks">${subjects.map(k=>`<button type="button" data-a="paperSubject:${k}" aria-pressed="${chosen.has(k)}">${chosen.has(k)?icon('check',16):''}${esc(names[k]||k)}</button>`).join('')}</div>
         ${picking?'':`<label class="paperCount">想抽幾題？ <input type="number" inputmode="numeric" id="paperCount" min="1" step="1" value="${amount}" aria-describedby="drawNote"> 題</label>
           <p id="drawNote">各科輪流抽，不重複。最多可抽 ${list.length} 題。已停止出題的題目只能自己勾選。</p>`}
+        ${layoutOptions()}
         <label class="keyCheck"><input id="paperKey" type="checkbox" ${answers?'checked':''}><span>另附答案頁<small>答案和解析從新的一頁開始</small></span></label>
       </section>
       ${!chosen.size?'<p class="paperNotice">先選一個或多個科目。</p>':!list.length?'<p class="paperNotice">這些科目沒有可抽的題目，可以改用「自己勾選」。</p>':''}
@@ -103,6 +114,16 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
     switch(a){
       case 'paperBack':return render('book');
       case 'paperMode':mode=x;break;
+      case 'paperLayout':{
+        const next=x==='auto';
+        if(compact===next)return;
+        compact=next;
+        // Switching the preview never draws a new set or changes its source order.
+        const preview=!!document.querySelector('.proofPage');
+        render(preview?'proof':'worksheet',true);
+        document.querySelector('[data-a="paperLayout:'+x+'"]')?.focus({preventScroll:true});
+        return;
+      }
       case 'paperMore':limit+=30;break;
       case 'paperSubject':
         if(chosen.has(x))chosen.delete(x);else chosen.add(x);
@@ -144,6 +165,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
     const count=new Set(order.map(q=>q.sub)).size;
     return `<div class="paperHead">${btn('paperEdit','返回選題','link','back')}<span>A4 直式雙欄</span></div>
       <h1>試卷預覽</h1>
+      ${layoutOptions(true)}
       <div class="paperLead" id="paperInfo" role="status">正在排版…</div>
       <div class="proofActions">
         ${order.length>1?btn('paperShuffle','打亂順序','soft','rotate'):''}
@@ -196,9 +218,100 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
     }
     return wide;
   }
-  function paginate(stack,host){
+  // Keep a reading set in one block. The source list is never sorted in place.
+  // Each index identifies BOTH the original prompt and its matching key.
+  function* plans(sizes,capacity){
+    const groups=[],passages=new Map();
+    for(const [i,q] of order.entries()){
+      const text=q.doc?.passage?.replace(/\s+/g,' ').trim();
+      const key=text&&q.sub+'\n'+text;
+      let group=key&&passages.get(key);
+      if(!group){
+        group=[];groups.push(group);
+        if(key)passages.set(key,group);
+      }
+      group.push(i);
+    }
+    yield {ids:groups.flat(),reunite:true};
+    // Fill the smallest remaining gap that fits a whole group. Try stable
+    // input order and large items first, and consider the answer sheets too.
+    function pack(offset,largestFirst){
+      const blocks=groups.map(ids=>{
+        const first=sizes[ids[0]+offset];
+        const height=ids.reduce((h,id)=>{
+          const size=sizes[id+offset];
+          return size.full===first.full?h+size.height:capacity+1;
+        },0);
+        return {ids,height,full:first.full};
+      });
+      if(largestFirst)blocks.sort((a,b)=>b.height-a.height);
+      const bins=[];
+      for(const block of blocks){
+        let best;
+        for(const bin of bins){
+          if(bin.full===block.full&&bin.left>=block.height&&(!best||bin.left<best.left))best=bin;
+        }
+        if(!best){best={full:block.full,left:capacity,ids:[]};bins.push(best);}
+        best.left-=block.height;best.ids.push(...block.ids);
+      }
+      // Group full-width items to avoid leaving half-columns empty.
+      return bins.sort((a,b)=>Number(a.full)-Number(b.full)).flatMap(b=>b.ids);
+    }
+    yield {ids:pack(0,false)};
+    yield {ids:pack(0,true)};
+    if(answers){yield {ids:pack(order.length,false)};yield {ids:pack(order.length,true)};}
+  }
+  async function arrange(stack,host){
     const items=Array.from(host.querySelectorAll('.paperItem'));
-    const wide=fitWidths(host,items);
+    const wide=fitWidths(host,items),n=order.length;
+    const optimize=compact&&n>1;
+    // The first item in a column has no separator. Include it on subsequent items.
+    const sizes=optimize&&items.map(item=>({
+      full:wide.has(item),height:item.getBoundingClientRect().height+(item.previousElementSibling?0:1)
+    }));
+    const originals=new Map();
+    let winner=document.createElement('div');stack.append(winner);
+    const base=paginate(winner,items,wide,optimize?originals:null);
+    host.remove();
+    let total=base.length;
+    if(optimize){
+      const capacity=base[0].querySelector('.paperBody').getBoundingClientRect().height;
+      const tried=new Set([order.map((_,i)=>i).join(',')]);
+      for(const {ids,reunite} of plans(sizes,capacity)){
+        if(!reunite&&total===(answers?2:1))break;
+        if(!stack.isConnected)return;
+        const signature=ids.join(',');
+        if(tried.has(signature))continue;
+        tried.add(signature);
+        // An estimate is only a proposal. Check real page breaks, including
+        // answer photos, split tables and continuations, before replacing the proof.
+        const stage=document.createElement('div'),full=new Set();
+        const indices=answers?ids.concat(ids.map(i=>i+n)):ids;
+        const nodes=indices.map((index,slot)=>{
+          const item=items[index],copy=(originals.get(item)||item).cloneNode(true);
+          copy.querySelector('.paperNumber strong').textContent=String(slot%n+1).padStart(2,'0');
+          if(wide.has(item))full.add(copy);
+          return copy;
+        });
+        try{
+          // Clones use the already loaded local object URLs. No second photo fetch.
+          await Promise.all(nodes.flatMap(node=>[...node.querySelectorAll('img')].map(img=>img.decode())));
+          if(!stack.isConnected)return;
+          stack.append(stage);
+          const count=paginate(stage,nodes,full).length;
+          if(count<total||(reunite&&count===total)){
+            winner.remove();winner=stage;total=count;
+          }else stage.remove();
+        }catch{
+          // A layout that cannot fit is discarded. Keep the verified pages.
+          stage.remove();
+        }
+      }
+    }
+    stack.replaceChildren(...winner.children);
+    return {total,saved:base.length-total};
+  }
+  function paginate(stack,items,wide,originals){
     const pages=[],subjects=[...new Set(order.map(q=>q.sub))].map(k=>esc(names[k]||k)).join('、');
     let body,key,row,column;
     function create(){
@@ -259,6 +372,8 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
     // Oversized passages and solutions may continue in the next column.
     // Images stay intact. Repeat table headings and never bisect a formula.
     function splitLong(first){
+      // Only splitting changes the source content needed by a later trial.
+      originals?.set(first,first.cloneNode(true));
       let content=first.lastElementChild;
       const nodes=[...content.children];content.replaceChildren();
       function nextPart(){
@@ -342,7 +457,6 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
       }
       for(const node of nodes)add(node);
     }
-    host.remove();
     pages.forEach((p,i)=>{
       p.querySelector('.folioEnd b').textContent=(i+1)+' / '+pages.length;
       const body=p.querySelector('.paperBody');
@@ -367,7 +481,8 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
       host.getBoundingClientRect();
       if(document.fonts)await document.fonts.ready;
       if(!stack.isConnected)return;
-      const pages=paginate(stack,host);
+      const result=await arrange(stack,host);
+      if(!stack.isConnected)return;
       function scale(){
         if(!stack.isConnected)return;
         const factor=Math.min(1,stack.clientWidth/(210*96/25.4));
@@ -375,7 +490,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
       }
       scale();resize=new ResizeObserver(scale);resize.observe(stack);
       stack.setAttribute('aria-busy','false');
-      info.textContent='共 '+pages.length+' 頁。先讀左欄，再讀右欄。';
+      info.textContent='共 '+result.total+' 頁。'+(result.saved?'比原順序省 '+result.saved+' 頁。':'')+'先讀左欄，再讀右欄。';
       document.querySelector('.proofFoot').hidden=false;
     }catch(e){
       if(!stack.isConnected)return;
