@@ -1,42 +1,51 @@
-/* A4 page. The preview, native print view and portable PDF share these rules. */
+/* Shared, physical A4 dimensions for preview, native print and local PDF. */
 .paperLeaf,.paperLeaf *{box-sizing:border-box}
 .paperLeaf{
-  width:210mm;height:296mm;display:flex;flex-direction:column;padding:12mm 14mm 11mm;
-  font:12pt/1.65 "PingFang TC","Microsoft JhengHei",system-ui,sans-serif;color:#151c26;background:#fff;
+  width:210mm;height:296mm;display:flex;flex-direction:column;padding:8mm 10mm;
+  font:12pt/1.38 "PingFang TC","Microsoft JhengHei",system-ui,sans-serif;color:#151c26;background:#fff;
   text-align:left;letter-spacing:normal;-webkit-text-size-adjust:none;text-size-adjust:none;
   -webkit-print-color-adjust:exact;print-color-adjust:exact
 }
 .paperLeaf p{margin:0;color:inherit}
 .paperLeaf svg{vertical-align:middle;flex-shrink:0}
 .paperLeaf .folioTop,.paperLeaf .paperTitle,.paperLeaf .folioEnd{display:flex;align-items:center;justify-content:space-between;flex:none}
-.paperLeaf .folioTop,.paperLeaf .folioEnd{font-size:9.75pt;color:#354052}
-.paperLeaf .folioTop strong{display:flex;align-items:center;gap:2mm;letter-spacing:.14em}
-.paperLeaf .folioTop span,.paperLeaf .folioEnd b{letter-spacing:.07em}
-.paperLeaf .paperTitle{padding:2.5mm 0 3.2mm;border-bottom:.65mm solid #263443;margin-bottom:3mm}
-.paperLeaf .paperTitle b{font-size:18pt;letter-spacing:.1em}
-.paperLeaf .paperTitle span{font-size:11pt;border-bottom:.2mm solid #596575;padding-bottom:1mm;white-space:pre}
-.paperLeaf .folioEnd{padding-top:2.8mm;margin-top:3mm;border-top:.25mm solid #86909e}
+.paperLeaf .folioTop,.paperLeaf .folioEnd{font-size:9pt;color:#354052}
+.paperLeaf .folioTop strong{display:flex;align-items:center;gap:1.5mm;letter-spacing:.12em}
+.paperLeaf .folioTop span,.paperLeaf .folioEnd b{letter-spacing:.06em;white-space:nowrap}
+.paperLeaf .paperTitle{padding:.8mm 0 1.5mm;border-bottom:.5mm solid #263443;margin-bottom:1.5mm}
+.paperLeaf .paperTitle b{font-size:16pt;letter-spacing:.1em}
+.paperLeaf .paperTitle span{font-size:10.5pt;border-bottom:.2mm solid #596575;padding-bottom:.7mm;white-space:pre}
+.paperLeaf .folioEnd{padding-top:1.5mm;margin-top:1.5mm;border-top:.25mm solid #86909e;gap:4mm}
+.paperLeaf .folioEnd span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .paperLeaf .paperBody{flex:1;min-height:0}
-.paperLeaf .paperItem{display:flex;align-items:stretch;gap:3.5mm;padding:4mm 0;break-inside:avoid}
-.paperLeaf .paperItem+.paperItem{border-top:.22mm dashed #929cab}
-.paperLeaf .paperNumber{width:16mm;flex:none;color:#303f52}
-.paperLeaf .paperNumber strong{display:block;font-size:16pt;line-height:1.22;letter-spacing:.04em;font-variant-numeric:tabular-nums}
-.paperLeaf .paperNumber span{display:block;font-size:10pt;font-weight:bold;margin-top:1mm}
-.paperLeaf .paperContent{flex:1;min-width:0;overflow-wrap:anywhere}
-.paperLeaf .paperContent p+p{margin-top:1.2mm}
-.paperLeaf .paperContent u{text-underline-offset:1mm}
-.paperLeaf .readingText{border-left:.6mm solid #94a1b1;padding-left:3mm;margin-bottom:2.5mm}
-.paperLeaf .printOptions{display:flex;gap:2mm 6mm;align-items:baseline;flex-wrap:wrap;margin-top:3mm}
-.paperLeaf .printOptions>div{display:flex;gap:1.5mm;min-width:18%;max-width:100%;align-items:baseline}
-.paperLeaf .printOptions b{font-weight:600;font-size:11pt}
-.paperLeaf .printPhoto{display:block;width:auto;max-width:100%;height:auto;max-height:170mm;object-fit:contain;object-position:left;margin:1.5mm 0}
+/* Measure and print the exact same column widths. Only exceptionally wide
+   originals, tables or formulas need a full-width row. */
+.paperLeaf .paperBand{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8mm;align-items:start;position:relative;flex:none}
+.paperLeaf .paperBand.paperWide{grid-template-columns:minmax(0,1fr)}
+.paperLeaf .paperBand+.paperBand{border-top:.2mm solid #98a2ae}
+.paperLeaf .paperColumn{min-width:0}
+.paperLeaf .paperColumn+.paperColumn:not(:empty)::before{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:.2mm solid #aab3bf}
+.paperLeaf .paperItem{padding:1.8mm 0 2mm;break-inside:avoid;overflow-wrap:anywhere}
+.paperLeaf .paperItem+.paperItem{border-top:.2mm dashed #9aa5b3}
+.paperLeaf .paperNumber{display:flex;align-items:baseline;gap:2mm;color:#344356;margin-bottom:.6mm}
+.paperLeaf .paperNumber strong{flex:none;font-size:13pt;line-height:1.15;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.paperLeaf .paperNumber span{font-size:9.5pt;font-weight:600}
+.paperLeaf .paperContent{display:flow-root}
+.paperLeaf .paperContent p+p{margin-top:.7mm}
+.paperLeaf .paperContent u{text-underline-offset:.7mm}
+.paperLeaf .readingText{border-left:.5mm solid #94a1b1;padding-left:2mm;margin-bottom:1.2mm}
+.paperLeaf .printOptions{display:flex;gap:.65mm 2.6mm;align-items:baseline;flex-wrap:wrap;margin-top:1.2mm}
+.paperLeaf .printOptions>div{display:flex;gap:1mm;min-width:20%;max-width:100%;align-items:baseline}
+.paperLeaf .printOptions b{font-weight:600;font-size:11pt;flex:none}
+.paperLeaf .printOptions span{min-width:0}
+.paperLeaf .printPhoto{display:block;width:auto;height:auto;max-width:100%;max-height:187mm;object-fit:contain;margin:1.2mm auto}
 .paperLeaf .plainKey{white-space:pre-wrap}
-.paperLeaf .writeHere{height:23mm;display:flex;align-items:end;gap:3mm;color:#424c5c;font-size:10pt}
-.paperLeaf .writeHere:after{content:"";display:block;flex:1;border-bottom:.2mm solid #838d9b;margin-bottom:1mm}
-.paperLeaf .writeHere.short{height:11mm;width:54mm}
-.paperLeaf .tablewrap{margin:2mm 0;overflow:visible}
-.paperLeaf table{border-collapse:collapse}
-.paperLeaf td{border:.22mm solid #636e80;padding:1mm 2mm;text-align:center}
-.paperLeaf .katex{font-size:1.08em}
-.paperLeaf .katex-display{overflow:visible;margin:1.5mm 0;padding:1mm 0}
-.paperLeaf .katex-display>.katex{max-width:100%}
+.paperLeaf .writeHere{height:13mm;display:flex;align-items:flex-end;gap:2mm;color:#424c5c;font-size:9.5pt}
+.paperLeaf .writeHere::after{content:"";flex:1;border-bottom:.2mm solid #838d9b;margin-bottom:1mm}
+.paperLeaf .writeHere.short{height:auto;flex:none;width:28mm;margin-left:auto}
+.paperLeaf .tablewrap{margin:1.3mm 0;overflow:visible}
+.paperLeaf table{border-collapse:collapse;margin:0 auto;line-height:1.28}
+.paperLeaf td{border:.22mm solid #636e80;padding:.65mm 1.3mm;text-align:center}
+.paperLeaf .katex{font-size:1.06em}
+.paperLeaf .katex-display{overflow:visible;margin:1mm 0;padding:.6mm 0}
+.paperLeaf .katex-display>.katex{width:max-content;margin:0 auto}
