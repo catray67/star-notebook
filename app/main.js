@@ -839,7 +839,7 @@
   }
   function photoStart(){
     const camera=apple||navigator.maxTouchPoints;
-    return heading('存錯題','不用登入也能存題和複習。')+study.entry()+
+    return heading('存錯題','不用登入也能存題和複習。')+
       `<section class="photoStart">
         <div class="captureIntro">
           <h2>先拍題目</h2>
@@ -867,15 +867,17 @@
   const hasReview=()=>scan.mode===scanMode&&scan.items?.length;
   const scanIndices=()=>repairing?scan.skipped.map(n=>n-1):scan.pages.map((_,i)=>i);
   function scanPage(){
-    if(!AI.ready())return photoStart();
+    if(!AI.ready())return photoStart()+study.entry();
     if(reading)return scanUI.waiting(reading);
     if(hasReview()&&!repairing)return scanUI.review(scan);
     const input='<input hidden id="pages" type="file" accept="image/*" multiple>';
-    if(scan.pages.length)return input+study.entry()+scanUI.prepare(scan,scanIndices(),scanIssues,repairing,scanHint);
-    return heading('AI 讀題','AI 只讀紅圈題，存題前請再確認題號。')+input+study.entry()+
+    if(scan.pages.length)return input+scanUI.prepare(scan,scanIndices(),scanIssues,repairing,scanHint)+study.entry();
+    return heading('AI 讀題','AI 只讀紅圈題，存題前請再確認題號。')+input+
       (scanHint?`<p class="fileWarning" role="status">${esc(scanHint)}</p>`:'')+
       `${circleGuide()}<section class="card scanInstructions">${instructionField()}</section>
-        <p class="other">${btn('manualAdd','不用 AI，直接存照片','link','photo')}</p>`;
+        <button type="button" class="manualEntry" data-a="manualAdd">
+          <span>${icon('edit',24)}</span><span><strong>AI判讀額度已用完了嗎</strong><small>手動也可以建立題庫喔</small></span>${icon('right',18)}
+        </button>`+study.entry();
   }
   async function takePages(files,replacement,camera=false){
     if(!files.length||reading)return;
