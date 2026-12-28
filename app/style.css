@@ -748,3 +748,44 @@ body:has(.studyBar) #toast,body:has(.studyEdit) #toast{bottom:calc(100px + var(-
 
 .capActual{display:block;color:#895314;margin:4px 0;font-size:14px}
 .capActual:empty{display:none}
+
+/* Download an existing original from My notebook. */
+.originalInfo small{display:block;color:var(--muted);font-size:14px;margin:3px 0 0}
+.originalPicker button{min-height:48px}
+.originalPages{display:flex;align-items:center;flex-wrap:wrap}
+dialog.originalPicker[open]{display:flex;flex-direction:column;gap:12px;max-height:90dvh;width:min(540px,94%)}
+.originalPicker .dialogtop,.originalPicker .pickerHint,.originalPicker .actions{margin:0}
+.originalPicker .pickerHint{color:var(--muted);font-size:15px}
+.originalList{min-height:104px;overflow:auto;overscroll-behavior:contain;display:grid;gap:9px}
+.originalRow{display:grid;grid-template-columns:24px 63px minmax(0,1fr);align-items:center;gap:11px;border:1px solid var(--line);padding:10px;border-radius:14px;cursor:pointer;min-height:104px}
+.originalThumb{display:grid;place-items:center;overflow:hidden;background:#ebeff7;height:80px;border-radius:6px;font-size:13px;color:var(--muted)}
+.originalThumb img{width:100%;height:80px;object-fit:contain}
+.originalInfo{overflow-wrap:anywhere;line-height:1.4}
+.originalInfo .allLearned{color:#137165;font-weight:700}
+.originalPages{justify-content:space-between;gap:5px;font-variant-numeric:tabular-nums}
+
+.originalList .downloadRow{width:100%;grid-template-columns:62px minmax(0,1fr) auto;text-align:left;color:var(--ink);font-size:16px;line-height:1.5}
+.downloadRow .originalInfo small{font-weight:500}
+.downloadRow .goPreview{border-radius:10px;background:var(--light);color:var(--accent);padding:9px}
+.downloadRow:hover{border-color:var(--accent)}
+.exportViewer .scrollpic{min-height:0;background:#f3f4fa;border-radius:10px}
+.exportViewer .scrollpic img{-webkit-touch-callout:default;user-select:auto}
+.exportViewer .scrollpic img:not(.large){max-height:62vh;max-height:62dvh}
+.exportViewer .dialogtop,.originalExport{flex:none}
+.originalExport{padding-top:14px;text-align:center}
+.originalExport>div{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+.originalExport button{min-height:48px;padding:10px 16px;font-size:16px}
+.originalExport p,.originalExport small{display:block;color:var(--muted);font-size:15px;margin-top:8px;line-height:1.5}
+.scanPage .shotMenu .shotDownload{font-size:16px;min-height:48px;margin-top:8px;background:#eef7f6;color:#16665c}
+@media(max-width:480px){
+  .exportViewer .dialogtop button{font-size:16px;min-height:48px}
+  .originalExport button{flex:1 0 auto}
+  .originalList .downloadRow{grid-template-columns:48px minmax(0,1fr) auto;gap:8px;padding-inline:8px}
+  .downloadRow .goPreview{padding:7px}
+}
+@media(max-height:470px){
+  .exportViewer .scrollpic{min-height:90px}
+  .originalExport{padding-top:6px}
+  .originalExport p,.originalExport small{margin-top:3px;font-size:14px}
+}
+.scanPage .shotMenu>div{margin-right:0}

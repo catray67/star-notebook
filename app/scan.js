@@ -53,6 +53,7 @@ function createScanUI({btn,ib,image,esc,typed,instructionField,picker}){
         <div class="shotMenu">
           <div><strong>${label}</strong>${retry?'':ib('dropPage:'+i,'移除這張','trash')}</div>
           ${btn('cropPage:'+i,'裁切／遮姓名','soft','crop')}
+          ${btn('getOriginal:scan'+i,'下載原卷','soft shotDownload','download')}
         </div>
       </div>
       ${change?`<div class="shotChange">
