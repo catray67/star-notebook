@@ -205,7 +205,7 @@ ${JSON.stringify(note)}
   const answerRule=q=>q.kind==='choice'?'answer 只寫一個選項代號，例如 B。':q.kind==='multi'?'answer 只寫選項代號，用逗號分開，例如 A,C。':'answer 只寫最後答案。';
   const letters=t=>t.toUpperCase().replace(/[^A-Z甲乙丙丁戊己]/g,'').split('').sort().join('');
   // One strong model answers. A second model works it out on its own first, then compares.
-  async function solve(q,figures){
+  async function solve(q,figures,onFirst){
     const pics=await Promise.all(figures.map(async b=>({type:'input_image',image_url:await url(b),detail:'high'})));
     const picky=q.kind==='choice'||q.kind==='multi';
     const write=extra=>[{type:'input_text',text:`請以原題的學科和難度教學，保留原教材語言，提供繁體中文解說。
@@ -219,6 +219,7 @@ ${plain(q)}
 
 ${format}`},...pics];
     const first=await ask({role:'solve',effort:'medium',name:'answer',schema:solved,content:write('')});
+    if(onFirst)onFirst({answer:first.answer.trim(),explanation:first.explanation.trim()});
     const second=await ask({role:'check',effort:'medium',name:'check',schema:conf.cloud?obj({...checked.properties,card:cardOf(q.sub)}):checked,content:[{type:'input_text',text:`請依原題學科及教材程度檢查這一道題。
 
 ${plain(q)}
