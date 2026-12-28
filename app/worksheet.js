@@ -61,7 +61,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
     const list=eligible();
     const manual=btn('paperMode:pick','自己勾選','','','aria-pressed="'+picking+'"');
     const random=btn('paperMode:mix','隨機抽題','','','aria-pressed="'+!picking+'"');
-    const header=`<div class="paperHead">${btn('paperBack','錯題本','link','back')}<span>A4　·　直式</span></div>
+    const header=`<div class="paperHead">${btn('paperBack','錯題本','link','back')}<span>A4 直式雙欄</span></div>
       <h1>錯題試卷</h1><p class="paperLead">只用已存的原題。組卷不會改變複習進度。</p>`;
     if(!pool.length)return header+`<div class="card blank">${icon('book',30)}<p>等題目和答案確認好，就能製作試卷。</p>${btn('paperBack','回錯題本','primary')}</div>`;
     return header+`<div class="paperTabs" role="group" aria-label="選題方式">${manual}${random}</div>
@@ -142,7 +142,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
   }
   function proof(){
     const count=new Set(order.map(q=>q.sub)).size;
-    return `<div class="paperHead">${btn('paperEdit','返回選題','link','back')}<span>A4　·　直式</span></div>
+    return `<div class="paperHead">${btn('paperEdit','返回選題','link','back')}<span>A4 直式雙欄</span></div>
       <h1>試卷預覽</h1>
       <div class="paperLead" id="paperInfo" role="status">正在排版…</div>
       <div class="proofActions">
@@ -163,96 +163,177 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
       (doc?(doc.passage?`<div class="readingText">${rich(doc.passage)}</div>`:'')+rich(doc.stem):'')+
       q.imgs.map(photo).join('')+
       (doc?.options.length?`<div class="printOptions">${doc.options.map(o=>`<div><b>(${esc(o.key)})</b> <span>${math(o.text)}</span></div>`).join('')}</div>`:'');
+    const choice=doc?.options.length;
     return `<section class="paperItem">
-        <div class="paperNumber"><strong>${String(i+1).padStart(2,'0')}</strong><span>${esc(names[q.sub]||q.sub)}${!key&&doc?.kind==='multi'?' · 複選':''}</span></div>
-        <div class="paperContent">${body}${key?'':`<div class="writeHere${doc?.options.length?' short':''}"><span>作答</span></div>`}</div>
+        <div class="paperNumber"><strong>${String(i+1).padStart(2,'0')}</strong><span>${esc(names[q.sub]||q.sub)}${!key&&doc?.kind==='multi'?' · 複選':''}</span>
+          ${!key&&choice?'<div class="writeHere short">作答</div>':''}</div>
+        <div class="paperContent">${body}${key||choice?'':'<div class="writeHere">作答</div>'}</div>
       </section>`;
   }
-  // Lay out at physical A4 size before scaling the on-screen preview. Keep a
-  // question together unless the question itself exceeds one entire page.
-  function paginate(stack){
-    const items=Array.from(stack.querySelectorAll('.paperItem'));
-    const pages=[];
-    let body,key,leaf;
-    const create=()=>{
-      leaf=document.createElement('div');leaf.className='paperLeaf';
+  // A band is a pair of columns, or a single row for material that cannot
+  // fit legibly in one column. The DOM order is the reading and printing order.
+  function band(wide=false){
+    const row=document.createElement('div');
+    row.className=wide?'paperBand paperWide':'paperBand';
+    row.innerHTML='<div class="paperColumn"></div>'.repeat(wide?1:2);
+    return row;
+  }
+  function fitWidths(host,items){
+    const wide=new Set(),full=band(true);
+    host.append(full);
+    // Test at print size after image decode and font loading. Use both columns
+    // for panoramic scans and dense tables before shrinking any maths.
+    for(const item of items){
+      if([...item.querySelectorAll('img')].some(img=>img.naturalWidth>=960&&img.naturalWidth>2.25*img.naturalHeight)||
+         item.querySelector('td:nth-child(7)')||item.scrollWidth>item.clientWidth+1)wide.add(item);
+    }
+    for(const item of wide)full.firstElementChild.append(item);
+    for(const block of host.querySelectorAll('.katex-display,.tablewrap')){
+      if(block.scrollWidth>block.clientWidth+1){
+        block.style.fontSize=Math.max(.65,block.clientWidth/block.scrollWidth*.98)+'em';
+        if(block.scrollWidth>block.clientWidth+1)throw Error('size');
+      }
+    }
+    return wide;
+  }
+  function paginate(stack,host){
+    const items=Array.from(host.querySelectorAll('.paperItem'));
+    const wide=fitWidths(host,items);
+    const pages=[],subjects=[...new Set(order.map(q=>q.sub))].map(k=>esc(names[k]||k)).join('、');
+    let body,key,row,column;
+    function create(){
+      const leaf=document.createElement('div');leaf.className='paperLeaf';
       const label=key?'參考答案與解析':'錯題練習卷';
-      leaf.innerHTML=`<div class="folioTop"><strong><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="12" ry="3.2" transform="rotate(-32 12 12)"/></svg>星域創世紀</strong><span>${key?'答案卷':'試題卷'}　/　${serial}</span></div>
+      leaf.innerHTML=`<div class="folioTop"><strong><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="12" ry="3.2" transform="rotate(-32 12 12)"/></svg>星域創世紀</strong><span>${key?'答案卷':'試題卷'}　/　${serial}</span></div>
         <div class="paperTitle"><b>${label}</b><span>${key?'依試卷順序核對':'姓名　　　　　　　　　日期　　　　　　'}</span></div>
         <div class="paperBody"></div>
-        <div class="folioEnd"><span>${order.length} 題　·　${[...new Set(order.map(q=>q.sub))].map(k=>esc(names[k]||k)).join('、')}</span><b></b></div>`;
+        <div class="folioEnd"><span>${order.length} 題　·　${subjects}</span><b></b></div>`;
       body=leaf.querySelector('.paperBody');
       const box=document.createElement('div');box.className='pageHolder';box.append(leaf);
       stack.append(box);pages.push(leaf);
-    };
-    const overflow=()=>body.scrollHeight>body.clientHeight+1;
+    }
+    // Rebalance a short last row without changing question order or page count.
+    function balance(){
+      if(!row||row.childElementCount!==2)return;
+      const [left,right]=row.children;
+      while(left.childElementCount>1){
+        const last=left.lastElementChild;
+        if(left.offsetHeight-last.offsetHeight<=right.offsetHeight+1)break;
+        right.prepend(last);
+      }
+    }
+    function start(full,newPage){
+      balance();
+      if(newPage)create();
+      row=band(full);body.append(row);column=row.firstElementChild;
+    }
+    const overflow=()=>row.getBoundingClientRect().bottom>body.getBoundingClientRect().bottom-1;
+    function advance(){
+      if(column.nextElementSibling)column=column.nextElementSibling;
+      else start(row.classList.contains('paperWide'),true);
+    }
     for(const [i,item] of items.entries()){
-      if(i===0||i===order.length){key=i>=order.length;create();}
-      body.append(item);
-      if(overflow()&&body.childElementCount>1){create();body.append(item);}
+      const full=wide.has(item);
+      if(i===0||i===order.length){
+        key=i>=order.length;start(full,true);
+      }else if(full!==row.classList.contains('paperWide'))start(full,false);
+      column.append(item);
+      if(!overflow())continue;
+      // A multi-column passage can begin in the space already available.
+      // Keep ordinary items together and start photos and tables intact.
+      if(item.offsetHeight>body.clientHeight+1&&!item.querySelector('img,table')&&
+         body.getBoundingClientRect().bottom-item.getBoundingClientRect().top>160){
+        splitLong(item);continue;
+      }
+      if(column.childElementCount>1){
+        item.remove();advance();column.append(item);
+      }
+      if(overflow()&&row.previousElementSibling){
+        item.remove();
+        if(!row.firstElementChild.childElementCount)row.remove();
+        start(full,true);column.append(item);
+      }
       if(overflow())splitLong(item);
     }
-    // Very long passages, multiple images and worked solutions may continue
-    // onto several sheets. Reuse actual nodes so images never load twice.
+    balance();
+    // Oversized passages and solutions may continue in the next column.
+    // Images stay intact. Repeat table headings and never bisect a formula.
     function splitLong(first){
-      let current=first,content=first.lastElementChild;
+      let content=first.lastElementChild;
       const nodes=[...content.children];content.replaceChildren();
       function nextPart(){
-        create();current=first.cloneNode(false);
-        const header=first.firstElementChild.cloneNode(true);
-        header.lastElementChild.append('（續）');
-        content=content.cloneNode(false);current.append(header,content);body.append(current);
+        advance();
+        const part=first.cloneNode(false),header=first.firstElementChild.cloneNode(true);
+        header.querySelector('.short')?.remove();
+        header.querySelector('span').append('（續）');
+        content=content.cloneNode(false);part.append(header,content);column.append(part);
       }
       function add(node){
         content.append(node);
         if(!overflow())return;
-        if(content.childElementCount>1){nextPart();content.append(node);}
-        if(!overflow())return;
-        const pieces=[...node.childNodes];
-        if(node.matches('.readingText')&&node.querySelector('.tablewrap')){
+        if(node.matches('.readingText,.printOptions')&&node.childElementCount>1){
           node.remove();
-          for(const piece of pieces)add(piece);
+          for(const p of [...node.children]){
+            if(p.matches('.tablewrap'))add(p);
+            else{const box=node.cloneNode(false);box.append(p);add(box);}
+          }
           return;
         }
-        if(pieces.length>1&&node.matches('.readingText,.printOptions')){
-          node.remove();
-          for(const p of pieces){const box=node.cloneNode(false);box.append(p);add(box);}
-          return;
+        if(node.matches('.readingText')&&node.querySelector('.tablewrap')){
+          node.remove();add(node.firstElementChild);return;
         }
         if(node.matches('.tablewrap')&&node.querySelectorAll('tr').length>1){
-          const rows=[...node.querySelectorAll('tr')];
-          const table=node.querySelector('table');
+          const rows=[...node.querySelectorAll('tr')],table=node.querySelector('table');
           table.replaceChildren();
-          let currentTable=table;
+          let sheet=table;
           for(const tr of rows){
-            currentTable.append(tr);
+            sheet.append(tr);
             if(!overflow())continue;
-            if(currentTable.rows.length<=1)throw Error('size');
+            tr.remove();
+            if(sheet.rows.length<2){
+              // Avoid stranding the heading alone at the foot of a column.
+              if(content.childElementCount===1)throw Error('size');
+              sheet.parentElement.remove();
+            }
             nextPart();
-            currentTable=table.cloneNode(false);
+            sheet=table.cloneNode(false);
             const box=node.cloneNode(false);
-            box.append(currentTable);content.append(box);
-            currentTable.append(rows[0].cloneNode(true),tr);
+            box.append(sheet);content.append(box);
+            if(tr!==rows[0])sheet.append(rows[0].cloneNode(true));
+            sheet.append(tr);
             if(overflow())throw Error('size');
           }
           return;
         }
-        // Split on text boundaries only. A formula or a diagram remains intact.
+        // Carry a short block as a unit. If a paragraph or an option spans
+        // columns, use the remaining lines beside its stem before advancing.
+        const room=body.getBoundingClientRect().bottom-node.getBoundingClientRect().top;
+        if(content.childElementCount>1&&(room<82||node.offsetHeight<90||node.matches('img,.tablewrap'))){
+          const prev=node.previousElementSibling;
+          const keep=node.matches('.writeHere')&&prev.previousElementSibling&&prev.offsetHeight<body.clientHeight*.8;
+          node.remove();if(keep)prev.remove();
+          nextPart();if(keep)content.append(prev);
+          content.append(node);
+          if(!overflow())return;
+        }
         const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
         const breaks=[];
         for(let t=walker.nextNode();t;t=walker.nextNode()){
-          const eq=t.parentElement.closest('.katex');
+          const eq=t.parentElement.closest('.katex-display')||t.parentElement.closest('.katex');
           if(eq){if(eq!==breaks.at(-1)?.eq)breaks.push({eq});continue;}
           for(let j=1;j<=t.length;j++)if(!/[\uD800-\uDBFF]/.test(t.data[j-1]))breaks.push({t,j});
         }
         const range=document.createRange();range.selectNodeContents(node);
         const fit=idx=>{
           const b=breaks[idx];if(b.eq)range.setEndAfter(b.eq);else range.setEnd(b.t,b.j);
-          return range.getBoundingClientRect().bottom<body.getBoundingClientRect().bottom-16;
+          return range.getBoundingClientRect().bottom<body.getBoundingClientRect().bottom-18;
         };
-        let lo=0,hi=breaks.length-1;
+        let lo=0,hi=breaks.length;
         while(lo<hi){const mid=(lo+hi)>>1;if(fit(mid))lo=mid+1;else hi=mid;}
-        if(!lo||lo===breaks.length)throw Error('size');
+        if(!lo||lo===breaks.length){
+          if(content.childElementCount===1)throw Error('size');
+          node.remove();nextPart();add(node);return;
+        }
         fit(lo-1);
         const head=node.cloneNode(false);head.append(range.extractContents());
         node.remove();content.append(head);
@@ -261,11 +342,12 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
       }
       for(const node of nodes)add(node);
     }
-    stack.querySelector('.paperSource').remove();
+    host.remove();
     pages.forEach((p,i)=>{
       p.querySelector('.folioEnd b').textContent=(i+1)+' / '+pages.length;
       const body=p.querySelector('.paperBody');
-      if(body.scrollHeight>body.clientHeight+1||body.scrollWidth>body.clientWidth+1)throw Error('size');
+      if(body.scrollHeight>body.clientHeight+1||
+         [...body.querySelectorAll('.paperColumn')].some(c=>c.scrollWidth>c.clientWidth+1))throw Error('size');
     });
     return pages;
   }
@@ -274,7 +356,8 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
     const host=document.createElement('div');
     host.className='paperLeaf paperSource';
     serial=day.replaceAll('-','')+' · '+String(Math.floor(Math.random()*9000)+1000);
-    host.innerHTML=order.map((q,i)=>question(q,i,false)).join('')+
+    const measure=band();host.append(measure);
+    measure.firstElementChild.innerHTML=order.map((q,i)=>question(q,i,false)).join('')+
       (answers?order.map((q,i)=>question(q,i,true)).join(''):'');
     stack.append(host);
     try{
@@ -284,14 +367,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
       host.getBoundingClientRect();
       if(document.fonts)await document.fonts.ready;
       if(!stack.isConnected)return;
-      // Wide tables and equations must never be cut off by the edge of a sheet.
-      for(const block of host.querySelectorAll('.tablewrap,.katex-display')){
-        if(block.scrollWidth>block.clientWidth+1){
-          block.style.fontSize=Math.max(.6,block.clientWidth/block.scrollWidth*.98)+'em';
-          if(block.scrollWidth>block.clientWidth+1)throw Error('size');
-        }
-      }
-      const pages=paginate(stack);
+      const pages=paginate(stack,host);
       function scale(){
         if(!stack.isConnected)return;
         const factor=Math.min(1,stack.clientWidth/(210*96/25.4));
@@ -299,7 +375,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
       }
       scale();resize=new ResizeObserver(scale);resize.observe(stack);
       stack.setAttribute('aria-busy','false');
-      info.textContent='共 '+pages.length+' 頁。確認題目後，選擇列印或儲存 PDF。';
+      info.textContent='共 '+pages.length+' 頁。先讀左欄，再讀右欄。';
       document.querySelector('.proofFoot').hidden=false;
     }catch(e){
       if(!stack.isConnected)return;
