@@ -904,9 +904,11 @@
       issue:result.issue||(!result.circles?'ring':points?.length?'pointNumber':'number'),
       noMarks:!result.circles
     };
-    const items=[];
+    const items=[],cuts=new Map();
+    // Questions that share a picture also share one stored photo.
+    const cut=b=>{if(!cuts.has(b))cuts.set(b,Photo.cut(p.blob,b));return cuts.get(b);};
     for(const q of result.questions){
-      const figs=(await Promise.all(q.figures.slice(0,6).map(b=>Photo.cut(p.blob,b)))).filter(Boolean);
+      const figs=(await Promise.all(q.figures.slice(0,10).map(cut))).filter(Boolean);
       items.push({on:true,complete:q.complete,...Shelf.classify(s,q),why:'不會',page:i,figs,
         doc:{ai:true,no:q.no.trim().slice(0,12),kind:q.kind,passage:q.passage.trim(),stem:q.stem.trim(),options:q.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()})),told:q.corrected_answer.trim(),page:''}});
     }

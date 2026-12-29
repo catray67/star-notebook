@@ -179,9 +179,63 @@ const AI=(()=>{
       const no=main+(sub?'（'+sub+'）':'');
       if(seen.has(no)||!(q.stem.trim()||q.options.length))continue;
       seen.add(no);
-      questions.push({...q,no});
+      questions.push({...q,no,main,sub});
     }
-    return questions;
+    return onePicture(joinGroups(questions));
+  }
+  // Two readings of the same shared text can differ by a few characters.
+  const squash=t=>t.normalize('NFKC').replace(/[\s|:_-]+/g,'');
+  function alike(a,b){
+    a=squash(a);b=squash(b);
+    if(!a||!b||a.includes(b)||b.includes(a))return true;
+    const pairs=s=>new Set(Array.from(s.slice(1),(c,i)=>s[i]+c)),x=pairs(a),y=pairs(b);
+    return 2*[...x].filter(k=>y.has(k)).length/(x.size+y.size)>=.6;
+  }
+  // Selected parts of one numbered question are saved as one question, so a
+  // later part can use an earlier result. A lone selected part stays alone.
+  function joinGroups(questions){
+    const groups=[],used=new Set();
+    for(const q of questions){
+      // Two sections of a paper can both have a question 1. Unlike text keeps them apart.
+      const g=q.sub&&groups.find(([a])=>a.sub&&a.main===q.main&&
+        (q.parent_circle&&a.parent_circle===q.parent_circle||alike(a.passage,q.passage)));
+      if(g)g.push(q);else groups.push([q]);
+    }
+    return groups.map(g=>{
+      if(g.length<2)return g[0];
+      if(g.every(q=>/^(\d+|[a-z])$/i.test(q.sub)))g.sort((a,b)=>a.sub.localeCompare(b.sub,'en',{numeric:true}));
+      const {main}=g[0],passages=[];
+      for(const {passage} of g){
+        const i=passages.findIndex(p=>alike(p,passage));
+        if(i<0)passages.push(passage);
+        else if(squash(passage).length>squash(passages[i]).length)passages[i]=passage;
+      }
+      const no=used.has(main)?main+g.map(q=>'（'+q.sub+'）').join(''):main;
+      used.add(main);
+      return {...(g.find(q=>q.confident)||g[0]),no,sub:'',kind:'work',options:[],
+        passage:passages.join('\n\n'),
+        stem:g.map(q=>['（'+q.sub+'）'+q.stem.trim(),...q.options.map(o=>'('+o.key.replace(/[()（）.．、\s]/g,'')+') '+o.text.trim())].join('\n')).join('\n'),
+        figures:g.flatMap(q=>q.figures),keywords:[...new Set(g.flatMap(q=>q.keywords))].slice(0,4),
+        corrected_answer:g.filter(q=>q.corrected_answer.trim()).map(q=>'（'+q.sub+'）'+q.corrected_answer.trim()).join('　'),
+        complete:g.every(q=>q.complete)};
+    });
+  }
+  // The same picture is often boxed once per question, a few points apart.
+  // One shared box means it is cut out and stored only once.
+  function onePicture(questions){
+    const boxes=[],area=b=>(b.x2-b.x1)*(b.y2-b.y1);
+    const find=raw=>{
+      const b={x1:Math.min(raw.x1,raw.x2),y1:Math.min(raw.y1,raw.y2),x2:Math.max(raw.x1,raw.x2),y2:Math.max(raw.y1,raw.y2)};
+      const old=boxes.find(a=>{
+        const w=Math.min(a.x2,b.x2)-Math.max(a.x1,b.x1),h=Math.min(a.y2,b.y2)-Math.max(a.y1,b.y1),both=w>0&&h>0?w*h:0;
+        return both/(area(a)+area(b)-both)>=.7;
+      });
+      if(!old){boxes.push(b);return b;}
+      // Keep every edge label that either reading included.
+      old.x1=Math.min(old.x1,b.x1);old.y1=Math.min(old.y1,b.y1);old.x2=Math.max(old.x2,b.x2);old.y2=Math.max(old.y2,b.y2);
+      return old;
+    };
+    return questions.map(q=>({...q,figures:[...new Set(q.figures.map(find))]}));
   }
   const format=`文字格式：
 - 數學式、分數、根號、次方、化學式一律用 LaTeX，前後各加一個 $，例如 $\\frac{3}{4}x^2$。一般數字和中文不用加。
@@ -201,7 +255,7 @@ ${manual?'學生點選的位置（點選記號不在照片上）':'偵測到的�
 ${positions||'無標記。依補充說明選題。'}
 先把符合說明的標記題填入原代號。一個位置只對應一個印刷題號，無效、排除或不確定的代號填 null。
 ${extra.length?'說明額外指定而尚未收錄的題目，依序使用 '+extra.join('、')+'。':'沒有加讀代號。'}同一題只填一次，所有未使用的代號填 null。每張照片最多加讀 ${extraLimit} 題，超過時 r1 填 "too_many"，其餘全填 null，請勿只取前幾題。
-main_no 為大題號，sub_no 為小題號，均只填號碼。獨立題的 sub_no 和 parent_circle 留空字串。選到小題時只抄指定小題，保留原大題號與共用說明。大題也有標記時大題代號填 null，parent_circle 填該代號，否則留空字串。只有選到大題而沒選小題時才把整組當一題。`;
+main_no 為大題號，sub_no 為小題號，均只填號碼。獨立題的 sub_no 和 parent_circle 留空字串。選到小題時題幹只抄指定小題，保留原大題號與共用說明。大題也有標記時大題代號填 null，parent_circle 填該代號，否則留空字串。只有選到大題而沒選小題時才把整組當一題。`;
   }
   async function readPage(blob,progress,instruction='',pageIndex=0,pageCount=1,points){
     const note=instruction.trim().slice(0,300),scope=note?noteScope(note):null;
@@ -231,17 +285,17 @@ ${positions}
 先核對每個位置。每個代號只填該紅圈裡的印刷題號所指的一題。沒有明確圈住題號、圈在答案或選項、只有紅勾、叉、批改、分數、塗鴉或無法確認時，一律填 null，不能用鄰題代替。全部無效就全部填 null。
 - main_no 是原卷大題號，sub_no 是小題號，均只寫號碼，不含括號和標點。獨立題的 sub_no 和 parent_circle 留空字串。
 - 同一組有圈小題時，只抄圈到的小題。若大題號也有圈，大題代號填 null，小題的 parent_circle 填大題紅圈代號。未圈大題時也要保留原大題號和共用說明，parent_circle 留空字串。
-- 例如大題 15 和小題 (2) 都有紅圈，只在小題代號填 main_no="15"、sub_no="2" 的內容，絕不能附上 (1) 或其他小題。只圈大題而完全沒圈小題時，才把該大題整組合成一題。`;
+- 例如大題 15 和小題 (2) 都有紅圈，只在小題代號填 main_no="15"、sub_no="2" 的內容，題幹絕不能附上 (1) 或其他小題。只圈大題而完全沒圈小題時，才把該大題整組合成一題。`;
     const text=`${selection}
 
 規則：
 1. 照原文抄，一個字都不要改、不要簡化、不要自己補題目，也不要解題。
 2. 完全不要抄手寫的字、學生寫的答案、批改記號、分數、姓名、班級、座號。
-3. 題組或閱讀文章：把共用的文章或說明放進 passage，同一組的每一題都要放一份。沒有就給空字串。
-4. 題幹放 stem，不要包含題號和選項。選項放 options，key 用原卷的代號（A、B、C、D 或 甲、乙…，去掉括號）。沒有選項給空陣列。
+3. 題組或閱讀文章：把共用的文章或說明放進 passage，同一組的每一題都要放一份。沒有就給空字串。只有在選到的小題必須先知道前面小題的結果才能解，而前面那一小題沒有被選到時，才把前面小題的題目原文加在 passage 最後，前面寫「前面的小題：」，不要寫出它的答案。
+4. 題幹放 stem，不要包含題號和選項。選項放 options，key 用原卷的代號（A、B、C、D 或 甲、乙…，去掉括號）。沒有選項給空陣列。整組合成一題時，共用的說明放 passage，stem 直接從第一個小題開始依序抄，各自換行並以（1）、（2）這樣的小題號開頭，小題的選項接在該小題下面，options 給空陣列，kind 填 work。
 5. kind：choice 單選，multi 多選，blank 填充或簡答，work 需要計算或寫過程。
 6. 作答時一定要看的圖（幾何圖、座標圖、地圖、實驗圖、統計圖、圖片選項）放進 figures。座標用整張照片的比例，左上角是 0,0，右下角是 1000,1000。要完整包住圖和圖上的標示，不要包到題目文字。${note?'學生指定保留的附圖也要放進 figures，其餘':''}能抄成文字或表格的就不要放圖。沒有圖給空陣列。
-7. passage、stem、options、figures 都不得夾帶未選取的鄰題、其他小題或其答案。
+7. 除了第 3 點說的「前面的小題」，passage、stem、options、figures 都不得夾帶未選取的鄰題、其他小題或其答案。
 8. corrected_answer：老師或學生訂正後的正確答案，看得清楚才填，不確定就給空字串。
 9. complete：題目被切掉、被遮住或看不清楚，沒辦法完整抄出時是 false。
 10. 逐題依實際考點辨識。subject 為科目短名，可用任何科目，臺灣常見的用國文、英文、數學、生物、理化、地科、歷史、地理、公民。其他教材用課本的語言與科目名。不能只依題目語言或年級推斷科目。topic 為穩定可重用的單元名，例如文言字義、一元一次方程式。keywords 為 0 至 4 個簡短知識標籤，不含姓名、專有身分資料、解答或考卷來源。科目或單元沒把握、缺圖無法判斷時 confident 給 false，未知的欄位留空，其餘才給 true。
@@ -270,17 +324,27 @@ ${format}`;
   // What the question is about, without a word of the question itself.
   const cardOf=sub=>obj({unit:{type:'string',enum:Units.of(sub).length?Units.of(sub):[Units.other]},concept:S,skill:S,trap:S,level:{type:'integer',enum:[1,2,3]}});
   const answerRule=q=>q.kind==='choice'?'answer 只寫一個選項代號，例如 B。':q.kind==='multi'?'answer 只寫選項代號，用逗號分開，例如 A,C。':'answer 只寫最後答案。';
+  // A question made of parts starts with a part number, as written by joinGroups
+  // and the page reader. A list of numbered statements starts with its question.
+  const part='[ \\t]*[(（](?:\\d{1,2}|[a-z]|[一二三四五六七八九十甲乙丙丁戊己])[)）]';
+  const parted=q=>q.kind!=='choice'&&q.kind!=='multi'&&RegExp('^'+part).test(q.stem.trim())&&q.stem.match(RegExp('^'+part,'gm')).length>1;
   const letters=t=>t.toUpperCase().replace(/[^A-Z甲乙丙丁戊己]/g,'').split('').sort().join('');
   // One strong model answers. A second model works it out on its own first, then compares.
   async function solve(q,figures,onFirst){
     const pics=await Promise.all(figures.map(async b=>({type:'input_image',image_url:await url(b),detail:'high'})));
-    const picky=q.kind==='choice'||q.kind==='multi';
+    const picky=q.kind==='choice'||q.kind==='multi',group=parted(q);
+    const limit=group?'每一小題各寫一段，以小題號（1）、（2）開頭，每段不超過 150 字。用到前面小題的結果時，要說清楚用了哪一個。':'不超過 180 字。';
+    const order=group?`
+- 這是同一題的幾個小題。依小題順序解，後面的小題要用你自己前面算出的結果。answer 依序寫出每一小題的最後答案，例如「（1）5 公分　（2）12 平方公分」，一個都不能漏。`:
+      q.passage.includes('前面的小題：')?`
+- 說明裡「前面的小題」是背景。先自己算出它的結果再往下解，解析要寫出那個結果。answer 只寫這一題的答案。`:'';
+    const every=group?'每一小題都要比較，只要有一小題不同或漏掉，same 就給 false。':'';
     const write=extra=>[{type:'input_text',text:`請以原題的學科和難度教學，保留原教材語言，提供繁體中文解說。
 
 ${plain(q)}
 
-- 先自己仔細算或想清楚，再作答。${answerRule(q)}
-- explanation 寫清楚為什麼，一步一步來，用符合原教材程度的方法，不超過 180 字。${picky?'也要簡短說明其他選項錯在哪裡。':''}最後用一句「下次注意：」提醒最容易錯的地方。
+- 先自己仔細算或想清楚，再作答。${group?'':answerRule(q)}${order}
+- explanation 寫清楚為什麼，一步一步來，用符合原教材程度的方法，${limit}${picky?'也要簡短說明其他選項錯在哪裡。':''}最後用一句「下次注意：」提醒最容易錯的地方。
 - 語氣平實，不要稱讚，不要說「很簡單」。
 - 題目缺少條件、抄錯或沒有合理答案時，solvable 給 false，原因寫在 problem。否則 problem 給空字串。${extra}
 
@@ -292,7 +356,7 @@ ${format}`},...pics];
 ${plain(q)}
 
 先完全靠自己解，把結果寫在 my_answer。寫完之後，才和這個答案比較：「${first.answer}」。
-意思或數值相同，same 給 true，寫法不同沒關係。題目缺少條件或沒有合理答案時，solvable 給 false，原因寫在 problem，否則 problem 給空字串。${conf.cloud?`
+意思或數值相同，same 給 true，寫法不同沒關係。${every}題目缺少條件或沒有合理答案時，solvable 給 false，原因寫在 problem，否則 problem 給空字串。${conf.cloud?`
 
 最後把這一題的考點寫在 card，只寫觀念，讓沒看過這題的老師也看得懂：
 - unit：從清單選最接近的單元，都不像才選「其他」。
@@ -309,7 +373,7 @@ card 不可以抄題目的句子，也不可以寫出題目裡的人名、校名
       if(!best.solvable)sure=false;
       else if(picky)sure=[first.answer,second.my_answer].some(a=>letters(a)===letters(best.answer));
       else sure=(await ask({role:'check',effort:'low',name:'same',schema:obj({same:B}),content:[{type:'input_text',
-        text:`題目：\n${plain(q)}\n\n甲的答案：「${best.answer}」\n乙的答案：「${second.my_answer}」\n兩個答案的意思或數值相同嗎？寫法不同沒關係。`}]})).same;
+        text:`題目：\n${plain(q)}\n\n甲的答案：「${best.answer}」\n乙的答案：「${second.my_answer}」\n兩個答案的意思或數值相同嗎？寫法不同沒關係。${every}`}]})).same;
     }
     // The answer already corrected on the paper wins an argument with the AI only by asking a person.
     if(sure&&picky&&q.told&&letters(q.told)&&letters(q.told)!==letters(best.answer))sure=false;
@@ -333,7 +397,7 @@ ${q.text}
 3. other_way：換一種講法，用生活例子、畫圖或另一種解法說明這個觀念，不超過 120 字，不要說出這題的答案。
 4. questions：${enough?'這次不用出題，給空陣列。':`出 4 題新的題目，考同一個觀念，難度差不多，之後不同天各考一題。
    - 第 1 題換數字或句子。第 2 題換問法。第 3 題換情境。第 4 題放進最容易搞混的地方。
-   - 每題都要自己完整，不能需要看圖，也不能提到原本那一題。
+${parted(q)?'   - 原題有幾個小題。每一題新題只問一件事，各題輪流考不同小題的觀念。\n':''}   - 每題都要自己完整，不能需要看圖，也不能提到原本那一題。
    - 優先出單選題（choice），剛好 4 個選項 A、B、C、D，只有一個正確，錯的選項要是學生真的會犯的錯，正確答案的位置要輪流換。不適合選擇題才用 blank，答案要短而且唯一。
    - 教學方式和用詞須符合原題的程度及語言。國文、英文的句子和短文請自己寫。歷史、地理、公民、生物只用課本上確定的事實，不要用會變動的數字或法規。
    - answer 只寫選項代號或最短的答案。explanation 不超過 120 字，寫給這位學生看。
