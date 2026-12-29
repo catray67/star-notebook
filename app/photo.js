@@ -39,6 +39,44 @@ const Photo=(()=>{
     c.width=c.height=1;
     return findCircles(pixels);
   }
+  // A marking slash or tick that touches the ring stretches its outline, so the
+  // ring test fails. The ring still encloses a round patch of paper with a dark
+  // printed number in it: look for that patch instead of the outline.
+  function findHole(ink,n,box,page){
+    const {left,top,dx,dy}=box,{w,data,size,min,gap}=page;
+    const pad=gap+1,W=dx+1+2*pad,H=dy+1+2*pad,grow=Math.ceil(gap/2);
+    const seen=new Uint8Array(W*H),queue=new Int32Array(W*H);
+    for(let i=0;i<n;i++){
+      const x=ink[i]%w-left+pad,y=Math.floor(ink[i]/w)-top+pad;
+      for(let v=y-grow;v<=y+grow;v++)seen.fill(1,v*W+x-grow,v*W+x+grow+1);
+    }
+    let best=null;
+    for(let start=0;start<seen.length;start++){
+      if(seen[start])continue;
+      queue[0]=start;seen[start]=1;
+      let k=1,x0=W,x1=0,y0=H,y1=0;
+      const add=c=>{if(!seen[c]){seen[c]=1;queue[k++]=c;}};
+      for(let i=0;i<k;i++){
+        const c=queue[i],x=c%W,y=(c-x)/W;
+        x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+        if(x>0)add(c-1);if(x<W-1)add(c+1);if(y>0)add(c-W);if(y<H-1)add(c+W);
+      }
+      // Paper that reaches the edge of the box is outside the ring.
+      if(!x0||!y0||x1===W-1||y1===H-1)continue;
+      const hw=x1-x0+1,hh=y1-y0+1;
+      if(Math.min(hw,hh)<min||Math.max(hw,hh)>size*.2||hw/hh>2.6||hh/hw>2.1||k<hw*hh*.6)continue;
+      const light=new Float32Array(k);
+      for(let i=0;i<k;i++){
+        const x=queue[i]%W-pad+left,y=Math.floor(queue[i]/W)-pad+top,j=(y*w+x)*4;
+        light[i]=(data[j]+data[j+1]+data[j+2])/3;
+      }
+      light.sort();
+      const paper=light[Math.floor(k*.8)],dark=light.findIndex(v=>v>=paper*.62)/k;
+      if(dark<.03||dark>.5)continue;
+      if(!best||k>best.k)best={k,cx:(x0+x1)/2-pad+left,cy:(y0+y1)/2-pad+top};
+    }
+    return best;
+  }
   function findCircles({width:w,height:h,data}){
     const mask=new Uint8Array(w*h);
     let count=0;
@@ -57,7 +95,7 @@ const Photo=(()=>{
       }
     }
     const size=Math.max(w,h),min=Math.max(9,size/135),gap=size>=1300?3:2;
-    const queue=new Int32Array(count),rings=[];
+    const queue=new Int32Array(count),rings=[],holes=[];
     for(let start=0;start<mask.length;start++){
       if(!mask[start])continue;
       // Bridge small gaps left by compression or a thin ballpoint.
@@ -75,7 +113,12 @@ const Photo=(()=>{
         }
       }
       const dx=right-left,dy=bottom-top;
-      if(Math.min(dx,dy)<min||Math.max(dx,dy)>size*.45||dx/dy>2.6||dy/dx>2.1||n<dx+dy)continue;
+      if(Math.min(dx,dy)<min||n<dx+dy)continue;
+      const tryHole=()=>{
+        const hole=Math.max(dx,dy)<=size*.6&&findHole(queue,n,{left,top,dx,dy},{w,data,size,min,gap});
+        if(hole)holes.push(hole);
+      };
+      if(Math.max(dx,dy)>size*.45||dx/dy>2.6||dy/dx>2.1){tryHole();continue;}
       // A ring has ink around a mostly clear centre. Reject ticks, scores,
       // solid dots, crosses and underlines, even if drawn in red.
       const cx=(right+left)/2,cy=(bottom+top)/2,sectors=new Uint8Array(24);
@@ -86,9 +129,12 @@ const Photo=(()=>{
         if(d<.20)inner++;
         if(d>.30 && d<1.85)sectors[Math.floor((Math.atan2(y,x)/Math.PI+1)*12)%24]=1;
       }
-      if(inner>n*.12||sectors.reduce((a,b)=>a+b,0)<20)continue;
+      if(inner>n*.12||sectors.reduce((a,b)=>a+b,0)<20){tryHole();continue;}
       if(rings.some(r=>Math.abs(cx-r.cx)<dx*.32&&Math.abs(cy-r.cy)<dy*.32))continue;
       rings.push({cx,cy});
+    }
+    for(const o of holes){
+      if(!rings.some(r=>Math.hypot(o.cx-r.cx,o.cy-r.cy)<size*.02))rings.push(o);
     }
     return rings.sort((a,b)=>a.cy-b.cy||a.cx-b.cx).map(({cx,cy},i)=>({
       id:i+1,x:Math.round(cx*1000/w),y:Math.round(cy*1000/h)

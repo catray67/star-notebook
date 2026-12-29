@@ -708,7 +708,7 @@
     return `<section class="card aicard joinCard readerAccess">
       <div class="readerBrief">
         <div class="novaPortrait" aria-hidden="true"></div>
-        <div><h2>AI 讀題</h2><p>紅筆圈題號，AI 幫你寫解析。<span>隔天練新題，手機和電腦同步。</span></p></div>
+        <div><h2>AI 讀題</h2><p>寫下或圈出題號，AI 幫你寫解析。<span>隔天練新題，手機和電腦同步。</span></p></div>
       </div>
       <div class="actions"><button type="button" class="primary" data-family="login">${icon('spark',18)}登入用 AI</button>
         <button type="button" class="soft" data-family="register">用邀請碼加入</button></div>
@@ -756,7 +756,7 @@
       ${waiting&&action!=='analysis'?btn('analysis',`<span>${waiting} 題在等解析</span><small>查看進度</small>${icon('right',16)}`,'repair','spark'):''}
       ${!empty&&fix&&action!=='fixes'?btn('fixes',`<span>有 ${fix} 題待修理</span> <small>前往補照片或答案</small>${icon('right',16)}`,'repair','fix'):''}
       ${empty?`<section class="guide"><h2>第一次怎麼用？</h2><div class="tiles">${[
-        ['拍下錯題','拍清楚整題、選項和圖表。要用 AI 讀題時，先用紅筆圈住題號。'],
+        ['拍下錯題','拍清楚整題、選項和圖表。可以在補充說明寫題號，或用紅筆圈住題號。'],
         ['存進錯題本','直接存照片時，題目和答案分開存。用 AI 前，先遮住姓名、班級和座號。'],
         ['點亮引航燈','訂正第一題，讓運輸艙降落。改天換新題也會，路燈就會亮。']
       ].map(([title,text],i)=>`<div class="tile">${Art.guide(i)}<div><h3><b>${i+1}</b>${title}</h3><p>${text}</p></div></div>`).join('')}</div></section>`:
@@ -820,14 +820,14 @@
       ${q.explanation!==undefined?tip('這份解析由你編輯。','edit'):q.demo?tip('這是體驗題，答案是事先準備好的。','book'):q.doc.bank?tip('這是公用題庫的題目，AI 出題，也由另一個 AI 檢查過。覺得不對，按「這題怪怪的」。','spark'):q.doc.ai&&q.text?tip(q.issue?'答案還需要確認，請先對照原卷或請教老師。':'解析是 AI 寫的，已由另一個 AI 核對過。覺得不對，按「這題怪怪的」。','spark'):''}</div>`;
   }
 
-  // ---- Scan: detect red circles, transcribe those questions, confirm once ----
+  // Keep the existing draft mode for notes, detected rings and manual taps.
   const scanMode='red-circles';
   let scan={pages:[],items:null},reading=null,scanHint='',picked=[],aiTrouble='';
   const keepScan=()=>Vault.note('scan',scan.pages.length||scan.instruction?.trim()?scan:null).catch(()=>msg('這次無法暫存，請先不要關閉。',true));
   function circleGuide(){
     return `<section class="card circleGuide" aria-label="怎麼圈錯題">
-      <h2>先用<span class="redPen">紅筆</span>圈住題號</h2>
-      <p>繞一整圈，別圈答案或選項。</p>
+      <h2>寫下題號，或用<span class="redPen">紅筆</span>圈選</h2>
+      <p>用紅筆時，圈住完整的題號，別圈答案或選項。</p>
       <div class="penDemo">
         <div><span>整題</span><div><b>4.</b> 3 × 5 ＝ <i></i></div></div>
         <div><span>只要第 1 小題</span><div>8. <b>(1)</b> <i></i> (2) <i></i></div></div>
@@ -856,23 +856,25 @@
       ${!s.qs.length?`<div class="tryInstead"><span>沒有考卷？</span>${btn('demo','先試 3 題','link','book')}</div>`:''}
       ${Family.guest()?`<details class="markHelp"><summary>用 AI 讀題前，怎麼圈題號？</summary>${circleGuide()}</details>`:''}`;
   }
-  const instructionField=()=>`<div><label for="scanInstruction">給 AI 的補充說明<span>（有特殊需求時選填）</span></label>
-      <textarea id="scanInstruction" maxlength="300" rows="2" aria-describedby="scanScope" placeholder="例如：第 8 題只收（1），保留附圖。">${esc(scan.instruction||'')}</textarea>
-      <p id="scanScope">只套用在這次的紅圈題。留空就照紅圈讀取，請勿填寫個資。</p></div>`;
+  const instructionField=()=>`<div><label for="scanInstruction">給 AI 的補充說明<span>（選填）</span></label>
+      <textarea id="scanInstruction" maxlength="300" rows="2" aria-describedby="scanScope" placeholder="例如：只收第 10 題">${esc(scan.instruction||'')}</textarea>
+      <p id="scanScope">先看說明，再看紅圈或點選的題號。每張最多加讀 10 題。請勿填寫個資。</p></div>`;
   const org=createOrganizer({book:()=>s,draft:()=>draft,scan:()=>scan,esc,btn,panel,popup,change,render,remember,keepScan,msg,current:()=>page,reset:()=>{subject='';batch=0;filter='全部';}});
   const scanUI=createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker:org.picker});
   // A failed photo stays in the existing draft. Device-only explanations are not part of a question or backup.
-  const scanIssues=new WeakMap();
+  // Keep taps off the photo and out of the saved draft. Replacing, rotating or
+  // cropping creates a new page and can never inherit the old coordinates.
+  const scanIssues=new WeakMap(),scanPoints=new WeakMap();
   let repairing=false;
   const hasReview=()=>scan.mode===scanMode&&scan.items?.length;
   const scanIndices=()=>repairing?scan.skipped.map(n=>n-1):scan.pages.map((_,i)=>i);
   function scanPage(){
     if(!AI.ready())return photoStart()+study.entry();
     if(reading)return scanUI.waiting(reading);
-    if(hasReview()&&!repairing)return scanUI.review(scan);
+    if(hasReview()&&!repairing)return scanUI.review(scan,scanIssues);
     const input='<input hidden id="pages" type="file" accept="image/*" multiple>';
-    if(scan.pages.length)return input+scanUI.prepare(scan,scanIndices(),scanIssues,repairing,scanHint)+study.entry();
-    return heading('AI 讀題','AI 只讀紅圈題，存題前請再確認題號。')+input+
+    if(scan.pages.length)return input+scanUI.prepare(scan,scanIndices(),scanIssues,repairing,scanHint,scanPoints)+study.entry();
+    return heading('AI 讀題','沒圈也可以在補充說明寫題號。存題前請再核對。')+input+
       (scanHint?`<p class="fileWarning" role="status">${esc(scanHint)}</p>`:'')+
       `${circleGuide()}<section class="card scanInstructions">${instructionField()}</section>
         <button type="button" class="manualEntry" data-a="manualAdd">
@@ -896,21 +898,25 @@
     await keepScan();render('scan');
   }
   async function readOne(p,i,note,signal){
-    const result=await AI.readPage(p.blob,signal,note,i,scan.pages.length);
-    if(!result.questions.length)return {issue:!result.circles?'ring':note?'note':'number'};
+    const points=scanPoints.get(p);
+    const result=await AI.readPage(p.blob,signal,note,i,scan.pages.length,points);
+    if(!result.questions.length)return {
+      issue:result.issue||(!result.circles?'ring':points?.length?'pointNumber':'number'),
+      noMarks:!result.circles
+    };
     const items=[];
     for(const q of result.questions){
       const figs=(await Promise.all(q.figures.slice(0,6).map(b=>Photo.cut(p.blob,b)))).filter(Boolean);
       items.push({on:true,complete:q.complete,...Shelf.classify(s,q),why:'不會',page:i,figs,
         doc:{ai:true,no:q.no.trim().slice(0,12),kind:q.kind,passage:q.passage.trim(),stem:q.stem.trim(),options:q.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()})),told:q.corrected_answer.trim(),page:''}});
     }
-    return {items};
+    return {items,issue:result.issue};
   }
   async function readPages(){
     const ids=scanIndices();
     if(reading||!ids.length||hasReview()&&!repairing)return;
     const note=scan.instruction?.trim()||'',results=new Map();
-    const job={total:ids.length,done:0,started:false};
+    const job={total:ids.length,done:0,started:false,note:!!note,manual:ids.some(i=>scanPoints.get(scan.pages[i])?.length)};
     const stop=new Promise(resolve=>{job.stop=resolve;});
     const update=()=>{
       if(reading!==job)return;
@@ -940,9 +946,13 @@
         const result=results.get(i);
         if(result?.items){
           items.push(...result.items);
-          scanIssues.delete(scan.pages[i]);
+          // Keep a missing requested number visible even when other marks succeeded.
+          if(result.issue)scanIssues.set(scan.pages[i],result.issue);
+          else scanIssues.delete(scan.pages[i]);
+          scanPoints.delete(scan.pages[i]);
         }else{
           const issue=result?.issue||'stopped';
+          if(result?.noMarks)scanPoints.set(scan.pages[i],[]);
           scanIssues.set(scan.pages[i],issue);skipped.push(i+1);reasons.add(issue);
         }
       }
@@ -960,7 +970,7 @@
       if(page==='scan')render('scan');
       else{
         if(page==='home'&&!s.qs.length&&!panel.open)render('home',true);
-        msg(hasReview()&&!repairing?'紅圈題讀好了，到「存題」確認。':'有照片沒讀到，請到「存題」查看。',true);
+        msg(hasReview()&&!repairing?'題目讀好了，到「存題」確認。':'有照片沒讀到，請到「存題」查看。',true);
       }
     }
   }
@@ -1157,7 +1167,7 @@
 
   function aiCard(){
     if(!AI.ready())return `<section class="card aicard"><h2>${icon('spark')} AI 讀題</h2>
-      <p>用邀請碼加入，AI 就會把紅圈的錯題讀成文字、寫解析，隔天再出新題。</p>
+      <p>用邀請碼加入，AI 就會把指定的錯題讀成文字、寫解析，隔天再出新題。</p>
       <div class="actions"><button type="button" class="primary" data-family="register">${icon('add')}用邀請碼加入</button></div></section>`;
     const wait=s.qs.filter(q=>q.issue==='AI 解題中').length;
     const models=AI.models(),paused=AI.paused(),share=ration?.cap?Math.min(100,Math.round(ration.used/ration.cap*100)):0;
@@ -2029,6 +2039,18 @@
         f.click();break;
       }
       case 'cropPage':await Photo.edit(scan.pages[x].blob,p=>{scanHint='';scan.pages[x]=p;keepScan();render('scan',true);},'crop');break;
+      case 'pickNumbers':{
+        const photo=scan.pages[x];
+        if(reading||!scanPoints.has(photo))break;
+        scanUI.pickNumbers(panel,await loadImage('scan'+x),Number(x)+1,scanPoints.get(photo),points=>{
+          if(reading||scan.pages[x]!==photo)return;
+          scanPoints.set(photo,points);
+          if(points.length)scanIssues.delete(photo);
+          else scanIssues.set(photo,'ring');
+          render('scan',true);
+        });
+        break;
+      }
       case 'dropPage':
         if(repairing||reading)break;
         scanHint='';scan.pages.splice(Number(x),1);
@@ -2283,7 +2305,9 @@
     root.oninput=e=>{
       if(page==='worksheet')worksheet.input(e.target);
       if(page==='mine')touched=true;
-      if(e.target.id==='scanInstruction'){scan.instruction=e.target.value;keepScan();}
+      if(e.target.id==='scanInstruction'){
+        scan.instruction=e.target.value;scanUI.noteChanged(e.target);keepScan();
+      }
       if(page==='add'&&draft?.material&&e.target.id.startsWith('mat')){
         const el=e.target,n=draft.material;
         if(el.id==='matTitle')n.title=el.value;
