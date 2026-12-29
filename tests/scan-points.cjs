@@ -180,12 +180,14 @@ async function mock(rows){
     };
     const confirm=async()=>{await el('#applyPoints').tap();await el('dialog[open]').waitFor({state:'hidden'});};
     const zero=async()=>assert.deepEqual(await p.evaluate(()=>calls),[],'nothing sent without confirmed points');
-    const review=async nos=>{
+    const review=async (nos,selected=nos.length)=>{
       await el('.checkScan').waitFor();
       assert.deepEqual(await el('.itemhead strong').allTextContents(),nos.map(n=>'第 '+n+' 題'));
       const state=await p.evaluate(async()=>(await Vault.note('scan')).items.map(q=>[q.doc.no,q.doc.stem]));
       assert.deepEqual(state,nos.map(n=>[String(n),rows[parseInt(n)-7][0]]));
-      await el('.answerReady').nth(nos.length-1).waitFor();
+      await el('.answerReady').nth(selected-1).waitFor();
+      assert.equal(await el('.item.on').count(),selected);
+      assert.equal(await el('.duplicateOff').count(),nos.length-selected);
     };
     const check=async (nos,manual,page=0,index=0)=>{
       const req=(await p.evaluate(()=>reads))[index],slots=nos.map((_,i)=>'r'+(i+1));
@@ -354,7 +356,10 @@ async function mock(rows){
     await noteRequest('全頁所有題目',0,10,1);assert.match(await title.innerText(),/最多加讀 10 題/);
     assert.deepEqual(await p.evaluate(()=>calls),['circled_questions','circled_questions']);
     await field.fill('第 1 到 10 題');await reply(ten,'many');await tap('read');
-    await el('.answerReady').nth(9).waitFor();await noteRequest('第 1 到 10 題',0,10,2);
+    // This ten-slot fixture repeats the same four stems under different numbers.
+    await el('.answerReady').nth(3).waitFor();await noteRequest('第 1 到 10 題',0,10,2);
+    assert.equal(await el('.duplicateOff').count(),6);
+    assert.equal(await p.evaluate(()=>calls.filter(x=>x==='answer').length),4);
     assert.deepEqual(await el('.itemhead strong').allTextContents(),ten.map(n=>'第 '+n+' 題'));await discard();
     console.log('PASS 10 additions accepted, 11 rejected even on truncation, model overflow asks to split, no solving on overflow');
 
@@ -368,7 +373,9 @@ async function mock(rows){
     console.log('PASS mixed upload sends only the circled page, retry uses only page 2, multi-select, scroll, zoom, undo');
 
     await p.evaluate(()=>window.perPage=[[8,10],[10]]);
-    await at(['normal','blank'],'也收第 10 題');await review([8,10,10]);
+    await at(['normal','blank'],'也收第 10 題');await review([8,10,10],2);
+    assert.equal(await el('.item').nth(2).locator('.duplicateNotice').count(),1);
+    assert.equal(await p.evaluate(()=>calls.filter(x=>x==='answer').length),2);
     const pages=await p.evaluate(()=>reads.map(r=>r.page));
     assert.deepEqual([...pages].sort(),[0,1]);
     for(const i of [0,1]){

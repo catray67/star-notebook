@@ -212,6 +212,20 @@
 .checkScan .itemhead{margin:-6px 0 9px;gap:6px}
 .checkScan .itemhead strong{font-size:18px;color:#15274b;padding:0;overflow-wrap:anywhere}
 .checkScan .itemhead .link{padding:7px 3px;gap:6px;flex:none;color:#463fa6;font-size:15px}
+.checkScan .duplicateNotice,.checkScan .maybeSaved{
+  margin:0 0 14px;color:#754515;background:#fff6e5;border:1px solid #f1d6a4;font-size:15px
+}
+.checkScan .maybeSaved{display:inline-block;padding:4px 12px;border-radius:20px;font-weight:700}
+.checkScan .duplicateNotice{padding:11px 12px;border-radius:14px;line-height:1.55}
+.checkScan .duplicateNotice strong{font-size:17px;color:#633b13}
+.checkScan .duplicateNotice p{margin-top:2px;color:#754515}
+.checkScan .duplicateNotice>div{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.checkScan .duplicateNotice .soft{
+  padding:8px 10px;min-height:44px;font-size:15px;background:white;color:#433d98;border:1px solid #cbc9eb
+}
+.checkScan .duplicateNotice .soft+.soft{color:#754515;border-color:#e0c38e}
+.checkScan .duplicateOff .typed{opacity:1}
+.checkScan .duplicateOff .actions.small .plain:last-child{margin-left:0}
 .checkScan .typed{font-size:18px;line-height:1.75}
 .checkScan .option{border:none;padding:3px 0;min-height:0;align-items:baseline;font-weight:500;border-radius:0;gap:9px}
 .checkScan .options{gap:4px;margin-top:12px}
@@ -282,6 +296,8 @@
 .ansHeading>svg{flex:none}
 .ansHeading>span{flex:1;min-width:6em;overflow-x:auto}
 .ansHeading strong{font-size:20px;margin-left:4px}
+.ansHeading .wideAnswer{flex:0 0 100%;min-width:0;margin:0;overflow-x:auto;text-wrap:pretty}
+.ansHeading .wideAnswer>span{display:inline-block;max-width:100%}
 .ansHeading small{font-size:14px;border-radius:20px;background:white;color:var(--answerInk);padding:3px 11px;flex:none}
 .scanAnswer .ansBody{font-size:17px;line-height:1.75;margin-top:9px;border-top:1px solid var(--answerLine);padding-top:9px}
 .ansBody h3{color:var(--answerInk);font-size:16px;margin:0 0 3px}
@@ -292,6 +308,71 @@
 .ansFoot .link{padding:6px;gap:6px;font-size:16px;color:var(--answerInk);font-weight:600}
 .ansFoot .link,.ansAside .soft{min-height:48px}
 .ansAside .soft{background:white;color:var(--answerInk);font-size:16px}
+.checkScan .option.scanMine{
+  padding:5px 10px 5px 6px;background:#efefff;border-radius:11px;align-items:center;color:#4237a0;
+  box-shadow:inset 0 0 0 1px #cac8f4
+}
+.checkScan .option.scanMine b{background:var(--accent);color:white}
+.scanAnswer .myScanNote{
+  padding:10px 12px;margin-top:12px;border-radius:10px;background:#fff;border-left:4px solid #a39be9
+}
+.myScanNote h3{color:#4e42a2;font-size:16px}
+.scanEdits{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.scanEdits .soft{
+  flex:1 0 auto;color:var(--answerInk);background:white;border:1px solid var(--answerLine);
+  font-size:15px;padding:8px 6px;gap:5px;min-height:44px;scroll-margin-bottom:165px
+}
+.scanEdits svg{width:16px}
+.scanEdits+.ansFoot{margin-top:4px}
+/* Only the center scrolls. The save and cancel controls stay above the
+   keyboard, using the same visual viewport as sign-in and report forms. */
+#panel.scanEditor[open]{
+  --room:var(--viewHeight,100dvh);--pad:18px;position:fixed;inset:auto 0 auto;
+  top:calc(var(--viewTop,0px) + var(--room)/2);transform:translateY(-50%);margin:0 auto;
+  display:flex;flex-direction:column;overflow:hidden;padding:0;width:min(520px,95%);
+  max-height:calc(var(--room) - 18px);border-radius:20px
+}
+.scanEditor .dialogtop{flex:none;margin:0;padding:8px 10px 8px var(--pad);border-bottom:1px solid var(--line)}
+.scanEditor .dialogtop h2{font-size:19px}
+.scanEditor .scanEditBody{min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px var(--pad);scroll-padding:10px}
+.scanEditor>.actions{
+  flex:none;margin:0;display:grid;grid-template-columns:1fr 1.6fr;
+  border-top:1px solid var(--line);padding:10px var(--pad) max(var(--safe),10px)
+}
+.scanEditor>.editError{padding:6px var(--pad);font-size:14px;color:#8a3813;background:#fff4e4}
+.scanEditor .answerField,.scanEditor .personalSolution .field{
+  display:grid;gap:6px;padding:0;margin:0;min-width:0;border:0;font-size:16px;font-weight:700
+}
+.scanEditor .answerField+.answerField{margin-top:14px}
+.scanEditor .answerField legend{margin:0 0 6px;padding:0}
+.scanEditor .answerField input[type=text],.scanEditor .personalSolution textarea{width:100%;font-weight:400;font-size:17px;line-height:1.6}
+.scanEditor .personalSolution textarea{margin:0 0 6px;min-height:86px;height:clamp(92px,calc(var(--room)*.28),205px);max-height:none}
+.scanEditor .answerPick{
+  display:flex;align-items:center;gap:10px;padding:9px 12px;min-height:45px;
+  border:1px solid #dbe1ef;border-radius:11px;font-weight:400;cursor:pointer
+}
+.scanEditor .answerPick:has(:checked){color:#413799;background:#f1f0ff;border-color:#8f89df}
+.scanEditor .answerPick b{color:#4b439c}
+.scanEditor .answerPick span{overflow-x:auto;min-width:0;overflow-wrap:anywhere}
+.scanEditor .answerPick input{flex:none;margin:0;min-height:20px;padding:0;height:20px;width:20px;accent-color:var(--accent)}
+.scanEditor .personalSolution .actions{justify-content:space-between;gap:5px;margin:8px 0}
+.scanEditor .personalSolution .actions button{min-height:44px;font-size:15px;padding:7px}
+.scanEditor .personalSolution details{border-top:1px solid var(--line);padding-top:6px}
+.scanEditor .personalSolution summary{font-weight:700;color:var(--accent);padding:8px 0}
+.scanEditor #explanationPreview{border-radius:12px;background:#f5f6fe;padding:12px}
+.scanEditor [data-a="deleteScanNote"]{color:#a13347}
+.scanEditor [data-a="resetScanAnswer"]{margin-bottom:7px}
+@media(max-width:375px),(max-height:600px){
+  #panel.scanEditor[open]{--pad:12px}
+  .scanEditor .dialogtop{padding-block:2px}
+  .scanEditor>.actions{padding-block:7px}
+  .scanEditor .dialogtop h2{font-size:18px}
+  .scanEditor .scanEditBody{padding-block:10px}
+}
+@media(max-width:389px){
+  .scanEdits .soft{font-size:14px;padding-inline:4px}
+  .scanEdits .soft svg{display:none}
+}
 @media(max-width:375px){
   .scanAnswer{padding:11px 12px}
   .ansHeading{gap:6px;font-size:16px}

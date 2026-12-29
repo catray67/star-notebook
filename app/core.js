@@ -127,6 +127,7 @@ const Core = (() => {
   function remove(s,id,day) {
     s.qs=s.qs.filter(q=>q.id!==id);
     s.history=s.history.filter(h=>h.id!==id);
+    for(const p of Object.values(s.papers||{}))p.ids=p.ids.map(x=>x===id?null:x);
     s.undo=null;
     refresh(s,day);
   }
@@ -199,11 +200,116 @@ const Core = (() => {
   }
   // Preserve the earned stage and next date in case the student opts back in.
   // Withdrawing from the queue is independent of passing a delayed recall.
+  function stopQuestion(q){
+    if(q.track!=='done')q.track='retired';
+  }
   function complete(s,d,q,retire,counts=true){
-    if(retire&&q.track!=='done')q.track='retired';
+    if(retire)stopQuestion(q);
     advance(s,d,counts);
     fill(s,d);
   }
+  // Printed sheets reference original questions by position. No answers,
+  // photos, or rendered documents are duplicated in the shared book.
+  const paperCode=k=>typeof k==='string'&&/^[A-F0-9]{12}$/.test(k);
+  const paperMarks=['','ok','stop','no','skip'];
+  const paperRight=m=>m==='ok'||m==='stop';
+  const paperAttempted=m=>paperRight(m)||m==='no';
+  const paperToday=(s,d,id)=>s.history.some(h=>h.paper&&h.day===d&&h.id===id);
+  function validPapers(s,ids){
+    const {papers={}}=s;
+    if(!papers||typeof papers!=='object'||Array.isArray(papers))return false;
+    for(const [k,p] of Object.entries(papers)){
+      if(!paperCode(k)||!p||!validDay(p.date)||!(p.done===''||validDay(p.done))||
+         !Number.isSafeInteger(p.at)||typeof p.answers!=='boolean'||!Array.isArray(p.ids)||!p.ids.length||
+         !p.ids.every(id=>id===null||ids.has(id)))return false;
+      if(p.done&&(!Number.isSafeInteger(p.earned)||p.earned<0||p.earned>p.ids.length*2))return false;
+      const valid=a=>Array.isArray(a)&&a.length===p.ids.length&&a.every(x=>paperMarks.includes(x));
+      if(!valid(p.marks)||p.draft!==undefined&&(!p.done||!valid(p.draft)))return false;
+    }
+    // Older clients can temporarily omit a sheet. Vault still validates
+    // the practice row; verify the relationship as soon as the sheet exists.
+    return s.history.every(h=>{
+      if(h.paper===undefined)return true;
+      if(!paperCode(h.paper))return false;
+      const p=papers[h.paper];
+      return p===undefined||p.done===h.day&&p.ids.includes(h.id);
+    });
+  }
+  function paperDates(s){
+    const dates=new Map();
+    for(const p of Object.values(s.papers||{}))if(p.done)p.ids.forEach((id,i)=>{
+      if(id&&paperAttempted(p.marks[i])&&p.done>(dates.get(id)||''))dates.set(id,p.done);
+    });
+    return dates;
+  }
+  function recordPaper(s,code,date,ids,answers){
+    if(s.papers?.[code])return;
+    if(!paperCode(code)||!validDay(date)||!ids.length||new Set(ids).size!==ids.length||
+       !ids.every(id=>byId(s,id)))throw Error('題目已變更，請重新預覽。');
+    (s.papers||={})[code]={date,at:Date.now(),ids:ids.slice(),answers,marks:ids.map(()=>''),done:''};
+  }
+  function markPaper(s,code,index,value){
+    const p=s.papers?.[code];
+    if(!p||!paperMarks.includes(value))throw Error('請重新打開試卷。');
+    const marks=p.done?(p.draft||=p.marks.slice()):p.marks;
+    p.ids.forEach((id,i)=>{
+      if(!id||index!==i&&index!==-1)return;
+      if(index===-1&&marks[i]==='stop')return;
+      marks[i]=value;
+    });
+  }
+  function finishPaper(s,code,d){
+    const p=s.papers?.[code],marks=p?.draft||p?.marks;
+    if(!p||p.ids.some((id,i)=>id&&!marks[i]))throw Error('請為每一題選「對」「錯」或「沒寫」。');
+    // Corrections are saved separately until confirmed. Only the first
+    // completion can affect the learning queue or grant materials.
+    if(p.done){
+      p.marks=marks;delete p.draft;
+      return {count:0,mat:0,revised:true};
+    }
+    p.done=d;
+    const seen=new Set(s.history.filter(h=>h.day===d).map(h=>h.id));
+    let count=0,mat=0;
+    p.ids.forEach((id,i)=>{
+      const q=id&&byId(s,id),mark=marks[i];
+      if(!q||!paperAttempted(mark))return;
+      const ok=paperRight(mark),stage=q.step,L=ladder(q);
+      if(!seen.has(id)&&q.last!==d){
+        seen.add(id);count++;
+        s.history.push({day:d,id,sub:q.sub,rate:ok?rates[0]:rates[2],stage,fresh:false,paper:code});
+        q.last=d;
+        if(ok){
+          mat+=2;
+          // A paper uses the original prompt. It cannot pass a new variant
+          // or the final mastery check, and early practice keeps its date.
+          if(q.track!=='retired'&&q.track!=='done'&&q.due<=d){
+            if(q.doc){
+              if(!stage)q.step=1;
+              q.due=plus(d,stage===0?L[1]:1);
+            }else{
+              q.step=Math.min(stage+1,L.length-1);
+              q.due=plus(d,L[q.step]);
+            }
+            if(q.track==='archive')q.track='wait';
+          }
+        }else{
+          q.misses++;
+          if(q.track==='done'||q.track==='archive')q.track='wait';
+          q.step=q.doc?Math.min(stage,L.length-1):0;
+          q.due=plus(d,1);
+        }
+      }
+      if(mark==='stop')stopQuestion(q);
+    });
+    // Deleting a question also removes its history. Keep the first award
+    // total on the sheet for a concurrent submission that arrives later.
+    p.earned=mat;
+    s.world.mat+=mat;
+    s.undo=null;
+    refresh(s,d);
+    return {count,mat,revised:false};
+  }
+  const papers={record:recordPaper,mark:markPaper,finish:finishPaper,dates:paperDates,valid:validPapers,right:paperRight};
   // One finished piece of work on a typed question.
   // solo means the first try was right, with no hint and no answer shown.
   function done(s,d,{ok,solo,retire=false}) {
@@ -211,6 +317,7 @@ const Core = (() => {
     if(!q||q.issue)throw Error('題目已變更，請重新開啟。');
     const out={id:q.id,ok,solo,stage,early:q.due>d&&q.track!=='done',mat:0,rp:0,beacon:false,fresh:false,lamp:false,long:false};
     s.undo=null;
+    if(paperToday(s,d,q.id))out.early=true;
     if(out.early||q.track==='done'||q.track==='retired'){
       complete(s,d,q,retire&&ok,false);
       return out;
@@ -260,7 +367,7 @@ const Core = (() => {
     if(!q||q.issue||!rates.includes(rate))throw Error('題目已變更，請重新開啟。');
     s.undo={day:d,q:copy(q),run:copy(s.run),daily:copy(s.daily??null),finished:s.finished,live:s.qs.filter(x=>x.track==='live').map(x=>x.id)};
     const stop=retire&&rate===rates[0];
-    if(q.track==='retired'||(early(q,d) && rate===rates[0])){
+    if(q.track==='retired'||paperToday(s,d,q.id)||(early(q,d) && rate===rates[0])){
       s.undo.early=q.track!=='retired';
       complete(s,d,q,stop,false);
       return q;
@@ -312,7 +419,7 @@ const Core = (() => {
     s.finished=u.finished;
     s.undo=null;
   }
-  return {materials,dueMaterials,readMaterial,explanation,explained,catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,inScope,examTime,isRest,
+  return {papers,materials,dueMaterials,readMaterial,explanation,explained,catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,inScope,examTime,isRest,
     ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,status,fill,refresh,save,answered,remove,dropPage,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;

@@ -123,7 +123,8 @@ const key='1'.repeat(32);
       Cloud.ai=async body=>{
        const {name,schema,content}=body;
        window.requests.push({name,fields:schema.$defs.question.required,slots:Object.keys(schema.properties),privateNames:content[0].text.includes('Book 1')||content[0].text.includes('Cells')});
-       const data=Object.fromEntries(['1','2','3'].map(no=>['r'+no,{main_no:no,sub_no:'',parent_circle:'',kind:'work',stem:'What is DNA?',options:[],figures:[],passage:'',corrected_answer:'',subject:no==='3'?'Français':'Biology',topic:no==='3'?'Grammaire':'DNA',keywords:['Science'],complete:true,confident:no!=='2'}]));
+       const stems=['What is DNA?','How does a cell divide?','Conjuguez le verbe être.'];
+       const data=Object.fromEntries(['1','2','3'].map(no=>['r'+no,{main_no:no,sub_no:'',parent_circle:'',kind:'work',stem:stems[no-1],options:[],figures:[],passage:'',corrected_answer:'',subject:no==='3'?'Français':'Biology',topic:no==='3'?'Grammaire':'DNA',keywords:['Science'],complete:true,confident:no!=='2'}]));
        const messages=[{type:'response.output_text.delta',delta:JSON.stringify(data)},{type:'response.completed',response:{}}];
        return new Response(messages.map(e=>'data: '+JSON.stringify(e)+'\n\n').join(''));
       };

@@ -1,12 +1,52 @@
 'use strict';
-// A worksheet is a temporary view. Only original prompts and approved answers
-// can enter this module. Never use a practice run or draw from the variant pool.
-function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
+// Use one plan for the live counts and the draw. Ties follow the subject list.
+const PaperDraw=(()=>{
+  function plan(list,subjects,n,equal=false){
+    const by=new Map(subjects.map(sub=>[sub,{sub,items:[],count:0}]));
+    for(const q of list)by.get(q.sub)?.items.push(q);
+    const groups=[...by.values()].filter(g=>g.items.length);
+    const total=groups.reduce((a,g)=>a+g.items.length,0);
+    n=Number.isSafeInteger(n)?Math.min(total,Math.max(0,n)):0;
+    if(!n)return groups;
+    if(equal){
+      while(n)for(const g of groups)if(n&&g.count<g.items.length){g.count++;n--;}
+      return groups;
+    }
+    // Integer remainders keep exact ties stable. Enforce the minimum only
+    // when necessary, without skewing the quotas of small subjects.
+    const min=Number(n>=groups.length);
+    let left=n;
+    for(const g of groups){
+      g.count=Math.max(min,Math.floor(n*g.items.length/total));
+      left-=g.count;
+    }
+    const gap=g=>n*g.items.length-total*g.count;
+    while(left){
+      const sign=Math.sign(left);
+      const candidates=groups.filter(g=>sign>0?g.count<g.items.length:g.count>min);
+      const next=candidates.reduce((a,b)=>sign*gap(b)>sign*gap(a)?b:a);
+      next.count+=sign;
+      left-=sign;
+    }
+    return groups;
+  }
+  function draw(groups,shuffle){
+    const priority=(a,b)=>Number(a.track==='done')-Number(b.track==='done')||(b.misses||0)-(a.misses||0);
+    return shuffle(groups.flatMap(g=>shuffle(g.items).sort(priority).slice(0,g.count)));
+  }
+  return {plan,draw};
+})();
+if(typeof module!=='undefined')module.exports=PaperDraw;
+// Only original prompts and approved answers enter a worksheet.
+function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed,pictures,solution,get,today,change,msg}){
   const {icon}=Art;
   const printer='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 8V3h12v5M6 18H3V8h18v10h-3M6 14h12v7H6zM16 11h2"/></svg>';
   const entry=()=>btn('paper',printer+'<span>錯題試卷</span><small>A4 列印 / PDF</small>'+icon('right',16),'paperEntry');
   let names={},skipped=0,pool=[],subjects=[],chosen=new Set(),selected=new Set(),order=[];
-  let mode='pick',amount,answers,limit,resize,serial,compact=true;
+  let mode='pick',amount,answers,limit,resize,serial,compact=true,equal=false;
+  let screen='choose',active='',ticket=null,sourceSubject,sourceFilter;
+  const inRecords=()=>screen!=='choose';
+  const P=Core.papers;
   const shuffled=arr=>{
     const a=arr.slice();
     for(let i=a.length-1;i>0;i--){
@@ -18,33 +58,22 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
   function eligible(){
     return pool.filter(q=>chosen.has(q.sub)&&(mode==='pick'||q.track!=='retired'));
   }
-  function mix(list,n){
-    // Random order within and between subjects. Give each subject a turn
-    // before repeating one, then fill any remaining seats from larger pools.
-    let groups=subjects.map(k=>shuffled(list.filter(q=>q.sub===k))).filter(g=>g.length);
-    const picked=[];
-    while(groups.length&&picked.length<n){
-      for(const g of shuffled(groups)){
-        if(picked.length===n)break;
-        picked.push(g.pop());
-      }
-      groups=groups.filter(g=>g.length);
-    }
-    return picked;
-  }
+  const plan=()=>PaperDraw.plan(eligible(),subjects,number(),equal);
   function begin(s,subject,filter){
     names=s.settings.subjectMap||{};
     clear();
+    sourceSubject=subject;sourceFilter=filter;
     const scope=filter?s.qs.filter(filter):s.qs;
     pool=scope.filter(q=>!q.issue).reverse();
     skipped=scope.length-pool.length;
     subjects=Core.catalog.keys(s.settings).filter(k=>pool.some(q=>q.sub===k));
     chosen=new Set(subjects.includes(subject)?[subject]:subjects);
-    mode='pick';limit=30;amount=Math.min(10,eligible().length)||1;answers=false;compact=true;
+    mode='pick';limit=30;amount=Math.min(10,eligible().length)||1;answers=false;compact=true;equal=false;
     render('worksheet');
   }
   function clear(){
     resize?.disconnect();resize=null;
+    screen='choose';active='';ticket=null;
     order=[];pool=[];selected.clear();chosen.clear();
   }
   const row=q=>{
@@ -66,20 +95,73 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
       ${preview?'':'<small>'+hint+'</small>'}
     </div>`;
   }
+  const labels={ok:'對',stop:'對',no:'錯',skip:'沒寫'};
+  const summary=p=>{
+    const list=p.marks.filter((_,i)=>p.ids[i]);
+    return `答對 ${list.filter(P.right).length}　答錯 ${list.filter(m=>m==='no').length}　沒寫 ${list.filter(m=>m==='skip').length}`;
+  };
+  function library(s){
+    const files=Object.entries(s.papers||{}).sort(([,a],[,b])=>b.date.localeCompare(a.date)||b.at-a.at);
+    return `<div class="paperHead">${btn('paperNew','返回選題','link','back')}<span>共 ${files.length} 份</span></div>
+      <h1>我的試卷</h1><p class="paperLead">按照紙上的日期和編號找試卷。點進去就能批改或重新列印。</p>
+      ${files.length?`<div class="paperFiles">${files.map(([k,p])=>{
+        const n=p.marks.filter((m,i)=>m&&p.ids[i]).length;
+        const status=p.draft?'修改中':p.done?'已批改':n?'批改中':'還沒批改';
+        return btn('paperOpen:'+k,`<span><strong>${p.date} · ${p.ids.length} 題</strong>
+          <small>編號 ${k}</small><small>${p.done?summary(p):n?'已存 '+n+' 題':'開始批改'}</small></span>
+          <b class="${p.done?'graded':''}">${status}</b>${icon('right',17)}`,'paperFile');
+      }).join('')}</div>`:`<div class="card blank">${printer}<p>列印或儲存 PDF 後，試卷就會出現在這裡。</p>${btn('paperNew','製作試卷','primary')}</div>`}`;
+  }
+  function grading(s,p){
+    const marks=p.draft||p.marks,edit=!p.done||!!p.draft;
+    const items=p.ids.map(id=>Core.byId(s,id)),total=items.filter(Boolean).length;
+    const count=items.filter((q,i)=>q&&marks[i]).length;
+    const row=(q,i)=>{
+      const no=String(i+1).padStart(2,'0'),m=marks[i],right=P.right(m);
+      if(!q)return `<div class="card gradeItem gone"><b>${no}</b> 題目已刪除</div>`;
+      const answer=q.issue?'<p class="paperNotice">答案待確認</p>':`<details class="answerDetails" id="key-${i}"><summary>看答案</summary>${solution(q)}</details>`;
+      const controls=['ok','no','skip'].map(v=>btn('paperGrade:'+i+':'+v,labels[v],'mark-'+v,'',
+        'aria-pressed="'+(v==='ok'?right:m===v)+'"')).join('');
+      return `<section class="card gradeItem"><div class="gradeHead"><strong>${no}</strong>${chip(q)}
+          ${!edit?`<b class="mark-${right?'ok':m}">${labels[m]||''}</b>`:''}</div>
+        ${q.doc?typed(q.doc,q.imgs):pictures(q)}${answer}
+        ${edit?`<div class="gradeChoices" role="group" aria-label="第 ${i+1} 題">${controls}</div>`:''}
+        ${edit&&right&&!p.done&&q.track!=='retired'&&q.track!=='done'?btn('paperGrade:'+i+':'+(m==='stop'?'ok':'stop'),
+          `<span aria-hidden="true">${m==='stop'?icon('check',16):''}</span>我確定會了，不用再出`,'gradeStop','','role="checkbox" aria-checked="'+(m==='stop')+'"'):''}
+        ${!edit&&q.track==='retired'?'<small class="paperDate">已停止出題</small>':''}</section>`;
+    };
+    return `<div class="paperHead">${btn('paperFiles','我的試卷','link','back')}<span>${p.date}</span></div>
+      <div class="sectionline paperHeading"><h1>${edit?p.done?'修改批改':'批改試卷':'批改結果'}</h1>${btn('paperRedo','重新列印','soft')}</div>
+      <p class="paperCode">編號 ${active}　·　共 ${items.length} 題</p>
+      ${p.done?`<div class="gradeResult"><strong>${summary(p)}</strong><small>${p.done} 已完成批改。修改只更正卷面紀錄，不會重算進度和建材。</small></div>`:
+        '<p class="paperLead">每題自動存好，可隨時離開。按「完成批改」才會更新練習紀錄。同一天同一題只算一次。</p>'}
+      <div class="gradeTools">${edit?btn('paperGrade:-1:ok','全部答對','soft','check',total?'':'disabled')+(p.done?btn('paperCancel','取消修改','link'):''):
+        btn('paperCorrect','修改批改','soft','edit')}</div>
+      ${items.map(row).join('')}
+      ${edit?`<div class="paperFoot gradeFoot"><span role="status">已存 ${count} / ${total} 題</span>
+        ${btn('paperFinish',p.done?'儲存修改':'完成批改','primary','check',count===total?'':'disabled')}</div>`:''}`;
+  }
   function choice(s){
+    if(inRecords())return screen==='grade'&&s.papers?.[active]?grading(s,s.papers[active]):library(s);
     const picking=mode==='pick';
     const list=eligible();
     const manual=btn('paperMode:pick','自己勾選','','','aria-pressed="'+picking+'"');
     const random=btn('paperMode:mix','隨機抽題','','','aria-pressed="'+!picking+'"');
     const header=`<div class="paperHead">${btn('paperBack','錯題本','link','back')}<span>A4 直式雙欄</span></div>
-      <h1>錯題試卷</h1><p class="paperLead">只用已存的原題。組卷不會改變複習進度。</p>`;
+      <div class="sectionline paperHeading"><h1>錯題試卷</h1>${btn('paperFiles','我的試卷','soft','book')}</div>
+      <p class="paperLead">只用已存的原題。組卷不會改變複習進度。</p>`;
     if(!pool.length)return header+`<div class="card blank">${icon('book',30)}<p>等題目和答案確認好，就能製作試卷。</p>${btn('paperBack','回錯題本','primary')}</div>`;
     return header+`<div class="paperTabs" role="group" aria-label="選題方式">${manual}${random}</div>
       <section class="paperSettings card">
         <div class="sectionline"><h2>科目 <small>可混合</small></h2>${btn('paperSubjects',chosen.size===subjects.length?'清除科目':'全選科目','link')}</div>
         <div class="subjectChecks">${subjects.map(k=>`<button type="button" data-a="paperSubject:${k}" aria-pressed="${chosen.has(k)}">${chosen.has(k)?icon('check',16):''}${esc(names[k]||k)}</button>`).join('')}</div>
         ${picking?'':`<label class="paperCount">想抽幾題？ <input type="number" inputmode="numeric" id="paperCount" min="1" step="1" value="${amount}" aria-describedby="drawNote"> 題</label>
-          <p id="drawNote">各科輪流抽，不重複。最多可抽 ${list.length} 題。已停止出題的題目只能自己勾選。</p>`}
+          <div class="paperTabs drawMode" role="group" aria-label="各科題數">
+            ${btn('paperRatio:ratio','依錯題比例','','','aria-pressed="'+!equal+'"')}
+            ${btn('paperRatio:equal','各科平均','','','aria-pressed="'+equal+'"')}
+          </div>
+          <div id="paperDistribution" role="status"></div>
+          <p id="drawNote">最多可抽 ${list.length} 題。優先抽還沒學會、錯較多次的題目，同樣程度隨機抽，不重複。已停止出題的題目只能自己勾選。</p>`}
         ${layoutOptions()}
         <label class="keyCheck"><input id="paperKey" type="checkbox" ${answers?'checked':''}><span>另附答案頁<small>答案和解析從新的一頁開始</small></span></label>
       </section>
@@ -93,9 +175,13 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
   const number=()=>mode==='pick'?selected.size:
     Number.isSafeInteger(amount)&&amount>0?Math.min(amount,eligible().length):0;
   function refresh(){
+    if(inRecords())return;
     const foot=document.querySelector('.paperFoot');
     if(!foot)return;
     const n=number();
+    const preview=document.getElementById('paperDistribution');
+    if(preview)preview.innerHTML=n?`<strong>預計抽 ${n} 題</strong>`+
+      plan().map(g=>`<span>${esc(names[g.sub]||g.sub)} <b>${g.count}</b> 題</span>`).join(''):'';
     foot.querySelector('button').disabled=!n;
     foot.querySelector('span').textContent=mode==='pick'?'已選 '+n+' 題':!n?'請選科目並填入正整數':amount>n?'題數不足，改抽 '+n+' 題':'隨機抽 '+n+' 題';
     const all= document.querySelector('[data-a="paperAll"]');
@@ -110,10 +196,43 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
     if(el.id==='paperCount')amount=el.value===''?'':el.valueAsNumber;
     refresh();
   }
-  function action(a,x){
+  async function action(a,x,y){
     switch(a){
       case 'paperBack':return render('book');
+      case 'paperNew':return begin(get(),sourceSubject,sourceFilter);
+      case 'paperFiles':
+        screen='list';active='';return render('worksheet');
+      case 'paperOpen':
+        if(!get().papers?.[x])return;
+        screen='grade';active=x;return render('worksheet');
+      case 'paperRedo':{
+        const p=get().papers?.[active];
+        if(!p)return;
+        order=p.ids.map(id=>Core.byId(get(),id)||{deleted:true,imgs:[],answers:[]});
+        answers=p.answers;compact=false;
+        return render('proof');
+      }
+      case 'paperCorrect':
+        await change(s=>{const p=s.papers[active];p.draft=p.marks.slice();});
+        return render('worksheet',true);
+      case 'paperCancel':
+        await change(s=>{delete s.papers[active].draft;});
+        return render('worksheet',true);
+      case 'paperGrade':{
+        const open=[...document.querySelectorAll('.gradeItem details[open]')].map(e=>e.id);
+        await change(s=>P.mark(s,active,Number(x),y));
+        render('worksheet',true);
+        for(const id of open){const el=document.getElementById(id);if(el)el.open=true;}
+        return;
+      }
+      case 'paperFinish':{
+        const result=await change(s=>P.finish(s,active,today()));
+        render('worksheet');
+        msg(result.revised?'已儲存修改，進度和建材不重複計算。':`已完成批改，新增 ${result.count} 次練習、${result.mat} 份建材。`);
+        return;
+      }
       case 'paperMode':mode=x;break;
+      case 'paperRatio':equal=x==='equal';break;
       case 'paperLayout':{
         const next=x==='auto';
         if(compact===next)return;
@@ -148,28 +267,36 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
       case 'paperProof':{
         if(!number())return;
         const poolNow=eligible(),last=order;
-        order=mode==='pick'?poolNow.filter(q=>selected.has(q.id)):mix(poolNow,number());
+        order=mode==='pick'?poolNow.filter(q=>selected.has(q.id)):PaperDraw.draw(plan(),shuffled);
         if(mode==='mix'&&document.querySelector('.proofPage')&&order.every((q,i)=>q===last[i])){
           if(order.length>1)order.push(order.shift());
-          else if(poolNow.length>1)order=[poolNow.find(q=>q!==last[0])];
         }
         return render('proof');
       }
-      case 'paperPrint':return window.print();
-      case 'paperPDF':return savePDF();
+      case 'paperPrint':case 'paperPDF':{
+        if(!ticket||!document.querySelector('.paperStack[aria-busy="false"]'))return;
+        if(!get().papers?.[ticket.code]&&ticket.date!==today())stamp(document.querySelector('.paperStack'),ticket.ids);
+        const {code,date,ids}=ticket;
+        if(!get().papers?.[code])await change(s=>P.record(s,code,date,ids,answers));
+        const link=document.querySelector('.proofRecords');
+        if(link)link.hidden=false;
+        if(a==='paperPrint')return window.print();
+        return savePDF();
+      }
       default:return;
     }
-    render('worksheet',a==='paperMore'||a==='paperSubject'||a==='paperSubjects');
+    render('worksheet',a==='paperMore'||a==='paperSubject'||a==='paperSubjects'||a==='paperRatio');
   }
   function proof(){
-    const count=new Set(order.map(q=>q.sub)).size;
-    return `<div class="paperHead">${btn('paperEdit','返回選題','link','back')}<span>A4 直式雙欄</span></div>
+    const count=new Set(order.filter(q=>!q.deleted).map(q=>q.sub)).size;
+    return `<div class="paperHead">${active?btn('paperOpen:'+active,'返回批改','link','back'):btn('paperEdit','返回選題','link','back')}<span>A4 直式雙欄</span></div>
       <h1>試卷預覽</h1>
-      ${layoutOptions(true)}
+      ${active?'':layoutOptions(true)}
       <div class="paperLead" id="paperInfo" role="status">正在排版…</div>
       <div class="proofActions">
-        ${order.length>1?btn('paperShuffle','打亂順序','soft','rotate'):''}
-        ${mode==='mix'?btn('paperProof','重新抽題','soft','book'):''}
+        ${!active&&order.length>1?btn('paperShuffle','打亂順序','soft','rotate'):''}
+        ${!active&&mode==='mix'?btn('paperProof','重新抽題','soft','book'):''}
+        ${btn('paperFiles','我的試卷','soft proofRecords','book','hidden')}
       </div>
       <div class="printTip">共 ${count} 科 ${order.length} 題。${answers?'答案另起一頁。':'只印題目。'}${order.some(q=>q.imgs.length||answers&&q.answers.length)?'照片會照原樣印出，請先檢查有沒有筆記或個人資料。':''}</div>
       <div class="paperStack" aria-busy="true"></div>
@@ -180,6 +307,8 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
   }
   const photo=id=>`<img class="printPhoto" data-src="${esc(id)}" alt="試題圖片">`;
   function question(q,i,key){
+    if(q.deleted||q.issue)return `<section class="paperItem"><div class="paperNumber"><strong>${String(i+1).padStart(2,'0')}</strong></div>
+      <div class="paperContent"><p>${q.deleted?'題目已刪除':'題目待確認'}</p></div></section>`;
     const doc=q.doc;
     const body=key?(doc?rich(Core.explained(q)):`<p class="plainKey">${esc(Core.explained(q))}</p>`)+q.answers.map(photo).join(''):
       (doc?(doc.passage?`<div class="readingText">${rich(doc.passage)}</div>`:'')+rich(doc.stem):'')+
@@ -273,7 +402,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
     let winner=document.createElement('div');stack.append(winner);
     const base=paginate(winner,items,wide,optimize?originals:null);
     host.remove();
-    let total=base.length;
+    let total=base.length,printed=order;
     if(optimize){
       const capacity=base[0].querySelector('.paperBody').getBoundingClientRect().height;
       const tried=new Set([order.map((_,i)=>i).join(',')]);
@@ -300,7 +429,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
           stack.append(stage);
           const count=paginate(stage,nodes,full).length;
           if(count<total||(reunite&&count===total)){
-            winner.remove();winner=stage;total=count;
+            winner.remove();winner=stage;total=count;printed=ids.map(i=>order[i]);
           }else stage.remove();
         }catch{
           // A layout that cannot fit is discarded. Keep the verified pages.
@@ -309,10 +438,10 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
       }
     }
     stack.replaceChildren(...winner.children);
-    return {total,saved:base.length-total};
+    return {total,saved:base.length-total,ids:printed.map(q=>q.id??null)};
   }
   function paginate(stack,items,wide,originals){
-    const pages=[],subjects=[...new Set(order.map(q=>q.sub))].map(k=>esc(names[k]||k)).join('、');
+    const pages=[],subjects=[...new Set(order.filter(q=>!q.deleted).map(q=>q.sub))].map(k=>esc(names[k]||k)).join('、');
     let body,key,row,column;
     function create(){
       const leaf=document.createElement('div');leaf.className='paperLeaf';
@@ -465,11 +594,28 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
     });
     return pages;
   }
-  async function layout(stack,day){
+  function stamp(stack,ids){
+    // Bind the page headers and the download to the final paper order.
+    const saved=get().papers||{},day=today();
+    let code=active||Object.keys(saved).find(k=>{
+      const p=saved[k];
+      return p.date===day&&p.ids.length===ids.length&&p.ids.every((id,i)=>id===ids[i]);
+    });
+    if(!code){
+      do{code=Core.harbor.uid().slice(0,12).toUpperCase();}while(saved[code]);
+    }
+    const date=saved[code]?.date||day;
+    ticket={code,date,ids};serial=date+' · '+code;
+    for(const el of stack.querySelectorAll('.folioTop span')){
+      el.textContent=el.textContent.split('　/　')[0]+'　/　'+date+'　編號 '+code;
+    }
+    document.querySelector('.proofRecords').hidden=!saved[code];
+  }
+  async function layout(stack){
     const info=document.getElementById('paperInfo');
     const host=document.createElement('div');
     host.className='paperLeaf paperSource';
-    serial=day.replaceAll('-','')+' · '+String(Math.floor(Math.random()*9000)+1000);
+    ticket=null;serial='';
     const measure=band();host.append(measure);
     measure.firstElementChild.innerHTML=order.map((q,i)=>question(q,i,false)).join('')+
       (answers?order.map((q,i)=>question(q,i,true)).join(''):'');
@@ -483,6 +629,8 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
       if(!stack.isConnected)return;
       const result=await arrange(stack,host);
       if(!stack.isConnected)return;
+      // The optimizer may change order after measuring the printed columns.
+      stamp(stack,result.ids);
       function scale(){
         if(!stack.isConnected)return;
         const factor=Math.min(1,stack.clientWidth/(210*96/25.4));
@@ -498,10 +646,10 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
       info.textContent=e.message==='image'?'照片還沒載入完整。請確認照片能打開，再重新預覽。':'有內容無法完整放進 A4。請返回檢查太寬的公式或表格。';
     }
   }
-  function mount(page,day){
+  function mount(page){
     resize?.disconnect();resize=null;
     if(page==='worksheet')refresh();
-    if(page==='proof')layout(document.querySelector('.paperStack'),day);
+    if(page==='proof')layout(document.querySelector('.paperStack'));
   }
   async function savePDF(){
     const stack=document.querySelector('.paperStack');
@@ -519,5 +667,5 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages}){
       if(stack.isConnected)window.print();
     }
   }
-  return {entry,begin,clear,choice,proof,action,input,mount};
+  return {entry,begin,clear,choice,proof,action,input,mount,inRecords};
 }

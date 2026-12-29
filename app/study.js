@@ -54,10 +54,10 @@ function createStudy({btn,esc,icon,image,heading,photosUI,rich}){
       <div class="pictures">${n.imgs.map(id=>image(id,'資料照片')).join('')}</div></section>
       ${now?`<div class="savebar studyBar">${btn('laterMaterial','明天再看','soft')}${btn('readMaterial',due.length>1?'看過了，下一份':'看過了','primary','check')}</div>`:''}`;
   }
-  const explanation=(q)=>`<section class="personalSolution"><label class="field">我的解析
-    <textarea rows="9" maxlength="30000" id="myExplanation" placeholder="加上自己的步驟，或刪掉不需要的內容">${esc(Core.explanation(q))}</textarea></label>
-    <p class="fine">可以全部刪除。答案、進度和變化題都會保留，不會重新請 AI 解題。</p>
-    <div class="actions">${btn('moreExplanation','新增一段','soft','add')}${btn('resetExplanation','還原原始解析','link','undo')}</div>
+  const explanation=(q,{scan=false,note=false}={})=>`<section class="personalSolution"><label class="field">${note?'我的補充':scan?'解析':'我的解析'}
+    <textarea rows="9" maxlength="30000" id="myExplanation" placeholder="${note?'寫下你的想法或解題步驟':'加上自己的步驟，或刪掉不需要的內容'}">${esc(Core.explanation(q))}</textarea></label>
+    <p class="fine">${note?'補充會接在解析後面。清空再存好就能刪除。':scan?'只改解析會保留原本的答案和核對狀態。':'可以全部刪除。答案、進度和變化題都會保留，不會重新請 AI 解題。'}</p>
+    <div class="actions">${btn('moreExplanation','新增一段','soft','add')}${note?'':btn('resetExplanation',scan?'還原 AI 解析':'還原原始解析','link','undo')}</div>
     <details><summary>預覽解析</summary><div class="typed" id="explanationPreview">${rich(Core.explanation(q))}</div></details></section>`;
   return {editor,detail,entry,summary,reminder,library,explanation};
 }
