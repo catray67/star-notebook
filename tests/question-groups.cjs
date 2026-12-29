@@ -3,7 +3,7 @@
 // Several circled parts of one question become one question with one picture.
 // The page is drawn below. Only Cloud.ai is replaced. APP_DIR tests another copy.
 const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
-const {chromium}=require('playwright');
+const {chromium,webkit}=require('playwright');
 const root=path.resolve(process.env.APP_DIR||path.join(__dirname,'..')),output=process.argv[2];
 const site='http://127.0.0.1:8791/',day='2026-12-29';
 const handler=fs.readFileSync(path.join(root,'cloud/functions/ai/index.ts'),'utf8');
@@ -42,8 +42,9 @@ async function mock(){
       const one=text.includes('甲班比乙班多幾公斤'),two=text.includes('丙班比（1）的答案多幾公斤');
       const answer=one&&two&&text.includes('這是同一題的幾個小題')?'（1）6 公斤　（2）18 公斤':two?one?'18 公斤':'條件不足':one?'6 公斤':'丙班';
       const ok=answer!=='條件不足',problem=ok?'':'缺少第 1 小題';
-      data=name==='answer'?{answer,explanation:'（1）看圖相減。\n（2）用第 1 小題的 6 公斤再算。',solvable:ok,problem}:
+      data=name==='answer'?{answer,explanation:one&&two&&text.includes('這是同一題的幾個小題')?'（1）看圖相減。\n（2）用第 1 小題的 6 公斤再算。':'看圖計算。',solvable:ok,problem}:
         {my_answer:answer,same:ok,solvable:ok,problem,card:null};
+      Object.assign(data,window.overrides[name]);
     }
     return new Response([{type:'response.output_text.delta',delta:JSON.stringify(data)},{type:'response.completed',response:{}}]
       .map(e=>'data: '+JSON.stringify(e)+'\n\n').join(''));
@@ -57,10 +58,12 @@ const first=(more={})=>q('12','1','甲班比乙班多幾公斤？',{passage:shar
 const second=(more={})=>q('12','2','丙班比（1）的答案多幾公斤？',{passage:shared+' ',figures:[{x1:206,y1:176,x2:795,y2:446}],...more});
 (async()=>{
   if(output)fs.mkdirSync(output,{recursive:true});
-  const browser=await chromium.launch({channel:'chrome',headless:true}),errors=[];
+  const browser=process.env.WEBKIT==='1'?null:await chromium.launch({channel:'chrome',headless:true}),errors=[];
   const results=[];
-  async function run(name,on,reply,test,note=''){
-    const c=await browser.newContext({hasTouch:true,isMobile:true,viewport:{width:390,height:844},deviceScaleFactor:2,serviceWorkers:'block',reducedMotion:'reduce'});
+  async function run(name,on,reply,test,note='',overrides={}){
+    const options={hasTouch:true,isMobile:true,viewport:{width:390,height:844},deviceScaleFactor:2,serviceWorkers:'block',reducedMotion:'reduce'};
+    // Windows WebKit needs a disposable disk-backed profile for IndexedDB blobs.
+    const c=browser?await browser.newContext(options):await webkit.launchPersistentContext('',{...options,headless:true});
     try{
       await c.route(/^https?:/,r=>{
         const u=r.request().url(),f=path.resolve(root,decodeURIComponent(new URL(u).pathname.slice(1))||'index.html');
@@ -72,7 +75,7 @@ const second=(more={})=>q('12','2','丙班比（1）的答案多幾公斤？',{p
       await p.goto(site);await p.locator('.skip').click();
       await p.locator('nav [data-a="go:add"]').first().waitFor();
       await p.exposeFunction('validateRead',body=>!!checked(body));
-      await p.evaluate(mock);await p.evaluate(r=>window.reply=r,reply);
+      await p.evaluate(mock);await p.evaluate(arg=>Object.assign(window,arg),{reply,overrides});
       await p.locator('nav [data-a="go:add"]:visible').first().click();
       if(note)await p.locator('#scanInstruction').fill(note);
       await p.locator('#pages').setInputFiles({name:'page.png',mimeType:'image/png',buffer:Buffer.from(await p.evaluate(draw,on.map(i=>rings[i])),'base64')});
@@ -148,7 +151,34 @@ const second=(more={})=>q('12','2','丙班比（1）的答案多幾公斤？',{p
     await run('13-numbered-statements',[0],[q('12','','哪些正確？\n（1）甲班最多\n（2）丙班最多')],(v)=>{
       assert.doesNotMatch(v.asked.find(a=>a.name==='answer').text,/這是同一題的幾個小題/);
     });
+    await run('14-only-one-no-number',[0,1,2],[q('12','',shared),first(),second()],(v,s)=>{
+      assert.deepEqual(v.titles,['第 12（1） 題']);assert.equal(s.qs.length,1);
+      assert.equal(s.qs[0].doc.stem,first().stem);
+      assert.doesNotMatch(v.asked.find(a=>a.name==='answer').text,/丙班比/);
+    },'只收（1）');
+    const uncertain=(v,s)=>{
+      assert.equal(s.qs.length,1);assert.equal(s.qs[0].issue,'答案要確認');
+    };
+    // Even a positive "same" is insufficient when a part is absent or contradictory.
+    const full='（1）6 公斤　（2）18 公斤';
+    await run('15-missing-answer',[1,2],[first(),second()],uncertain,'',{
+      answer:{answer:'（1）6 公斤'},check:{my_answer:full,same:true}});
+    await run('16-missing-check',[1,2],[first(),second()],uncertain,'',{
+      check:{my_answer:'（1）6 公斤',same:true}});
+    await run('17-wrong-second',[1,2],[first(),second()],uncertain,'',{
+      check:{my_answer:'（1）6 公斤　（2）19 公斤',same:true}});
+    await run('18-missing-explanation',[1,2],[first(),second()],uncertain,'',{
+      answer:{explanation:'（1）看圖相減。'},check:{my_answer:full,same:true}});
+    await run('19-group-and-neighbor',[0,1,2,3],[null,first({main_no:'36',parent_circle:'r1'}),second({main_no:'36',parent_circle:'r1'}),
+      q('37','','哪一班最多？',{figures:[chart]})],(v,s)=>{
+      assert.deepEqual(v.titles,['第 36 題','第 37 題']);assert.equal(s.photos,2);
+      assert.deepEqual(s.qs[0].imgs,s.qs[1].imgs);assert.equal(s.qs[0].doc.passage,shared);
+      assert.deepEqual(s.qs.map(x=>x.issue),['','']);assert.equal(s.qs[0].imgs.length,1);
+      assert.deepEqual(v.asked.filter(a=>a.name==='answer').map(x=>x.images),[1,1]);
+    });
+    await run('20-recheck-does-not-waive-missing-part',[1,2],[first(),second()],uncertain,'',{
+      check:{my_answer:'（2）18 公斤',same:false},same:{same:true}});
     assert.deepEqual(errors,[]);
     if(!process.env.REPORT)console.log('PASS all '+results.length+' cases, no page errors or external requests');
-  }finally{await browser.close();}
+  }finally{await browser?.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
