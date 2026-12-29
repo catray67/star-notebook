@@ -1,9 +1,10 @@
 'use strict';
-// Synthetic notebook only. LEGACY points to a clean v4.11.8 checkout.
+// Synthetic notebook only. LEGACY can point to a clean previous checkout.
 // Serve the old and new releases under the same Pages prefix with an actual SW.
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const http=require('node:http'),path=require('node:path'),fs=require('node:fs');
 const release=path.resolve(__dirname,'..'),prefix='/star-notebook/';
+const versionAt=dir=>fs.readFileSync(path.join(dir,'app/version.js'),'utf8').match(/APP_VERSION\s*=\s*['"]([^'"]+)['"]/)[1];
 let root=process.env.LEGACY?path.resolve(process.env.LEGACY):release;
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.mp3':'audio/mpeg','.png':'image/png','.woff2':'font/woff2','.webp':'image/webp','.webmanifest':'application/manifest+json'};
 const errors=[],requests=new Set();
@@ -64,7 +65,7 @@ const server=http.createServer((req,res)=>{
     return {qs:s.qs,history:s.history,settings:s.settings,world:s.world};
   });
   if(root!==release){
-   assert.equal(await p.evaluate(()=>APP_VERSION),'4.11.8');
+   assert.equal(await p.evaluate(()=>APP_VERSION),versionAt(root));
    root=release;
    await p.evaluate(async()=>{
     const active=new Promise(ok=>navigator.serviceWorker.addEventListener('controllerchange',()=>ok(),{once:true}));
@@ -73,7 +74,7 @@ const server=http.createServer((req,res)=>{
    await p.waitForFunction(()=>navigator.serviceWorker.controller.state==='activated');
   }
   await p.reload();await p.locator('.hero').waitFor();
-  assert.equal(await p.evaluate(()=>APP_VERSION),'4.12.0');
+  assert.equal(await p.evaluate(()=>APP_VERSION),versionAt(release));
   const compare=s=>{
     for(const k of ['history','qs','settings'])assert.deepEqual(JSON.parse(JSON.stringify(s[k])),JSON.parse(JSON.stringify(prior[k])));
     for(const k of ['own','bank','trial','runs','trips','home','best','used','xp'])assert.deepEqual(s.world[k],prior.world[k]);
