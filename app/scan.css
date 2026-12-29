@@ -62,7 +62,8 @@
 .privacyCheck{display:flex;align-items:flex-start;gap:9px;margin:12px 3px 16px}
 .privacyCheck svg{margin-top:3px;color:#515f81}
 .privacyCheck p{color:#485673;font-size:15px;line-height:1.65;text-wrap:pretty}
-.scanFlow .scanInstructions{padding:var(--edge)}
+.scanFlow .scanInstructions{padding:var(--edge);margin:12px 0}
+.prepareScan.hasNote :is(.noPoints,.ringIssue){display:none}
 .scanFlow .scanInstructions textarea{background:#fbfcff}
 .scanFlow .manualSave,.discardBatch{text-align:center;margin-top:8px}
 .moreShots summary{display:list-item;cursor:pointer;padding:11px 4px;min-height:44px;font-size:15px;color:#485673}
@@ -83,6 +84,49 @@
 .noticeInfo p,.retryStrip p,.partialText{color:#774925;font-size:15px;line-height:1.55;text-wrap:pretty}
 .noticeInfo .markSample{width:84px;flex:none;font-size:17px;background:white;color:#172745;border-color:#f6d7b0;padding:15px 0}
 .scanNotice button{margin-top:8px}
+.pickNumbers,.numberPicker .pointTools,.numberPicker .pointFoot{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.pickNumbers{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:#52617e;font-size:15px}
+.pickNumbers strong{display:flex;align-items:center;gap:4px;color:var(--ok)}
+.pickNumbers button{font-size:16px;gap:5px;padding:10px 14px;min-height:48px}
+.pickNumbers.noPoints button{width:100%}
+.numberPicker[open]{
+  display:flex;flex-direction:column;width:min(740px,96%);padding:16px;overflow:hidden;
+  background:#f7f8fd;color:#111e40;border-radius:20px
+}
+.numberPicker .dialogtop{margin:0}
+.numberPicker h2 small{margin-left:5px;color:#54607c;font-size:15px}
+.numberPicker p{font-size:15px;color:#43516e;text-wrap:pretty}
+.pointTools strong{color:#463da2;margin-right:auto;font-size:16px}
+.numberPicker .pointTools{margin:3px 0 7px}
+.pointTools .plain{gap:5px;color:#443ba0;background:#e9e8fa}
+.pointStage{position:relative;min-height:0;overflow:auto;overscroll-behavior:contain;box-shadow:0 0 0 1px #d8ddec;border-radius:10px;background:white}
+.numberPicker .pointSheet{
+  position:relative;display:block;width:100%;min-height:0;padding:0;border-radius:0;
+  cursor:crosshair;user-select:none;-webkit-touch-callout:none;overflow:hidden
+}
+.numberPicker .pointSheet:active:not(:disabled){transform:none}
+.pointSheet.big{width:200%}
+.pointSheet img{width:100%;height:auto;pointer-events:none}
+.pointMarks i,.pointAim{
+  position:absolute;pointer-events:none;transform:translate(-50%,-50%);width:29px;height:29px;
+  border:3px solid #5534df;border-radius:50%;box-shadow:0 0 0 2px white,0 1px 5px 2px #1e145b36;background:#5341ed16
+}
+.pointSheet:focus-visible{outline-offset:-3px}
+.pointAim{display:none;left:50%;top:50%;width:17px;height:17px;border:2px dashed #183677;background:transparent}
+.pointSheet:focus-visible .pointAim{display:block}
+.numberPicker .pointFoot{margin-top:13px}
+.pointFoot .primary{min-width:48%;background:linear-gradient(110deg,#564bca,#443db8)}
+@media(max-width:365px){
+  .pickNumbers strong{font-size:14px}
+  .pickNumbers button{font-size:15px;padding:9px;gap:3px}
+  .numberPicker[open]{padding:11px}
+  .pointFoot .primary{padding:10px 14px}
+}
+@media(max-height:480px){
+  .numberPicker[open]{padding:6px 12px}
+  .numberPicker .pointFoot{margin-top:5px}
+  .numberPicker p{font-size:14px}
+}
 @media(max-width:650px){
   .scanShot .zoom img{height:116px}
   .scanShot{gap:11px}

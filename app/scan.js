@@ -11,9 +11,13 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker}
 
   // Do not print provider details, credentials or balances in a student's message.
   const cases={
-    ring:['沒找到紅圈','請用紅筆把印刷的題號圈完整，再重拍。這張照片沒有送出。'],
+    ring:['沒找到紅圈','可以在說明寫「第 10 題」，或自己點題號，不一定要重拍。'],
+    pointNumber:['點選的題號看不清楚','請放大照片，重新點在印刷的題號上。別點答案或選項。'],
     number:['紅圈裡的題號看不清楚','圈住印刷的題號，別圈答案。拍清楚整題、選項和圖表。'],
-    note:['沒找到符合說明的題目','請對照紅圈和補充說明。想讀所有紅圈題，可以清空說明再試。'],
+    note:['沒找到符合說明的題目','請核對補充說明和標記的題號。也可以清空說明，只讀標記的題目。'],
+    needNumber:['請寫出題號，例如：第 10 題','看不出要讀哪一題。請在補充說明填寫題號，或清空說明後自己點選。'],
+    missing:['找不到指定題號','請核對原卷和補充說明裡的題號。'],
+    extraLimit:['每張照片最多加讀 10 題','請把補充說明拆成幾次，分次讀題。'],
     connection:['網路中斷了','照片還在這裡。連上網路後，再按下方的「開始讀題」。'],
     busy:['AI 現在很忙','不用重拍。稍等一下，再按下方的「開始讀題」。'],
     paused:['AI 暫時無法使用','你仍然可以直接存照片，之後照常複習。'],
@@ -34,19 +38,22 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker}
     if(/換一張|重新拍|打不開|改用 JPG/.test(message))return 'replace';
     return error?.kind==='stop'?'paused':'again';
   }
-  function notice(key){
-    const [title,help]=cases[key]||cases.again;
-    const ring=key==='ring'||key==='number';
-    return `<div class="scanNotice" role="status">
-      <div class="noticeTitle">${icon(ring?'edit':'bulb',19)}${title}</div>
+  // Only the local UI gets a requested number. Reports use a fixed title.
+  const issueTitle=issue=>cases[issue.split(':')[0]]?.[0]||cases.again[0];
+  function notice(issue,page=''){
+    const [key,no]=issue.split(':');
+    const title=key==='missing'?`這張照片找不到第 ${esc(no)} 題`:issueTitle(issue);
+    const help=(cases[key]||cases.again)[1],ring=key==='number';
+    return `<div class="scanNotice${key==='ring'?' ringIssue':''}" role="status">
+      <div class="noticeTitle">${icon(ring||key==='ring'?'edit':'bulb',19)}${page}${title}</div>
       <div class="noticeInfo"><p>${help}</p>${ring?'<div aria-hidden="true" class="markSample"><b>4.</b> ＿＿</div>':''}</div>
       ${key==='login'?'<button type="button" class="primary" data-family="login">重新登入</button>':''}
     </div>`;
   }
   const savePhoto=i=>`<div class="manualSave">${btn('manualAdd','不用 AI，改存這張照片','link','photo',`value="scan" data-scan-page="${i}"`)}</div>`;
-  function photoRow(i,issue,retry,single){
+  function photoRow(i,issue,retry,single,points){
     const label=`第 ${i+1} 張`;
-    const change=issue||retry;
+    const change=issue||retry||points;
     return `<section class="scanPhoto card">
       ${issue?notice(issue):''}
       <div class="scanShot">${image('scan'+i,'考卷'+label)}
@@ -56,37 +63,120 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker}
           ${btn('getOriginal:scan'+i,'下載原卷','soft shotDownload','download')}
         </div>
       </div>
+      ${points?`<div class="pickNumbers${points.length?'':' noPoints'}">
+        ${points.length?`<strong>${icon('check',18)}已點選 ${points.length} 個題號</strong>`:''}
+        ${btn('pickNumbers:'+i,points.length?'調整或取消':'我自己點題號',points.length?'soft':'primary','edit')}
+      </div>`:''}
       ${change?`<div class="shotChange">
-        ${btn('snapPage','重拍這張',issue&&['ring','number','replace'].includes(issue)?'primary':'soft','camera',`value="${i}"`)}
+        ${btn('snapPage','重拍這張',issue&&['number','replace'].includes(issue)?'primary':'soft','camera',`value="${i}"`)}
         ${btn('pickPage','換照片','soft','photo',`value="${i}"`)}
       </div>`:''}
       ${issue&&!retry&&!single?savePhoto(i):''}
     </section>`;
   }
   const back=()=>btn('backReview','回到確認','link','back');
-  function prepare(scan,ids,issues,retry,warning){
-    const trouble=ids.some(i=>issues.has(scan.pages[i]));
-    const disabled=ids.every(i=>['ring','login','paused','size','replace'].includes(issues.get(scan.pages[i])));
+  function prepare(scan,ids,issues,retry,warning,points){
+    const manual=ids.some(i=>points.has(scan.pages[i]));
+    const trouble=manual||ids.some(i=>issues.has(scan.pages[i]));
+    const available=ids.map(i=>scan.pages[i]).filter(p=>!['login','paused','size','replace'].includes(issues.get(p)));
+    const needsNote=available.length&&available.every(p=>points.get(p)?.length===0);
+    const hasNote=!!scan.instruction?.trim(),disabled=!available.length||needsNote&&!hasNote;
     const single=ids.length===1;
-    const privacy=`<div class="privacyCheck">${icon('lock',18)}<p>請確認已用<strong class="redPen">紅筆圈住題號</strong>，並裁掉或塗掉<strong>姓名、班級、座號</strong>。有紅圈的整張照片和補充說明會一起傳給 OpenAI。讀完會自動解題、核對答案，使用 AI 額度。</p></div>`;
+    const privacy=`<div class="privacyCheck">${icon('lock',18)}<p>請先裁掉或塗掉<strong>姓名、班級、座號</strong>。有填說明時，這次要讀的每張完整照片和說明都會傳給 OpenAI。留空只傳有紅圈或已點題號的整張照片。讀題、解題與核對答案會使用 AI 額度。</p></div>`;
     const buttons=`<div class="addShots">${btn('snapPage','再拍一張','plain','camera')}${btn('pickPage','再選照片','plain','photo')}</div>`;
-    return `<div class="scanFlow prepareScan">
+    return `<div class="scanFlow prepareScan${hasNote?' hasNote':''}">
       ${top(0,retry?'補讀照片':trouble?'檢查照片':'準備讀題')}
       ${warning?`<p class="fileWarning" role="status">${esc(warning)}</p>`:''}
       ${retry?`<div class="scanReturn">${back()}<p>只補讀這 ${ids.length} 張，讀好的題目會保留。</p></div>`:''}
-      ${scan.items&&!retry?'<p class="note">上次的照片還在。重新讀取成功後，紅圈題會取代上次未存的整頁清單。</p>':''}
-      ${single?'':privacy}
-      <div class="photoStack">${ids.map(i=>photoRow(i,issues.get(scan.pages[i]),retry,single)).join('')}</div>
+      ${scan.items&&!retry?'<p class="note">上次的照片還在。重新讀取成功後，會取代上次未存的整頁清單。</p>':''}
+      <div class="photoStack">${ids.map(i=>photoRow(i,issues.get(scan.pages[i]),retry,single,points.get(scan.pages[i]))).join('')}</div>
+      <section class="card scanInstructions">${instructionField()}</section>
+      ${privacy}
       ${trouble&&!retry&&single?savePhoto(ids[0]):''}
       ${retry?'':trouble?`<details class="moreShots"><summary>加入更多照片</summary>${buttons}</details>`:buttons}
-      ${single?privacy:''}
-      <section class="card scanInstructions">${instructionField()}</section>
-      <div class="savebar scanBar${disabled?' blocked':''}"><span>${disabled?'請先看提示':'遮好個資了嗎？'}</span>${btn('read','去掉了，開始讀題','primary','spark',disabled?'disabled':'')}</div>
+      <div class="savebar scanBar${disabled?' blocked':''}" ${needsNote?'data-needs-note':''}><span>${disabled?'請先看提示':'遮好個資了嗎？'}</span>${btn('read','去掉了，開始讀題','primary','spark',disabled?'disabled':'')}</div>
     </div>`;
+  }
+  // Do not re-render a composing textarea (e.g. during Zhuyin input).
+  function noteChanged(field){
+    const flow=field.closest('.prepareScan'),filled=!!field.value.trim();
+    flow?.classList.toggle('hasNote',filled);
+    const bar=flow?.querySelector('[data-needs-note]');
+    if(!bar)return;
+    bar.classList.toggle('blocked',!filled);
+    bar.querySelector('button').disabled=!filled;
+    bar.querySelector('span').textContent=filled?'遮好個資了嗎？':'請先看提示';
+  }
+  // Marks float above the image. Use its rendered bounds even after zooming,
+  // scrolling or rotating the screen. Only the confirmation commits this draft.
+  function pickNumbers(panel,url,page,initial,apply){
+    const points=initial.slice(),aim={x:500,y:500};
+    panel.className='numberPicker';
+    panel.innerHTML=`<div class="dialogtop"><h2>點選題號 <small>第 ${page} 張</small></h2>
+        <button class="link" id="cancelPoints">取消</button></div>
+      <p>點一下印刷的題號，可選多題。再點一次可取消。</p>
+      <div class="pointTools"><strong role="status"></strong>
+        <button class="plain" id="pointZoom" aria-pressed="false">${icon('zoom',18)}<span>放大</span></button>
+        <button class="plain" id="undoPoint">${icon('undo',18)}復原</button></div>
+      <div class="pointStage">
+        <button class="pointSheet" aria-label="點選題號。方向鍵移動，按住 Shift 快移，空白鍵選取或取消。">
+          <img alt="第 ${page} 張考卷" draggable="false">
+          <span class="pointMarks" aria-hidden="true"></span><i class="pointAim" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="pointFoot"><button class="link" id="clearPoints">清除全部</button>
+        <button class="primary" id="applyPoints"></button></div>`;
+    const el=s=>panel.querySelector(s),sheet=el('.pointSheet'),img=el('img'),done=el('#applyPoints');
+    const undo=el('#undoPoint'),clear=el('#clearPoints'),zoom=el('#pointZoom');
+    const history=[];
+    function draw(){
+      el('[role=status]').textContent=`已選 ${points.length} 題`;
+      el('.pointMarks').innerHTML=points.map(p=>`<i style="left:${p.x/10}%;top:${p.y/10}%"></i>`).join('');
+      undo.disabled=!history.length;clear.disabled=!points.length;
+      done.disabled=!points.length&&!initial.length;
+      done.textContent=points.length||!initial.length?'選好了':'取消全部選取';
+    }
+    function toggle(x,y,r){
+      const i=points.findIndex(p=>Math.hypot((x-p.x)*r.width/1000,(y-p.y)*r.height/1000)<=14);
+      history.push(points.slice());
+      if(i<0)points.push({x,y});else points.splice(i,1);
+      draw();
+    }
+    const clamp=v=>Math.min(1000,Math.max(0,Math.round(v)));
+    sheet.onclick=e=>{
+      const r=img.getBoundingClientRect();
+      if(!img.naturalWidth||!r.width||!r.height)return;
+      if(!e.detail&&!e.clientX&&!e.clientY)return toggle(aim.x,aim.y,r);
+      toggle(clamp((e.clientX-r.left)*1000/r.width),clamp((e.clientY-r.top)*1000/r.height),r);
+    };
+    sheet.onkeydown=e=>{
+      const move={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+      if(!move)return;
+      e.preventDefault();
+      const step=e.shiftKey?50:5,cursor=el('.pointAim');
+      aim.x=clamp(aim.x+move[0]*step);aim.y=clamp(aim.y+move[1]*step);
+      cursor.style.left=aim.x/10+'%';cursor.style.top=aim.y/10+'%';
+      cursor.scrollIntoView({block:'nearest',inline:'nearest'});
+    };
+    zoom.onclick=()=>{
+      const big=sheet.classList.toggle('big');
+      zoom.setAttribute('aria-pressed',String(big));
+      zoom.querySelector('span').textContent=big?'縮小':'放大';
+    };
+    clear.onclick=()=>{history.push(points.splice(0));draw();};
+    undo.onclick=()=>{points.splice(0,points.length,...history.pop());draw();};
+    el('#cancelPoints').onclick=()=>panel.close();
+    done.onclick=()=>{
+      panel.close();
+      apply(points.sort((a,b)=>a.y-b.y||a.x-b.x));
+    };
+    img.src=url;draw();panel.showModal();
   }
   function progress(job){
     if(job.done===job.total)return '正在整理題目和附圖…';
     if(job.done)return `已處理 ${job.done} / ${job.total} 張照片`;
+    if(job.note)return job.started?'正在整理指定的題目…':'正在對照說明和題號…';
+    if(job.manual)return job.started?'正在整理選取的題目…':'正在核對選取的題號…';
     return job.started?'正在整理紅圈裡的題目…':'正在核對紅圈和題號…';
   }
   function waiting(job){
@@ -187,7 +277,7 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker}
       </div>
     </section>`;
   }
-  function review(scan){
+  function review(scan,issues){
     const list=scan.items,chosen=list.filter(x=>x.on),n=chosen.length;
     const numbers=list.map(x=>x.doc.no).join('、');
     const summary=scan.pages.length===1&&list.length>1&&numbers.length<=26?`　·　第 ${esc(numbers)} 題`:'';
@@ -199,6 +289,10 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker}
         <strong>${n?`讀到 ${list.length} 題${summary}`:'已略過所有題目'}</strong>
         <p>${n?'綠勾是 AI 核對的選項，請再對照原卷。':'按「放回這題」就能重新選取。'}</p>
       </div>
+      ${scan.pages.map((p,i)=>{
+        const issue=issues.get(p);
+        return /^(missing:|needNumber|extraLimit)/.test(issue)?notice(issue,scan.pages.length>1?`第 ${i+1} 張 · `:''):'';
+      }).join('')}
       ${failed.length?`<div class="retryStrip" role="status"><div><strong>${which}沒讀到題目</strong><p>先補讀，或只存已選的題目。沒讀到的照片不會一起存。</p></div>
         ${btn('retryPhotos','補讀','soft','rotate')}</div>`:''}
       ${list.map((x,i)=>item(x,i,scan.pages.length>1)).join('')}
@@ -207,5 +301,5 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker}
         ${btn('keep','存 '+n+' 題','primary','check',n?'':'disabled')}</div>
     </div>`;
   }
-  return {waiting,progress,reason,prepare,review,answer,choiceKeys,conflicts,issueTitle:key=>cases[key][0]};
+  return {waiting,progress,reason,prepare,noteChanged,pickNumbers,review,answer,choiceKeys,conflicts,issueTitle};
 }
