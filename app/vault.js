@@ -252,7 +252,7 @@ const Vault=(()=>{
       ids.add(q.id);
     }
     if(!list(s.history,h=>ids.has(h.id)&&sub(h.sub)&&date(h.day)&&Core.rates.includes(h.rate))||
-      s.qs.filter(q=>q.track==='live').length>40)throw Error(invalid);
+      s.qs.filter(q=>q.track==='live').length>40||!Core.papers.valid(s,ids))throw Error(invalid);
     if(s.run && (!date(s.run.day)||!list(s.run.ids,x=>ids.has(x))||!s.run.ids.length||
       !Number.isFinite(s.run.elapsed)||s.run.elapsed<0||typeof s.run.extra!=='boolean'||typeof s.run.paused!=='boolean'))throw Error(invalid);
     if(s.daily && (!date(s.daily.day)||!list(s.daily.ids,x=>ids.has(x))||!s.daily.ids.length||

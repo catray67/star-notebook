@@ -4,7 +4,7 @@
 const Merge=(()=>{
   const C=typeof module!=='undefined'?require('./core.js'):Core;
   // What a paused session, an undo or a backup date means belongs to one device.
-  const shared=['version','serial','born','history','finished','restAfter','settings','world','shelf','materials'];
+  const shared=['version','serial','born','history','finished','restAfter','settings','world','shelf','materials','papers'];
   const sorted=v=>Array.isArray(v)?v.map(x=>x===undefined?null:sorted(x)):v&&typeof v==='object'?
     Object.fromEntries(Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>[k,sorted(v[k])])):v;
   // The server returns object keys in its own order, so compare a sorted form.
@@ -131,6 +131,69 @@ const Merge=(()=>{
     return t.filter(h=>!spend(gone,h)).concat(mine).map((h,i)=>[h,i]).sort((x,y)=>x[0].day.localeCompare(y[0].day)||x[1]-y[1]).map(x=>x[0]);
   }
   const three=(b,m,t,k)=>b?(same(b[k],m[k])?t[k]:m[k]):t[k]===undefined?m[k]:t[k];
+  // Independent edits to different positions survive. If two devices finish
+  // from the same draft the already accepted cloud submission wins as a unit.
+  function sheets(b={},m={},t={},ids,items){
+    const result={};
+    for(const code of new Set([...Object.keys(b),...Object.keys(m),...Object.keys(t)])){
+      const old=b[code],x=m[code],y=t[code];
+      const choose=!x?y||old:!y?x:!old?.done&&y.done?y:x;
+      const p={...choose};
+      p.ids=p.ids.map(id=>{
+        if(choose===x)id=ids.get(id)??id;
+        return items.has(id)?id:null;
+      });
+      if(x&&y&&(!x.done&&!y.done||old?.done&&x.done&&y.done)){
+        const each=(before,a,z)=>z.map((v,i)=>a[i]===before?.[i]||v!==before?.[i]?v:a[i]);
+        p.marks=each(old?.marks,x.marks,y.marks);
+        if(x.draft||y.draft){
+          if(old?.draft&&(!x.draft||!y.draft))delete p.draft;
+          else p.draft=each(old?.draft||old?.marks,x.draft||x.marks,y.draft||y.marks);
+        }
+      }
+      result[code]=p;
+    }
+    return result;
+  }
+  // Remove a racing paper event BEFORE combining balances, even if a device
+  // has spent materials already. A web review wins a same-day collision.
+  function paperEvents(b,m,t,mine,theirs,renamed,ids,items,reset){
+    const local=new Map([...mine.items].map(([id,q])=>[ids.get(id)??id,q]));
+    const key=h=>h.id+'|'+h.day;
+    // 4.13.2.6 can strip the sheet list but keep the original practice
+    // events. A row in our common history is never a competing submission.
+    const known=new Set(),knownSheets=new Set();
+    for(const h of b?.history||[])if(h.paper){
+      known.add(h.paper+'|'+key(h));
+      // A cached older client may also retain the sheet locally. A shared
+      // event means its original award was already in the common balance.
+      knownSheets.add(h.paper);
+    }
+    const remoteDays=new Set(t.history.map(key)),webDays=new Set(renamed.filter(h=>!h.paper).map(key));
+    const duplicate=new Set(Object.keys(m.papers||{}).filter(k=>
+      m.papers[k].done&&t.papers?.[k]?.done&&!b?.papers?.[k]?.done&&!knownSheets.has(k)));
+    const discard=(history,remote)=>{
+      let mat=0;
+      // Deduplicate the entire receipt, even when a question is already
+      // deleted on one device and its individual event is no longer there.
+      if(!remote&&!reset)for(const k of duplicate)mat+=m.papers[k].earned;
+      const keep=history.filter(h=>{
+        if(!h.paper||b?.papers?.[h.paper]?.done||known.has(h.paper+'|'+key(h)))return true;
+        const conflict=remote?webDays.has(key(h)):t.papers?.[h.paper]?.done||remoteDays.has(key(h));
+        if(!conflict)return true;
+        if(h.rate===C.rates[0]&&!reset&&(remote||!duplicate.has(h.paper)))mat+=2;
+        const winner=(remote?local:theirs.items).get(h.id);
+        const loser=(remote?theirs.items:local).get(h.id);
+        if(winner&&items.has(h.id)&&loser?.last===h.day){
+          const q={...items.get(h.id)};
+          take(q,winner,progress);items.set(h.id,q);
+        }
+        return false;
+      });
+      return {keep,mat};
+    };
+    return [discard(renamed,false),discard(t.history,true)];
+  }
   function worlds(b,m,t,reset){
     if(!m||!t)return m||t;
     const out={...t},from=b||{};
@@ -181,9 +244,12 @@ const Merge=(()=>{
       if(mine.items.has(id))items.set(id,join(base.items.get(id),mine.items.get(id),q));
     }
     for(const [id,q] of fresh)items.set(id,q);
+    const renamed=m.history.map(h=>ids.has(h.id)?{...h,id:ids.get(h.id)}:h);
+    const papers=b?.papers||m.papers||t.papers;
+    const [mineEvents,theirEvents]=papers?paperEvents(b,m,t,mine,theirs,renamed,ids,items,reset):
+      [{keep:renamed,mat:0},{keep:t.history,mat:0}];
     const live=[...items.values()].filter(q=>q.track==='live');
     if(live.length>40)for(const q of live.sort((x,y)=>y.step-x.step||x.due.localeCompare(y.due)||x.id-y.id).slice(40))items.set(q.id,{...q,track:'wait'});
-    const renamed=m.history.map(h=>ids.has(h.id)?{...h,id:ids.get(h.id)}:h);
     const settings={};
     for(const k of new Set([...Object.keys(t.settings),...Object.keys(m.settings)])){
       const v=three(b?.settings,m.settings,t.settings,k);
@@ -195,11 +261,13 @@ const Merge=(()=>{
       C.harbor.init(snapshot);
       return snapshot.world;
     };
+    const balance=(w,n)=>n?{...w,mat:w.mat-n}:w;
     const head={version:1,serial:Math.max(serial,...items.keys(),0),born:m.born<t.born?m.born:t.born,
-      history:histories(b?.history,renamed,t.history).filter(h=>items.has(h.id)),
+      history:histories(b?.history,mineEvents.keep,theirEvents.keep).filter(h=>items.has(h.id)),
       finished:later(m.finished,t.finished)?m.finished:t.finished,
       restAfter:later(m.restAfter,t.restAfter)?m.restAfter:t.restAfter,
-      settings,world:worlds(b?.world,prepare(m,mine.items),prepare(t,theirs.items),reset)};
+      settings,world:worlds(b?.world,balance(prepare(m,mine.items),mineEvents.mat),balance(prepare(t,theirs.items),theirEvents.mat),reset)};
+    if(papers)head.papers=sheets(b?.papers,m.papers,t.papers,ids,items);
     // A new device has a blank shelf before it retrieves an older notebook.
     // Migrate the remote book first so exam subjects without any questions survive.
     let remote=t.shelf;

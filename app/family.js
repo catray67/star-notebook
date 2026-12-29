@@ -55,7 +55,7 @@ const Family=(()=>{
   // Keep the active field and the submit bar inside that area, including in Safari.
   const viewport=window.visualViewport;
   function fitForm(){
-    const report=$('#reportBox[open]');
+    const report=$('#reportBox[open],#panel.scanEditor[open]');
     const surface=report||(!box.hidden&&box.classList.contains('boarding')?box:null);
     if(!surface||!viewport)return;
     if(viewport.scale!==1){
@@ -67,7 +67,7 @@ const Family=(()=>{
     surface.style.setProperty('--viewHeight',viewport.height+'px');
     const el=document.activeElement;
     if(!surface.contains(el)||!el.matches('input,textarea'))return;
-    const scroller=report?.querySelector('.reportBody')||surface;
+    const scroller=report?.querySelector('.reportBody,.scanEditBody')||surface;
     const field=el.getBoundingClientRect(),area=scroller.getBoundingClientRect();
     const footer=report?0:(surface.querySelector('.boardSubmit')?.offsetHeight||0);
     const bottom=area.bottom-footer-8;
@@ -79,7 +79,7 @@ const Family=(()=>{
     viewport.addEventListener('resize',fitForm);
     viewport.addEventListener('scroll',fitForm);
     document.addEventListener('focusin',ev=>{
-      if(ev.target.closest('.boarding,#reportBox'))requestAnimationFrame(fitForm);
+      if(ev.target.closest('.boarding,#reportBox,.scanEditor'))requestAnimationFrame(fitForm);
     });
   }
   function layout(type,title,detail,body,back=''){

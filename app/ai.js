@@ -462,5 +462,5 @@ ${set.map((v,i)=>'第 '+(i+1)+' 題\n'+plain(v)).join('\n\n---\n\n')}`}]});
     const name=role=>/^gpt-[a-z0-9.-]+$/i.test(conf?.[role])?conf[role]:'未設定';
     return {read:name('read'),solve:name('solve'),check:name('check')};
   }
-  return {lesson,load,ready,member:()=>!!conf?.cloud,resume:()=>{empty='';},setKey,setCap,forget,paused,readPage,solve,letters,models};
+  return {lesson,load,ready,member:()=>!!conf?.cloud,resume:()=>{empty='';},setKey,setCap,forget,paused,readPage,solve,letters,models,partNumbers};
 })();

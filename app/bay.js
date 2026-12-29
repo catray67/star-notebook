@@ -82,7 +82,9 @@ const Harbor = (() => {
    const w=s.world;
    const initial=!w.bay,b=w.bay||=empty();
    if(initial||!b.first){
-     b.first=s.qs.some(q=>q.step>0||q.lit)||s.history.some(h=>h.stage===0?h.rate!=='還不會':h.stage==null&&h.rate==='自己會');
+     // Correcting an original on paper is practice, not a lamp unlock.
+     const paper=new Set(s.history.filter(h=>h.paper).map(h=>h.id));
+     b.first=s.qs.some(q=>q.step>0&&!paper.has(q.id)||q.lit)||s.history.some(h=>!h.paper&&(h.stage===0?h.rate!=='還不會':h.stage==null&&h.rate==='自己會'));
      for(const q of s.qs)if(q.doc&&q.lit)b.lights[key(q)]=true;
    }
    for(const k of Object.keys(w.own||{})){

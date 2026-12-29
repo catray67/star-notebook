@@ -7,6 +7,42 @@
 .paperHead button{padding-left:2px}
 .paperHead span{border-radius:7px;background:#e5ebf9;color:#45567d;padding:4px 10px;font-weight:700;font-size:14px}
 .paperLead{font-size:16px;margin:6px 0 17px;color:#525e79}
+.paperHeading h1{margin:0}
+.paperHeading button,.gradeTools button{font-size:16px;min-height:44px;padding:7px 12px;gap:6px}
+.paperFiles{display:grid;gap:12px}
+.paperFile{display:flex;align-items:center;width:100%;padding:15px;text-align:left;background:white;border:1px solid #dce3f0;border-radius:16px;gap:8px;color:#263462}
+.paperFile span{flex:1;min-width:0}
+.paperFile strong{font-size:17px}
+.paperFile small,.gradeResult small,.paperCode{display:block;margin-top:4px;font-size:15px;color:#56637d;font-weight:500}
+.paperFile b,.gradeHead b{font-size:14px;padding:5px 9px;border-radius:8px;color:#8b531c;background:#fff0d6}
+.paperFile b.graded,.gradeResult,.gradeHead .mark-ok{color:#11625b;background:#e5f5f1}
+.gradeResult{border-radius:14px;margin:12px 0;padding:14px 16px}
+.gradeHead,.gradeTools{display:flex;gap:10px;align-items:center;margin:12px 0}
+.gradeHead{margin:0 0 10px}
+.gradeHead strong{font-size:20px;font-variant-numeric:tabular-nums}
+.gradeHead b{margin-left:auto}
+.gradeItem{scroll-margin-bottom:var(--bar);overflow-wrap:anywhere;margin:0 0 14px}
+.gradeItem.gone{color:#616e85}
+.gradeItem .answerDetails{margin:10px 0}
+.gradeChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.gradeChoices button{background:#fff;color:#455274;border:1px solid #c6cfe1;border-radius:12px;min-height:46px;padding:6px}
+.gradeChoices [aria-pressed=true]{background:#e9eaff;border-color:#6960c2;color:#443c9b}
+.gradeChoices [aria-pressed=true]::before{content:"✓";font-size:14px}
+.gradeChoices .mark-ok[aria-pressed=true]{color:#09615b;background:#e5f5f1;border-color:#40928d}
+.gradeHead .mark-no,.gradeChoices .mark-no[aria-pressed=true]{color:#a33934;background:#ffedeb;border-color:#cc6a60}
+.gradeStop{margin-top:6px;display:flex;align-items:center;background:none;padding:6px 0;gap:9px;color:#455274;font-size:15px;min-height:44px}
+.gradeStop span{border:1px solid #8290ad;display:grid;place-items:center;width:21px;height:21px;border-radius:5px}
+.gradeStop[aria-checked=true] span{border-color:#5147af;background:#5147af;color:white}
+.topic small.paperDate,.paperDate{display:block;color:#166d67;font-size:14px;font-weight:600;margin-top:4px}
+.topic small.paperDate{font-size:13px;margin:0}
+@media(max-width:370px){
+  .paperHeading h1{font-size:24px}
+  .paperHeading button{padding-inline:9px;font-size:15px}
+  .paperFile{padding:12px 9px;gap:4px}
+  .paperFile small{font-size:13px}
+  .paperFile strong{font-size:15px}
+  .gradeChoices button{font-size:15px;gap:2px}
+}
 .paperTabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;background:#e8eaf4;border-radius:15px;padding:5px;margin-bottom:16px}
 .paperTabs button{color:#4a5270;padding:8px}
 .paperTabs [aria-pressed="true"]{color:#443c9b;background:#fff;box-shadow:0 2px 8px #242d6219}
@@ -22,6 +58,10 @@
 .paperCount,.keyCheck{font-weight:700;padding:12px 0;border-top:1px solid #e1e6f1}
 .paperCount input{width:92px;color:#263462;text-align:center}
 #drawNote{font-size:15px;color:#56637d;margin-bottom:13px}
+.paperTabs.drawMode{margin:0 0 10px;font-size:16px}
+#paperDistribution:not(:empty){display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:10px;color:#234e53}
+#paperDistribution span{background:#e8f5f3;border-radius:8px;padding:4px 9px;font-size:15px;overflow-wrap:anywhere}
+#paperDistribution b{font-size:17px;font-variant-numeric:tabular-nums}
 .paperPlan{padding:12px 0;border-top:1px solid #e1e6f1}
 .paperPlan strong{display:block;margin-bottom:7px}
 .paperPlan>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -53,7 +93,7 @@
 .paperFoot{position:fixed;display:flex;align-items:center;justify-content:space-between;bottom:var(--bottom);left:0;right:0;padding:12px max(16px,calc(50% - 410px));box-shadow:0 -5px 18px #1522470c;border-top:1px solid #dce3f0;background:white;gap:10px;z-index:4}
 .paperFoot>span{font-weight:700;font-size:16px;color:#3a4771}
 .paperFoot button{flex-shrink:0;min-height:48px}
-.proofActions{margin:0 0 12px;gap:10px}
+.proofActions{margin:0 0 12px;gap:10px;flex-wrap:wrap}
 .proofActions:empty{display:none}
 .proofActions button{padding:7px 14px;min-height:44px}
 .printTip{color:#4c5975;font-size:15px;margin:0 0 15px}

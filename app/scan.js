@@ -1,6 +1,6 @@
 'use strict';
 // These views present the existing scan draft. Only the notebook writes to storage.
-function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker}){
+function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,duplicates}){
   const {icon}=Art;
   const steps=['照片','讀題','確認'];
   function top(step,title){
@@ -205,21 +205,27 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker}
   // a single answer arrives. A provisional answer never marks an option.
   function answer(slot,x,i,job){
     const result=x.preview||job?.first,done=!!x.preview;
-    const held=done&&result.sure&&x.holdAnswer;
-    const checked=done&&result.sure&&!held;
-    const keys=checked?choiceKeys(x.doc,result.answer):[];
+    const manual=done&&x.text!==undefined,held=done&&x.holdAnswer;
+    const checked=done&&result.sure&&!held&&!manual;
+    const answer=manual?x.text:result?.answer;
+    const detail=ScanSolution.parts(x);
+    const supplement=detail.note?`<div class="myScanNote typed"><h3>我的補充：</h3>${rich(detail.note)}</div>`:'';
+    const keys=checked||manual?choiceKeys(x.doc,answer):[];
     const options=slot.parentElement.querySelectorAll('.options>.option');
-    options.forEach((el,n)=>el.classList.toggle('scanCorrect',keys.includes(n)));
-    slot.className='scanAnswer '+(job?.error||done&&!checked?'answerAlert':checked?'answerReady':'answerWaiting');
+    options.forEach((el,n)=>{
+      el.classList.toggle('scanCorrect',checked&&keys.includes(n));
+      el.classList.toggle('scanMine',manual&&keys.includes(n));
+    });
+    slot.className='scanAnswer '+(manual?'answerMine':job?.error||done&&!checked?'answerAlert':checked?'answerReady':'answerWaiting');
     if(job?.error){
       const hint=job.error==='connection'?'連上網路後可以再試。':job.error==='login'?'請重新登入後再試。':
         job.error==='paused'?'AI 目前暫停使用。':'可以重試這一題，不用重新拍照。';
       slot.innerHTML=`<div class="ansHeading">${icon('bulb',18)}解析尚未完成</div>
-        <div class="ansAside"><p>${hint}也可以先存題。</p>${btn('retryAnswer:'+i,'重試解析','soft','rotate')}</div>`;
+        <div class="ansAside"><p>${hint}也可以先存題。</p>${btn('retryAnswer:'+i,'重試解析','soft','rotate')}</div>${supplement}`;
       return;
     }
     if(!result){
-      slot.innerHTML=`<div class="ansHeading">${icon('spark',18)}AI 正在解題</div><p>解析會顯示在這裡。你可以先核對題目或存題。</p>`;
+      slot.innerHTML=`<div class="ansHeading">${icon('spark',18)}AI 正在解題</div><p>解析會顯示在這裡。你可以先核對題目或存題。</p>${supplement}`;
       return;
     }
     const told=x.doc.told||'';
@@ -227,13 +233,22 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker}
     const note=held?'已標記為有疑問。存入後會先放到「待修理」，不排入練習。':
       different?'原卷訂正為 '+told+'，與 AI 答案不同。請對照原圖。':
       result.problem||'答案還無法確認，請檢查題目和附圖。';
-    const title=!done?'AI 初步答案':checked?'AI 答案':'AI 參考答案';
-    const status=!done?'核對中':checked?'已核對':'待確認';
-    slot.innerHTML=`<div class="ansHeading">${icon('spark',18)}<span>${title} <strong>${math(result.answer||'不確定')}</strong></span>
-      <small>${status}</small></div>
-      ${done&&!checked?`<p class="ansNote">${esc(note)}</p>`:''}
-      <div class="ansBody typed"><h3>解析</h3>${rich(result.explanation)||'<p>這一題沒有提供解析。</p>'}</div>
-      ${done&&result.sure?`<div class="ansFoot">${btn('holdAnswer:'+i,held?'取消標記':'答案有疑問','link',held?'undo':'flag',`aria-pressed="${!!held}"`)}</div>`:''}`;
+    const title=!done?'AI 初步答案':manual?'答案':checked?'AI 答案':'AI 參考答案';
+    const status=!done?'核對中':manual?'你修改的答案':checked?'已核對':'待確認';
+    const body=done?detail.body:result.explanation;
+    const group=AI.partNumbers(x.doc).length>0,wide=group||answer?.length>12;
+    const value=answer||'不確定';
+    const shown=group?value.split(/　(?=（)/u).map(s=>`<span>${math(s)}</span>`).join('　'):math(value);
+    slot.innerHTML=`<div class="ansHeading">${icon(manual?'edit':'spark',18)}<span>${title}${wide?'':` <strong>${shown}</strong>`}</span>
+      <small>${status}</small>${wide?`<strong class="wideAnswer">${shown}</strong>`:''}</div>
+      ${done&&!checked&&(!manual||held)?`<p class="ansNote">${esc(note)}</p>`:''}
+      <div class="ansBody typed"><h3>解析</h3>${rich(body)||'<p>這一題沒有提供解析。</p>'}
+        ${supplement}</div>
+      ${done?`<div class="scanEdits">
+        ${btn('scanNote:'+i,detail.note?'修改我的補充':'加上我的補充','soft',detail.note?'edit':'add')}
+        ${btn('editScanSolution:'+i,'修改答案與解析','soft','edit')}
+      </div>`:''}
+      ${done&&(result.sure||manual||held)?`<div class="ansFoot">${btn('holdAnswer:'+i,held?'取消標記':'答案有疑問','link',held?'undo':'flag',`aria-pressed="${!!held}"`)}</div>`:''}`;
   }
   // An unknown or duplicate label must never highlight an arbitrary option.
   function choiceKeys(doc,value){
@@ -253,32 +268,48 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker}
     if(prior.length)return prior.sort().join(',')!==choiceKeys(doc,value).sort().join(',');
     return !!AI.letters(doc.told)&&AI.letters(doc.told)!==AI.letters(value);
   }
+  function duplicateNotice(x,i,match){
+    if(!match)return '';
+    if(match.similar)return '<span class="maybeSaved">可能存過</span>';
+    const q=match.saved;
+    const title=q?`這題 ${Number(q.created.slice(5,7))}月${Number(q.created.slice(8))}日存過了`:
+      `${match.skip?'':'文字'}和第 ${match.item.page+1} 張照片的第 ${esc(match.item.doc.no)} 題相同`;
+    const note=!x.on?'已略過，不會解題或儲存。':match.skip?'已選擇再存一次。':'附圖可能不同，已保留這題。';
+    return `<div class="duplicateNotice">
+      <strong>${title}</strong><p>${note}</p>
+      <div>${btn('seeMatch:'+i,q?'看已存的題目':'看同批的題目','soft')}
+        ${x.on?'':btn('toggleItem:'+i,'還是要存','soft')}</div>
+    </div>`;
+  }
   function item(x,i,multi){
     const number=`第 ${esc(x.doc.no)} 題`;
     const origin=multi?`第 ${x.page+1} 張原圖`:'看原圖';
-    if(!x.on)return `<section class="card item omitted"><span>已略過${number}</span>
+    const match=duplicates.get(x);
+    if(!x.on&&!match?.skip)return `<section class="card item omitted"><span>已略過${number}</span>
       ${btn('toggleItem:'+i,'放回這題','soft','undo')}</section>`;
-    return `<section class="card item on">
+    return `<section class="card item ${x.on?'on':'duplicateOff'}">
       <div class="itemhead"><strong class="check">${number}</strong>
         ${btn('zoom:scan'+x.page,origin,'link','zoom',`aria-label="對照${number}的原圖"`)}</div>
+      ${duplicateNotice(x,i,match)}
       ${x.complete?'':`<p class="partialText">${icon('bulb',18)}題目可能沒拍完整。請對照原圖，補好文字或附圖，也可以先略過。</p>`}
       ${typed(x.doc,x.figs.map((_,k)=>'fig'+i+'-'+k))}
-      <div data-scan-answer="${i}" role="status" aria-live="polite" aria-atomic="true"></div>
+      ${x.on?`<div data-scan-answer="${i}" role="status" aria-live="polite" aria-atomic="true"></div>`:''}
       <div class="actions small">
         ${btn('fixText:'+i,'改文字','plain','edit')}
         ${btn('addFigure:'+i,x.figs.length?'重新選圖':'加上圖','plain','crop')}
         ${x.figs.length?btn('noFigure:'+i,'拿掉圖','plain','trash'):''}
-        ${btn('toggleItem:'+i,'略過這題','plain')}
+        ${x.on?btn('toggleItem:'+i,'略過這題','plain'):''}
       </div>
-      ${picker(x,String(i))}
+      ${x.on?picker(x,String(i))+`
       <div class="why">
         <span>為什麼錯？</span>
         <div class="choices" role="group" aria-label="為什麼錯">${Core.reasons.map(r=>btn('itemWhy:'+i+':'+r,r,x.why===r?'chosen':'','',`aria-pressed="${x.why===r}"`)).join('')}</div>
-      </div>
+      </div>`:''}
     </section>`;
   }
   function review(scan,issues){
     const list=scan.items,chosen=list.filter(x=>x.on),n=chosen.length;
+    const skipped=list.filter(x=>!x.on&&duplicates.get(x)?.skip).length;
     const numbers=list.map(x=>x.doc.no).join('、');
     const summary=scan.pages.length===1&&list.length>1&&numbers.length<=26?`　·　第 ${esc(numbers)} 題`:'';
     const failed=scan.skipped||[];
@@ -286,8 +317,8 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker}
     return `<div class="scanFlow checkScan">
       ${top(2,'確認錯題')}
       <div class="reviewNote">
-        <strong>${n?`讀到 ${list.length} 題${summary}`:'已略過所有題目'}</strong>
-        <p>${n?'綠勾是 AI 核對的選項，請再對照原卷。':'按「放回這題」就能重新選取。'}</p>
+        <strong>${n||skipped?`讀到 ${list.length} 題${summary}`:'已略過所有題目'}</strong>
+        <p>${skipped?`已略過 ${skipped} 題重複題。按「還是要存」才會送 AI 解題。`:n?'綠勾是 AI 核對的選項，請再對照原卷。':'按「放回這題」就能重新選取。'}</p>
       </div>
       ${scan.pages.map((p,i)=>{
         const issue=issues.get(p);
