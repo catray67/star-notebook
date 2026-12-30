@@ -53,11 +53,17 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,day,
   }
   function tags(q,limit=Infinity){
     const all=facets(q).filter(t=>t.v!==q.why);
-    return all.length?`<span class="orgTags">${all.slice(0,limit).map(t=>`<span class="tag-${t.k}">#${esc(t.v)}</span>`).join('')}${all.length>limit?`<small>+${all.length-limit}</small>`:''}</span>`:'';
+    if(!all.length)return '';
+    const chips=list=>list.map(t=>`<span class="tag-${t.k}">#${esc(t.v)}</span>`).join('');
+    if(all.length<=limit)return `<span class="orgTags">${chips(all)}</span>`;
+    const id='moreTags-'+q.id;
+    const toggle=button('tags','還有 '+(all.length-limit)+' 個標籤','orgTagToggle','aria-expanded="false" aria-controls="'+id+'"');
+    return `<span class="orgTags">${chips(all.slice(0,limit))}${toggle}</span>
+      <span id="${id}" class="orgTags" hidden>${chips(all.slice(limit))}</span>`;
   }
   function info(q){
     const s=book(),path=L.path(s,L.location(s,q));
-    return (path.length>1?`<small class="orgLine">${esc(path.slice(1).map(n=>n.name).join(' › '))}</small>`:'')+tags(q,3);
+    return path.length>1?`<small class="orgLine">${esc(path.slice(1).map(n=>n.name).join(' › '))}</small>`:'';
   }
   function item(which){
     if(which==='draft')return draft();
@@ -113,7 +119,13 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,day,
       ${s.qs.length?`<div class="orgTools"><label>標籤<select id="orgTag" aria-label="依標籤篩選"><option value="">全部標籤</option>${opts}</select></label>
         </div>`:''}</div></section>`;
   }
-  const row=(q,page,content)=>picking&&page==='book'?`<div class="orgRow"><label class="orgCheck"><input type="checkbox" data-multi="${q.id}" ${selected.has(q.id)?'checked':''}>選取本內 #${q.id}</label>${content}</div>`:content;
+  function row(q,page,content){
+    if(page!=='book')return content;
+    // The tag disclosure is a sibling of the question button, never a nested control.
+    const labels=tags(q,3);
+    if(labels)content=`<div class="orgTagged">${content}<div class="orgTagList">${labels}</div></div>`;
+    return picking?`<div class="orgRow"><label class="orgCheck"><input type="checkbox" data-multi="${q.id}" ${selected.has(q.id)?'checked':''}>選取本內 #${q.id}</label>${content}</div>`:content;
+  }
   const selectButton=()=>picking?'':button('multi','批次整理','soft','aria-label="批次整理，勾選題目移動、加標籤或刪除"');
   function toolbar(){
     return picking?`<div class="orgBatch" role="group" aria-label="整理勾選的題目">
@@ -308,6 +320,13 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,day,
   let folded;
   async function act(a,x,b){
     try{
+      if(a==='tags'){
+        const extra=document.getElementById(b.getAttribute('aria-controls'));
+        extra.hidden=!extra.hidden;
+        b.setAttribute('aria-expanded',String(!extra.hidden));
+        b.textContent=extra.hidden?'還有 '+extra.childElementCount+' 個標籤':'收合標籤';
+        return;
+      }
       if(a==='fold'){
         folded=b.getAttribute('aria-expanded')==='true';
         document.querySelector('#bookFolders').hidden=folded;

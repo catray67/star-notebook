@@ -272,19 +272,51 @@ const Core = (() => {
   }
   const orphaned=s=>h=>paperCode(h.paper)&&!s.papers?.[h.paper];
   const missingPapers=s=>new Set(s.history.filter(orphaned(s)).map(h=>h.paper)).size;
-  function paperDates(s){
-    const dates=new Map();
-    function include(id,date){
-      if(id&&date>(dates.get(id)||''))dates.set(id,date);
-    }
-    for(const p of Object.values(s.papers||{}))if(p.done)p.ids.forEach((id,i)=>{
-      if(paperAttempted(p.marks[i]))include(id,p.done);
+  function eachPaperAttempt(s,include){
+    // A saved correction replaces marks, not the original event. Never read a draft.
+    for(const [code,p] of Object.entries(s.papers||{}))if(p.done)p.ids.forEach((id,i)=>{
+      const mark=p.marks[i];
+      if(id&&paperAttempted(mark))include(id,p.done,paperRight(mark),code);
     });
     // A legacy sync may leave only these events. Keep the date visible,
     // but never reconstruct a missing order or overrule a revised mark.
     const missing=orphaned(s);
-    for(const h of s.history)if(missing(h))include(h.id,h.day);
+    for(const h of s.history)if(missing(h))include(h.id,h.day,h.rate!==rates[2],h.paper);
+  }
+  function paperDates(s){
+    const dates=new Map();
+    eachPaperAttempt(s,(id,date)=>{
+      if(date>(dates.get(id)||''))dates.set(id,date);
+    });
     return dates;
+  }
+  // A read-only projection. Do not replay rewards, review intervals or undo events.
+  function practiceStats(s){
+    const stats=new Map(),seen=new Set(),recorded=new Map(),extra=[];
+    const key=(id,day)=>id+'|'+day;
+    function count(id,day,right){
+      const k=key(id,day);
+      if(seen.has(k))return;
+      seen.add(k);
+      const row=stats.get(id)||{total:0,right:0,wrong:0,last:''};
+      row.total++;
+      if(right)row.right++;else row.wrong++;
+      if(day>row.last)row.last=day;
+      stats.set(id,row);
+    }
+    // As in sync, a website attempt wins a same-day collision. For multiple
+    // papers, prefer the sheet which actually earned that day's history row.
+    for(const h of s.history){
+      if(h.paper)recorded.set(key(h.id,h.day),h.paper);
+      else count(h.id,h.day,h.rate!==rates[2]);
+    }
+    eachPaperAttempt(s,(id,day,right,code)=>{
+      if(recorded.get(key(id,day))===code)count(id,day,right);
+      else extra.push({id,day,right});
+    });
+    // A correction from "沒寫" can introduce a result with no history row.
+    for(const {id,day,right} of extra)count(id,day,right);
+    return stats;
   }
   function recordPaper(s,code,date,ids,answers){
     if(s.papers?.[code])return;
@@ -465,7 +497,7 @@ const Core = (() => {
     s.finished=u.finished;
     s.undo=null;
   }
-  return {assisted,resetAttempt,resumeAttempt,papers,materials,dueMaterials,readMaterial,explanation,explained,catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,setExamFilter,inScope,examTime,isRest,
+  return {assisted,resetAttempt,resumeAttempt,papers,practiceStats,materials,dueMaterials,readMaterial,explanation,explained,catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,setExamFilter,inScope,examTime,isRest,
     ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,status,fill,refresh,save,answered,remove,removeMany,dropPage,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;
