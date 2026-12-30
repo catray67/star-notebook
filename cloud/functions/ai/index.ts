@@ -13,10 +13,10 @@ const cors = (req: Request) => {
   return { "Access-Control-Allow-Origin": sites.includes(o) ? o : sites[0], "Access-Control-Allow-Headers": "authorization, apikey, content-type", "Access-Control-Max-Age": "86400", Vary: "Origin" };
 };
 const roles = new Map([["circled_questions", "read"], ["answer", "solve"], ["check", "check"],
-  ["same", "check"], ["lesson", "read"], ["review", "solve"]]);
+  ["chapter", "check"], ["same", "check"], ["lesson", "read"], ["review", "solve"]]);
 const fields: Record<string, string[]> = {
   answer: ["answer,explanation,problem,solvable"], check: ["my_answer,problem,same,solvable", "card,my_answer,problem,same,solvable"],
-  same: ["same"], lesson: ["concept,hints,other_way,questions"], review: ["results"],
+  chapter: ["chapter"], same: ["same"], lesson: ["concept,hints,other_way,questions"], review: ["results"],
 };
 const limit = Number(env("AI_SECONDS") || 142) * 1000;
 
@@ -34,6 +34,42 @@ function checked(b: any) {
     else return null;
   }
   return content;
+}
+
+// Build the extra check field here, only from the server's one-to-many rows.
+// A hidden or expired trial never prevents the ordinary answer check.
+async function chapterAccess(req: Request, raw: any, content: any[]) {
+  const old = raw.name === "chapter";
+  const t = raw.trial;
+  if (!t || typeof t.sub !== "string" || t.sub.length > 8) return !old;
+  const response = await fetch(base + "/rest/v1/rpc/chapter_context", {
+    method: "POST", signal: AbortSignal.timeout(5000),
+    headers: { apikey: req.headers.get("apikey") || "", Authorization: req.headers.get("authorization") || "", "Content-Type": "application/json" },
+    body: JSON.stringify({ p_sub: t.sub }),
+  });
+  if (!response.ok) { await response.body?.cancel(); return !old; }
+  const grant = await response.json();
+  if (!grant.enabled) return !old;
+  const { chapters, units, edition } = grant.subject;
+  if (old) {
+    if (!grant.price.allowed || t.model !== grant.price.model || t.confirmed !== true ||
+        typeof t.unit !== "string" || content.length !== 1 || content[0].type !== "input_text") return false;
+    const choices = t.unit === "" ? Object.keys(chapters) : Object.hasOwn(units, t.unit) && units[t.unit];
+    if (!Array.isArray(choices) || choices.length < 2) return false;
+    raw.schema = { type: "object", properties: { chapter: { type: "string", enum: [...choices, "?"] } },
+      required: ["chapter"], additionalProperties: false };
+    return true;
+  }
+  const options = Object.entries<string[]>(units).filter(([, ids]) => ids.length > 1);
+  if (!options.length) return true;
+  const key = (id: string) => id + " " + (chapters[id].semester === 1 ? "七上" : "七下") + " " + chapters[id].name;
+  const rules = options.map(([u, ids]) => u + " → " + ids.map(key).join("、")).join("\n");
+  content.push({ type: "input_text", text: `七年級${edition}${t.sub}。先依原規則決定 card.unit，不可為了章節改選單元。
+只有下列單元才從對應列選一個章節代碼填入 chapter。未列出、資料不足、跨章沒有明確主題或不確定，一律填 ?。
+${rules}` });
+  raw.schema.properties.chapter = { type: "string", enum: [...new Set(options.flatMap(([, ids]) => ids)), "?"] };
+  raw.schema.required = Object.keys(raw.schema.properties);
+  return true;
 }
 
 async function internal(name: string, args: object) {
@@ -114,6 +150,11 @@ Deno.serve(async (req) => {
   if (!start.ok) return start.status === 401 || /signed_out/.test(await start.text()) ? say(401, "signed_out") : say(403, "denied");
   const me = await start.json();
   if (!me.id || me.role !== "student") return say(403, "denied");
+  const oldChapter = raw.name === "chapter";
+  if (oldChapter || (raw.name === "check" && raw.schema.properties.card && raw.trial)) {
+    const allowed = await chapterAccess(req, raw, good).catch(() => !oldChapter);
+    if (!allowed) return say(403, "denied");
+  }
   // Aborting does not always reach an answer that has started to arrive, so both readers also watch the clock.
   const stop = new AbortController();
   let ring = () => {};
@@ -129,19 +170,20 @@ Deno.serve(async (req) => {
   try {
     for (const fallback of [false, true]) {
       const input = roughly(good, raw.schema);
-      const route = await internal("ai_plan", { p_member: me.id, p_kind: raw.name, p_deep: raw.effort === "xhigh", p_fallback: fallback, p_input: input });
+      const route = await internal("ai_plan", { p_member: me.id, p_kind: oldChapter ? "check" : raw.name,
+        ...(oldChapter ? { p_model: raw.trial.model } : {}), p_deep: raw.effort === "xhigh", p_fallback: fallback, p_input: input });
       if (route.error) return denied(route.error);
       if (!route.ticket) return say(503, "busy");
       bill = { ticket: route.ticket, input, request: null };
       const payload = { model: route.model, reasoning: { effort: route.effort },
         input: [{ role: "user", content: good }], text: { format: { type: "json_schema", name: raw.name, strict: true, schema: raw.schema } } };
-      const res = await post("responses", { ...payload, store: false, stream: true, service_tier: "default", max_output_tokens: 48000 });
+      const res = await post("responses", { ...payload, store: false, stream: true, service_tier: "default", max_output_tokens: oldChapter ? 1024 : 48000 });
       bill.request = res.headers.get("x-request-id");
       if (!res.ok) {
         // Nothing was written, so nothing is charged.
         await settle(bill, "rejected"); bill = null;
         const err = (await res.json().catch(() => ({}))).error ?? {}, note = String(err.code ?? err.type ?? "") + " " + String(err.message ?? "");
-        if (route.fallback && /model_not_found|does not have access to model|model .* does not exist/i.test(note)) continue;
+        if (!oldChapter && route.fallback && /model_not_found|does not have access to model|model .* does not exist/i.test(note)) continue;
         if (/quota|billing|insufficient|credits?|spending.limit|budget/i.test(note)) return say(402, "all");
         if (res.status === 400 && /detail/i.test(note)) return say(400, "detail");
         return res.status === 429 ? say(429, "busy") : say(502, "ai");

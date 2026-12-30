@@ -51,11 +51,11 @@ const AI=(()=>{
     big:['照片太大了，請裁小一點再試。','stop'],bad:['這次的內容 AI 收不下，請重新拍一次。','later']};
   const refuse=code=>{if(code==='mine'||code==='all')empty=month();return problem(...refusals[code]||['AI 這次沒有成功，請再試一次。','later']);};
   // Streaming keeps a slow answer from looking like a dead connection on a phone.
-  async function ask({role,effort,name,schema,content,progress,detail,tries=0}){
+  async function ask({role,effort,name,schema,content,progress,detail,trial,tries=0}){
     if(!ready())throw problem('還沒設定 AI 金鑰。','stop');
     if(paused())throw problem(pauseMessage,'stop');
     const model=conf[role];
-    const body=conf.cloud?{role,effort,name,schema,content}:{model,store:false,stream:true,reasoning:{effort},max_output_tokens:48000,
+    const body=conf.cloud?{role,effort,name,schema,content,...(trial?{trial}:{})}:{model,store:false,stream:true,reasoning:{effort},max_output_tokens:48000,
       input:[{role:'user',content}],text:{format:{type:'json_schema',name,strict:true,schema}}};
     let res;
     try{
@@ -65,12 +65,12 @@ const AI=(()=>{
       const err=(await res.json().catch(()=>({}))).error;
       if(res.status===400 && detail && /detail/i.test(err?.message||err||'')){
         const lower=content.map(c=>c.type==='input_image'?{...c,detail:'high'}:c);
-        return ask({role,effort,name,schema,content:lower,progress});
+        return ask({role,effort,name,schema,content:lower,progress,trial});
       }
       // Several questions at once can fill the allowance for a moment. Wait instead of giving up.
-      if(conf.cloud&&err==='busy'&&tries<3){
+      if(name!=='chapter'&&conf.cloud&&err==='busy'&&tries<3){
         await new Promise(r=>setTimeout(r,2500*2**tries));
-        return ask({role,effort,name,schema,content,progress,detail,tries:tries+1});
+        return ask({role,effort,name,schema,content,progress,detail,trial,tries:tries+1});
       }
       if(conf.cloud)throw refuse(err);
       throw explain(res.status,err);
@@ -468,7 +468,8 @@ ${plain(q)}
 ${format}`},...pics];
     const first=await ask({role:'solve',effort:'medium',name:'answer',schema:solved,content:write('')});
     if(onFirst)onFirst({answer:first.answer.trim(),explanation:first.explanation.trim()});
-    const second=await ask({role:'check',effort:'medium',name:'check',schema:conf.cloud?obj({...checked.properties,card:cardOf(q.sub)}):checked,content:[{type:'input_text',text:`請依原題學科及教材程度檢查這一道題。
+    const trial=conf.cloud&&typeof Chapters!=='undefined'?Chapters.request(q.sub):null;
+    const second=await ask({role:'check',effort:'medium',name:'check',trial,schema:conf.cloud?obj({...checked.properties,card:cardOf(q.sub)}):checked,content:[{type:'input_text',text:`請依原題學科及教材程度檢查這一道題。
 
 ${plain(q)}
 
@@ -501,7 +502,7 @@ card 不可以抄題目的句子，也不可以寫出題目裡的人名、校名
     if(group&&sure)sure=groupVerified(fields,best,second);
     // The answer already corrected on the paper wins an argument with the AI only by asking a person.
     if(sure&&conflicts(q,best.answer))sure=false;
-    return {sure,answer:best.answer.trim(),explanation:best.explanation.trim(),problem:(best.solvable?'':best.problem||first.problem||second.problem).trim(),card:second.card?Share.tidy(second.card,q):null};
+    return {...(trial&&typeof second.chapter==='string'?{chapter:second.chapter,chapterSub:q.sub}:{}),sure,answer:best.answer.trim(),explanation:best.explanation.trim(),problem:(best.solvable?'':best.problem||first.problem||second.problem).trim(),card:second.card?Share.tidy(second.card,q):null};
   }
   const lessonSchema=obj({concept:S,hints:arr(S),other_way:S,questions:arr(obj({
     kind:{type:'string',enum:['choice','blank']},passage:S,stem:S,options:arr(obj({key:S,text:S})),answer:S,explanation:S}))});
@@ -556,5 +557,9 @@ ${set.map((v,i)=>'第 '+(i+1)+' 題\n'+plain(v)).join('\n\n---\n\n')}`}]});
     const name=role=>/^gpt-[a-z0-9.-]+$/i.test(conf?.[role])?conf[role]:'未設定';
     return {read:name('read'),solve:name('solve'),check:name('check')};
   }
-  return {lesson,load,ready,member:()=>!!conf?.cloud,resume:()=>{empty='';},setKey,setCap,forget,paused,readPage,overLimit,solve,isChoice,choiceKeys,sameChoice,conflicts,models,partNumbers,groupFields,byPart,validGroupAnswer};
+  async function classify(job){
+    if(!conf?.cloud||!member()||!job?.trial)throw problem('請先登入。','stop');
+    return ask({...job,role:'check',name:'chapter',effort:'medium',trial:{...job.trial,confirmed:true}});
+  }
+  return {classify,lesson,load,ready,member:()=>!!conf?.cloud,resume:()=>{empty='';},setKey,setCap,forget,paused,readPage,overLimit,solve,isChoice,choiceKeys,sameChoice,conflicts,models,partNumbers,groupFields,byPart,validGroupAnswer};
 })();

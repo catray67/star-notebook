@@ -278,6 +278,7 @@ const Family=(()=>{
   const bankAdmin=createBankAdmin({box,layout,button,e,feedback,back:'admin'});
   async function adminPage(){
     owner=await Cloud.rpc('admin_view');
+    const invited=await Cloud.rpc('chapter_members').catch(()=>null);
     const v=owner,open=v.invites.filter(i=>i.open);
     layout('admin','邀請與用量','只看得到暱稱和用量，看不到任何人的題目。',`
       ${button('aiOpen','會員 AI 權限管理中心','primary wide','spark')}
@@ -299,6 +300,7 @@ const Family=(()=>{
         ${v.people.map(p=>`<div class="familyQuestion"><strong>${e(p.name)}</strong>　${p.role==='student'?'學生':'家長'}${p.active?'':'（已停用）'}
           ${p.role==='student'?`<p>本月含預留 ${money(p.used)} / ${money(p.cap)}${p.last?'　最後同步 '+new Date(p.last).toLocaleDateString('zh-TW'):''}</p>${button('aiOpen:'+p.id,'管理 AI 與費用','soft','spark')}`:''}
           <details><summary>管理</summary>${p.role==='student'?field('cap-'+p.id,'每月 AI 上限（新台幣）',TaiwanCost.attrs(p.cap,50)+' required')+button('memberCap:'+p.id,'儲存上限','soft'):''}
+          ${p.role==='student'&&Array.isArray(invited)?button((invited.includes(p.id)?'chapterOff:':'chapterOn:')+p.id,invited.includes(p.id)?'關閉章節試用':'開啟章節試用','soft'):''}
           ${p.id===who.id?'':button((p.active?'stopMember:':'startMember:')+p.id,p.active?'停用這個帳號':'恢復這個帳號','plain')}</details></div>`).join('')}</section>`,who.role==='parent'?'parent':'close');
   }
   async function alert(){
@@ -504,6 +506,14 @@ const Family=(()=>{
       return;
     }
     if(a==='admin'){await adminPage();return;}
+    if((a==='chapterOn'||a==='chapterOff')&&who.admin&&screen==='admin'){
+      const student=owner.people.find(p=>p.id===id&&p.role==='student');
+      const enable=a==='chapterOn';
+      if(!student||!window.confirm('要為「'+student.name+'」'+(enable?'開啟七年級章節試用嗎？不會自動送舊題給 AI。':'關閉章節試用嗎？題目和章節設定會保留。')))return;
+      await Cloud.rpc('chapter_grant',{p_student:id,p_enabled:enable});
+      if(id===who.id)await Chapters.refresh();
+      await adminPage();feedback(enable?'已開啟章節試用。':'已關閉章節試用。',true);return;
+    }
     if(a==='bankAdmin'&&who.admin){await bankAdmin.open();return;}
     if(a.startsWith('bank')&&who.admin&&screen==='bankAdmin'){await bankAdmin.act(a,id);return;}
     if(a==='aiOpen'&&who.admin&&screen==='admin'){await aiAdmin.open(owner.people,id);return;}

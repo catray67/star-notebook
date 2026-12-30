@@ -253,6 +253,7 @@
     const ai=ration=m.ai,was=key();
     news={reports:m.reports||0,replies:m.replies||0,look:m.look||0};
     Share.set(m);Share.flush();
+    if(booted)Chapters.refresh();
     if(was!==key()&&booted&&page==='home'&&free()&&!busy)render('home',true);
     if(ai.used<ai.cap)AI.resume();
     const card=$('.minePage .aicard');
@@ -1128,6 +1129,7 @@
       return q.id;
     }),blobs,false,{scan:null});
     for(const [key,answer] of handoff)carried.set(key,answer);
+    ids.forEach((id,i)=>{if(list[i].preview)Chapters.remember(C.byId(s,id),list[i].preview);});
     protect.then(v=>protectedStore=v);
     repairing=false;scanHint='';scan={pages:[],items:null};
     shine=ids[ids.length-1];cityPage=Math.floor((s.qs.length-1)/24);
@@ -1228,10 +1230,11 @@
               if(!figures||target?.issue!=='AI 解題中'||!target.doc||solveKey(target)!==key)continue;
               r=await AI.solve({...q.doc,sub:target.sub},figures);
           }
-          await quiet(()=>current()&&change(t=>{
+          const done=await quiet(()=>current()&&change(t=>{
             const z=C.byId(t,nowId(q.id,era));
-            if(z?.doc&&solveKey(z)===key)applySolution(t,z,r);
+            if(z?.doc&&solveKey(z)===key&&z.issue==='AI 解題中'){applySolution(t,z,r);return z;}
           }));
+          if(done&&current())Chapters.remember(done,r);
           if(!panel.open&&!$('#bayFrame')&&['home','book','city','detail'].includes(page))render(page,true);
         }catch(e){if(!current())return;Report.log('AI 解析失敗：'+e.message);aiTrouble='解析還沒完成。題目已存好，請稍後再試。';}
       }
@@ -1358,7 +1361,7 @@
         <span class="topic"><strong>${chip(q)}${bookName(q)}</strong>${q.doc?`<em>${snippet(q)}</em>`:''}
           <span class="rowMeta"><small>${q.demo?'體驗題':esc(q.why)} · ${md(q.created)} 存</small>
             <span class="state ${q.issue?'warn':q.track==='live'&&q.due<=day?'dueNow':''}">${q.lit?icon('bulb',16):''}${esc(nextLabel(q))}</span></span>
-          ${paperDays.has(q.id)?`<small class="paperDate">紙本練過 ${md(paperDays.get(q.id))}</small>`:''}${page==='book'?org.info(q):''}
+          ${paperDays.has(q.id)?`<small class="paperDate">紙本練過 ${md(paperDays.get(q.id))}</small>`:''}${page==='book'?Chapters.badge(q)+org.info(q):''}
         </span>`,'row'))).join('')}</div>`;
   }
   const study=createStudy({btn,esc,icon,image,heading,photosUI,rich});
@@ -1374,7 +1377,8 @@
     get:()=>s,today,change,msg});
   const bookStatus=q=>q.issue==='AI 解題中'?'解題中':C.status(q);
   function bookResults(){
-    const pool=s.qs.filter(org.search(bookQuery));
+    const scope=s.qs.filter(org.search(bookQuery)),chapterBar=Chapters.bar(scope);
+    const pool=chapterBar?Chapters.filtered(scope):scope;
     const counts=new Map([['全部',pool.length]]);
     for(const q of pool){
       const key=bookStatus(q);
@@ -1382,9 +1386,9 @@
     }
     const options=['全部','待修理','正在練','排隊','解題中','已練會','會考倉庫','不再出題']
       .filter(k=>counts.has(k)||k===filter);
-    const list=pool.filter(inStatus).reverse(),limited=bookLimited();
+    const list=pool.filter(inStatus).reverse(),limited=bookLimited()||pool!==scope;
     const empty=limited&&!list.length;
-    return `<div class="filter" role="group" aria-label="依進度篩選">${options.map(x=>btn('filter:'+x,x+' '+(counts.get(x)||0),
+    return chapterBar+`<div class="filter" role="group" aria-label="依進度篩選">${options.map(x=>btn('filter:'+x,x+' '+(counts.get(x)||0),
         filter===x?'chosen':'','','aria-pressed="'+(filter===x)+'"')).join('')}</div>
       ${limited?`<div class="searchCount"><span role="status">符合 ${list.length} 題</span>${btn('clearBook','清除篩選','link','close')}</div>`:''}
       ${empty?`<div class="card blank noMatches">${icon('search',30)}<h2>沒有符合的題目</h2><p>換個關鍵字，或清除篩選再找一次。</p></div>`:rows(list.slice(0,batch+20))}
@@ -1468,6 +1472,7 @@
       <section class="card questionInfo">
         <h2>題目資料</h2><p class="meta">${esc(q.why)} · ${md(q.created)} 存 · ${q.exam?'下次段考':'不在下次段考範圍'}</p>
         ${paperDay?`<p class="paperDate">紙本練過 · ${paperDay}</p>`:''}
+        ${Chapters.picker(q)}
         ${org.picker(q,'q'+q.id)}
         ${q.doc?.page?`<div class="actions">${btn('zoom:'+q.doc.page,'看原卷','soft','zoom')}${btn('getOriginal:'+q.doc.page,'下載原卷','soft','download')}</div>
           ${paperTip(q)}<p class="pageLine">${icon('photo',16)}<span>原卷照片已保留</span>${btn('cutPage','只刪原卷照片','link')}</p>`:''}
@@ -1916,7 +1921,7 @@
     const {mins,off,dates,exam}=s.settings;
     return heading('我的','帳號、學習紀錄與設定',btn('toBackup','備份與還原','soft','download'))+
       Family.account(!!(s.qs.length||Object.keys(s.papers||{}).length||C.materials(s).length||s.history.length||scan.pages.length||AI.ready()||s.world?.bay?.first||s.world?.trial||recovered||s.backup))+
-      `<div class="stats">
+      `<div id="chapterSettings">${Chapters.settings()}</div><div class="stats">
       <section class="card"><p>這週的錯題</p><strong>存了 ${s.qs.filter(q=>inWeek(q.created)).length} 題　亮燈 ${s.qs.filter(q=>inWeek(q.lit)).length} 題</strong></section>
       <section class="card"><p>近兩週「還不會」最多</p><strong>${most}</strong></section>
       <section class="card"><p>待修理</p>${btn('fixes',s.qs.filter(q=>bookStatus(q)==='待修理').length+' 題 '+icon('right',16),'link')}</section></div>
@@ -2105,9 +2110,18 @@
       s.run.elapsed+=Math.max(0,now-started);started=now;
     }
   }
+  function refreshChapters(){
+    if(!s)return;
+    // Preserve unsaved practice settings when a chapter preference changes.
+    if(page==='mine'){
+      const el=$('#chapterSettings');
+      if(el)el.innerHTML=Chapters.settings();
+    }else if((page==='book'||page==='detail')&&!panel.open&&!Family.showing())render(page,true);
+  }
   function go(to){
+    if(member()&&['book','mine'].includes(to))Chapters.refresh();
     if(to==='add')to='scan';
-    if(to==='book'){org.clear();bookQuery='';filter='全部';subject='';batch=0;}
+    if(to==='book'){org.clear();Chapters.clear();bookQuery='';filter='全部';subject='';batch=0;}
     if(to==='city'){receipt=null;ledger=false;}
     if(to==='city'&&!shine)cityPage=Math.max(0,Math.ceil(s.qs.length/24)-1);
     render(to);
@@ -2130,6 +2144,7 @@
   async function act(b){
     const [a,x,y]=b.dataset.a.split(':');
     if(panel.open&&panel.classList.contains('scanEditor'))return scanEditor.act(a);
+    if(a==='chapters')return Chapters.act(x);
     if(a==='org')return org.act(x,y,b);
     if(!Family.guest()&&['saveCap','editCap'].includes(a))return;
     if(a==='dismiss'){pendingRestore=null;panel.close();return;}
@@ -2257,6 +2272,7 @@
         msg('已換日，請確認今天的題目。');return;
       }
     }
+    // The chapter selector is for notebook browsing only.
     if(a==='paper'&&page==='book'){
       const match=org.search(bookQuery);
       return worksheet.begin(s,subject,bookLimited()?q=>match(q)&&inStatus(q):null);
@@ -2273,7 +2289,7 @@
       case 'discard':await Vault.writeDraft(null);dirty=false;draft=null;go(x);break;
       case 'cancel':leave(editFrom);break;
       case 'back':render(backPage);break;
-      case 'fixes':org.clear();bookQuery='';filter='待修理';subject='';batch=0;render('book');break;
+      case 'fixes':org.clear();Chapters.clear();bookQuery='';filter='待修理';subject='';batch=0;render('book');break;
       case 'clearBook':go('book');break;
       case 'clearQuery':{
         const field=$('#bookSearch');
@@ -2603,7 +2619,7 @@
         Shelf.init(next);C.refresh(next,day);
         if(next.run)next.run.paused=true;
         await Vault.commit(next,source.images,[],true);s=next;pendingRestore=null;
-        bookGeneration++;solving=false;aiTrouble='';carried.clear();org.clear();bookQuery='';
+        bookGeneration++;solving=false;aiTrouble='';carried.clear();org.clear();Chapters.clear();bookQuery='';
         if(hasReview())duplicates.refresh(s.qs,scan.items);
         render('mine');msg('已還原 '+s.qs.length+' 題和 '+C.materials(s).length+' 份學習資料。');
         // Suggested edits point at the old numbers.
@@ -2653,6 +2669,7 @@
     };
     root.onchange=e=>{
       const el=e.target;
+      if(el.dataset.chapter)return safe(()=>Chapters.change(el));
       if(el.id==='pages')safe(()=>takePages([...el.files],el.dataset.replace,el.hasAttribute('capture')));
       if(el.id==='orgTag'||el.dataset.multi)org.toggle(el);
       if(el.id==='files')safe(()=>receive([...el.files],side,replaceAt,el.hasAttribute('capture')));
@@ -2790,6 +2807,8 @@
         Vault.open(day),Vault.note('scan'),Vault.note('paperSeen').catch(()=>true),AI.load()
       ]);
       s=book;scan=savedScan||scan;paperSeen=!!readPaper;
+      const chaptersReady=Chapters.connect({esc,btn,confirm,msg,close:()=>panel.close(),questions:()=>s.qs,active:()=>C.byId(s,activeId),
+        refresh:refreshChapters,showBook:()=>{org.unselect();filter='全部';batch=0;render('book',true);}});
       // Another page may save in this very moment. Then read its result and go on from there.
       for(let tries=1;;tries++){
         const prev=JSON.stringify(s);
@@ -2827,7 +2846,7 @@
       }
       booted=true;
       root.dataset.ready='true';
-      if(member())Promise.race([first||startSync(),new Promise(done=>setTimeout(done,9000))]).then(()=>solveAll());
+      if(member())Promise.race([Promise.all([first||startSync(),chaptersReady]),new Promise(done=>setTimeout(done,9000))]).then(()=>solveAll());
       else solveAll();
       const notice=sessionStorage.getItem('star-notice');
       if(notice){sessionStorage.removeItem('star-notice');msg(notice,true);}

@@ -1,0 +1,33 @@
+#chapterSettings:empty{display:none}
+.chapterBar,.chapterPick,.chapterGrid{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.chapterBar,.chapterSettings{margin:var(--gap) 0}
+.chapterBar label,.chapterPick label,.chapterGrid label{display:grid;gap:6px;font-size:15px;font-weight:650;flex:1 1 10rem;min-width:0;max-width:100%}
+.chapterGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr));margin:14px 0}
+.chapterPick{margin:16px 0;padding:13px;border-radius:14px;background:#f5f5fc}
+.chapterPick label{flex-basis:18rem;display:block}
+.chapterPick select{display:block;margin-top:6px}
+.chapterPick label>span:not(.chapterChoice){font-weight:500;color:var(--muted);font-size:14px}
+.chapterChoice{position:relative;overflow:hidden;display:flex;align-items:center;min-height:46px;min-width:0;background:white;border:1px solid #c9cce0;border-radius:10px;padding:9px 30px 9px 11px;font-weight:500;color:var(--ink);font-size:16px;line-height:1.45;overflow-wrap:anywhere}
+.chapterPick .chapterChoice{margin-top:6px}
+.chapterChoice:after{content:"";position:absolute;right:12px;top:calc(50% - 6px);width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+.chapterChoice:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+.chapterChoice select[data-chapter]{opacity:0;position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.chapterBar label+label{flex-grow:2;flex-basis:17rem}
+.chapterBar .fine{align-self:center;flex:2 1 15rem}
+.chapterBar select,.chapterPick select,.chapterGrid select{min-width:0;max-width:100%;width:100%;background:white;color:var(--ink);font:inherit;font-size:16px;font-weight:500;padding:8px;border:1px solid #c9cce0;border-radius:10px;min-height:44px;text-overflow:ellipsis}
+.chapterSummary{border-top:1px solid var(--line);padding-top:14px}
+.chapterSummary p,.chapterSettings>p{font-size:15px;margin:5px 0 10px}
+.topic .chapterBadge{display:block;font-weight:600;color:var(--accent);overflow-wrap:anywhere;white-space:normal;line-height:1.5;margin:3px 0}
+.topic .chapterBadge.pending{color:#89521b}
+@media(min-width:370px) and (max-width:720px){
+ .chapterGrid{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+ .chapterGrid label{grid-column:span 2}
+ .chapterGrid label:nth-child(-n+2){grid-column:span 3}
+ .chapterGrid select{padding-inline:6px}
+}
+@media(max-width:540px){
+ .chapterBar,.chapterPick{gap:8px}
+ .chapterBar label,.chapterBar label+label,.chapterPick label{flex-basis:100%}
+ .chapterBar .fine{margin:0}
+ .chapterBar button,.chapterPick button{margin-left:auto}
+}

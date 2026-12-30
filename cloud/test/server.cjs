@@ -34,7 +34,8 @@ function answer(b){
   const n=b.text.format.name,s=b.text.format.schema,one=(k,i)=>({main_no:String(4+i),sub_no:'',parent_circle:'',subject:'數學',topic:'正負數的運算',keywords:[],confident:true,kind:'choice',passage:'',stem:'第 '+(4+i)+' 題：計算 $1+'+(i+1)+'$ 的值',options:['A','B','C','D'].map((x,j)=>({key:x,text:String(j+1)})),figures:[],corrected_answer:'',complete:true});
   if(n==='circled_questions')return Object.fromEntries(Object.keys(s.properties).map((k,i)=>[k,one(k,i)]));
   if(n==='answer')return {solvable:true,answer:'B',explanation:'把兩個數加起來。下次注意：先看清楚符號。',problem:''};
-  if(n==='check')return {my_answer:'B',same:true,solvable:true,problem:'',...(s.properties.card?{card:{unit:'正負數的運算',concept:'兩個正數相加',skill:'把兩個數加起來',trap:'漏看符號',level:1}}:{})};
+  if(n==='chapter')return {chapter:world.chapterChoice||'?'};
+  if(n==='check')return {...(s.properties.chapter?{chapter:world.chapterChoice||'?'}:{}),my_answer:'B',same:true,solvable:true,problem:'',...(s.properties.card?{card:{unit:world.chapterUnit||'正負數的運算',concept:'兩個正數相加',skill:'把兩個數加起來',trap:'漏看符號',level:1}}:{})};
   // The second new question looks like the original, the third one is judged to be wrong.
   if(n==='bank_write')return {questions:[1,2,3,4].map(i=>{const r=randomBytes(3).toString('hex');return {passage:'',stem:i===2?'第 9 題：計算 $1+7$ 的值':`小安有 ${i} 顆石頭，又撿到 2 顆，現在一共有幾顆？（${r}）`,options:['A','B','C','D'].map((x,j)=>({key:x,text:i===2?String(j+1):(i+j+1)+' 顆'})),answer:'B',explanation:'把兩次的石頭加起來。',level:1};})};
   if(n==='bank_review')return {results:[1,2,3].map(i=>({n:i,my_answer:i===2?'C':'B',good:true,problem:''}))};
