@@ -26,7 +26,7 @@ function draw({mode,rows}){
     g.strokeStyle=color;g.lineWidth=width;g.beginPath();
     pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke();
   };
-  print('數學練習卷',60,90,'bold 47');print('一元一次方程式',604,90,'36','#455471');
+  print(mode==='ink22'?'自製模擬卷':'數學練習卷',60,90,'bold 47');print('一元一次方程式',604,90,'36','#455471');
   line('#192747',4,[60,126],[900,126]);
   if(mode==='many'){
     for(let n=1;n<=11;n++)print(n+'.   '+rows[(n-1)%4][0],62,180+(n-1)*94,'34');
@@ -37,7 +37,7 @@ function draw({mode,rows}){
   rows.forEach(([stem],i)=>{
     const y=240*(i+1);
     if(mode==='missing'&&i===3)return;
-    print((mode==='except'&&!i?5:i+7)+'.',i===3?65:78,y+14,'bold 43');
+    print((mode==='ink22'?i+21:mode==='except'&&!i?5:i+7)+'.',mode==='ink22'||i===3?65:78,y+14,'bold 43');
     if(mode==='sub'&&i===1){
       print('(1)  '+stem,155,y+14,'36');print('(2)  解方程式 2x － 4 ＝ 16，求 x。',155,y+102,'36');
     }else{
@@ -49,6 +49,15 @@ function draw({mode,rows}){
       for(let j=0;j<7;j++)line('#172034',2,[584+40*j,y+100],[584+40*j,y+83]);
     }
     line('#d4d9e1',2,[60,y+163],[900,y+163]);
+    if(mode==='offTarget'){
+      if(i===0)print('4',300,y+105,34);
+      if(i===1)print('(A) 4',300,y+105,34);
+      if(i<3){
+        g.lineWidth=6;g.strokeStyle=red;g.beginPath();
+        g.ellipse(i===2?229:318,i===2?y:y+94,38,35,0,0,Math.PI*2);g.stroke();
+      }
+      return;
+    }
     let m=mode==='three'&&i<3?(i===1?'slash':'normal'):i===1?mode:'none';
     if(['except','sub'].includes(mode))m=i<2?'normal':'none';
     if(mode==='missing')m='none';
@@ -62,6 +71,12 @@ function draw({mode,rows}){
       g.strokeStyle=m==='blue'?blue:red;g.lineWidth=m==='gap'?3:6;
       g.lineCap=m==='gap'?'butt':'round';
       g.beginPath();g.ellipse(x,y,40,37,0,0,m.startsWith('gap')?Math.PI*1.5:Math.PI*2);g.stroke();
+      if(m==='ink22'){
+        for(const shift of [-5,6]){
+          g.beginPath();g.ellipse(x+shift,y+shift,39,34,.15,0,Math.PI*2);g.stroke();
+        }
+        line(red,6,[x-32,y+22],[x+28,y-23]);
+      }
     }
     if(['slash','slashOnly'].includes(m))line(red,7,[x-14,y+118],[x+86,y-118]);
     if(m==='tick')tick();
@@ -79,6 +94,11 @@ async function mock(rows){
     let data={};
     if(name==='circled_questions'){
       if(!await window.validateRead({role:'read',name,content,schema}))throw Error('Cloud request rejected');
+      if(window.rejectRead){
+        const error=window.rejectRead;window.rejectRead='';
+        if(error==='offline')throw Error('test offline');
+        return new Response(JSON.stringify({error}),{status:403});
+      }
       // Coordinates, not the test case name, determine which row is returned.
       const coords=[...text.matchAll(/^(r\d+) = \((\d+), (\d+)\)$/gm)].map(([,slot,x,y])=>[slot,+x,+y]);
       const image=content.find(c=>c.type==='input_image');
@@ -89,7 +109,7 @@ async function mock(rows){
         return a.length===bytes.length&&a.every((b,i)=>b===bytes.charCodeAt(i));
       }));
       reads.push({text,coords,schema,slots:Object.keys(schema.properties),required:schema.required,page:equal.indexOf(true),detail:image.detail});
-      const question=i=>({main_no:String(i+7),sub_no:'',parent_circle:'',stem:rows[i][0],options:[],passage:'',figures:[],
+      const question=i=>({main_no:String(i+(window.ink22?21:7)),sub_no:'',parent_circle:'',stem:rows[i][0],options:[],passage:'',figures:[],
         subject:'數學',topic:'一元一次方程式',keywords:[],confident:true,complete:true,corrected_answer:'',kind:'blank'});
       for(const [slot,x,y] of coords){
         const i=rows.findIndex((_,i)=>Math.abs(x-100)<22&&Math.abs(y-200*(i+1))<18);
@@ -111,6 +131,7 @@ async function mock(rows){
         window.reply=null;
       }
       data.r99=question(0); // Adversarial extra neighbour, outside the schema.
+      if(window.ink22)data.r100=question(2);
     }else{
       const row=rows.find(([stem])=>text.includes(stem));
       if(!row)throw Error('Unexpected solver input');
@@ -154,6 +175,7 @@ async function mock(rows){
     };
     const file=async mode=>({name:mode+'.png',mimeType:'image/png',buffer:Buffer.from(await p.evaluate(draw,{mode,rows}),'base64')});
     const at=async(modes,note='')=>{
+      await p.evaluate(value=>window.ink22=value,modes.includes('ink22'));
       await el('#scanInstruction').fill(note);
       await el('#pages').setInputFiles(await Promise.all(modes.map(file)));
       await el('.scanShot img').first().waitFor();await button('read').waitFor();
@@ -169,7 +191,7 @@ async function mock(rows){
       await tap('pickNumbers:'+i);await el('.pointSheet img').evaluate(img=>img.decode());
     };
     const point=async n=>{
-      const f=(n-6)*.2;
+      const f=(n-(n>=21?20:6))*.2;
       const pos=await p.evaluate(f=>{
         const stage=document.querySelector('.pointStage'),img=stage.querySelector('img');
         stage.scrollTop=f*img.offsetHeight-stage.clientHeight/2;
@@ -184,7 +206,7 @@ async function mock(rows){
       await el('.checkScan').waitFor();
       assert.deepEqual(await el('.itemhead strong').allTextContents(),nos.map(n=>'第 '+n+' 題'));
       const state=await p.evaluate(async()=>(await Vault.note('scan')).items.map(q=>[q.doc.no,q.doc.stem]));
-      assert.deepEqual(state,nos.map(n=>[String(n),rows[parseInt(n)-7][0]]));
+      assert.deepEqual(state,nos.map(n=>[String(n),rows[parseInt(n)-(parseInt(n)>=21?21:7)][0]]));
       await el('.answerReady').nth(selected-1).waitFor();
       assert.equal(await el('.item.on').count(),selected);
       assert.equal(await el('.duplicateOff').count(),nos.length-selected);
@@ -195,9 +217,13 @@ async function mock(rows){
       assert.equal(req.page,page,'exact, unpainted draft photo');assert.equal(req.detail,'original');
       assert.equal(req.coords.length,nos.length);
       req.coords.forEach(([slot,x,y],i)=>{
-        assert.equal(slot,slots[i]);assert.ok(Math.abs(x-100)<15&&Math.abs(y-200*(nos[i]-6))<10,JSON.stringify(req.coords));
+        assert.equal(slot,slots[i]);assert.ok(Math.abs(x-100)<15&&Math.abs(y-200*(nos[i]-(nos[i]>=21?20:6)))<10,JSON.stringify(req.coords));
       });
       assert.match(req.text,/不能用鄰題代替/);
+      assert.match(req.text,/答案、選項或題目關鍵字/);
+      assert.match(req.text,/座標、同一行的題目.*相鄰的題號/);
+      assert.match(req.text,/上一題 21、下一題 23.*22/);
+      assert.match(req.text,/不能只因題號有塗鴉就留空/);
       if(manual){assert.match(req.text,/學生點選的位置/);assert.doesNotMatch(req.text,/紅圈|未圈|圈住|圈選/);}
       else{assert.match(req.text,/紅圈代號及圓心/);assert.doesNotMatch(req.text,/學生點選的位置/);}
       console.log('  page',page+1,manual?'manual':'auto',JSON.stringify(req.coords),'->',nos.join(','));
@@ -233,10 +259,11 @@ async function mock(rows){
         await tab.locator('#pages').setInputFiles(await file('normal'));
         await tab.locator('[data-a="read"]').tap();await tab.locator('.answerReady').waitFor();
       }
-      assert.deepEqual(await p.evaluate(()=>reads),await old.evaluate(()=>reads),'ordinary no-note request is unchanged');
+      const structure=tab=>tab.evaluate(()=>reads.map(({text,...request})=>request));
+      assert.deepEqual(await structure(p),await structure(old),'same slots, schema, image and coordinates');
       await discard();
       await old.context().close();
-      console.log('PASS baseline comparison, only missed rings added, ordinary prompt and schema unchanged');
+      console.log('PASS baseline comparison, detector fixes preserved, same ordinary request structure');
     }
     for(const mode of ['slash','tick','three']){
       const ns=mode==='three'?[7,8,9]:[8];
@@ -250,6 +277,85 @@ async function mock(rows){
       await discard();
     }
     console.log('PASS automatic scan, normal prompt, exact slots and no extra neighbour');
+    const offer=async(i=0)=>{
+      const pick=button('pickNumbers:'+i);
+      await pick.waitFor();
+      assert.equal((await pick.innerText()).trim(),'我自己點題號');
+      assert.ok(await pick.evaluate(b=>b.classList.contains('primary')));
+      const other=el('.scanPhoto .shotChange [data-a=snapPage]').first();
+      if(await other.count())assert.ok(await other.evaluate(b=>b.classList.contains('soft')));
+    };
+    const marked=async()=>{
+      await offer();
+      assert.equal(await el('.noticeInfo p').innerText(),'不一定要重拍。可以自己點題號，或在補充說明寫『第 22 題』。');
+      assert.equal(await el('.ringIssue').count(),0);
+      assert.ok(await button('read').isEnabled());
+    };
+    // The local service uses only the captured coordinates for successful reads.
+    // On this synthetic page row two is 22. The other rows must not be included.
+    const miss22=async()=>{
+      await p.evaluate(()=>window.reply=[null]);
+      await at(['ink22']);await marked();
+      assert.deepEqual(await p.evaluate(()=>calls),['circled_questions']);
+      await check([22],false);
+    };
+    const choose22=async()=>{await pick();await point(22);await confirm();};
+    const only22=async(manual,index)=>{
+      await tap('read');await review([22]);await check([22],manual,0,index);
+      assert.equal(await p.evaluate(()=>calls.filter(c=>c==='answer').length),1);
+      assert.deepEqual(await p.evaluate(async()=>(await Vault.note('scan')).items.map(x=>[x.doc.no,x.doc.passage,x.doc.stem])),
+        [['22','',rows[1][0]]]);
+    };
+    await miss22();await shot('15-number');
+    await pick();await point(22);await shot('16-tap22');await confirm();
+    await only22(true,1);await shot('17-only22');await discard();
+    await miss22();await pick();await point(22);await el('#cancelPoints').tap();
+    await marked();await only22(false,1);await discard();
+    await miss22();await choose22();await pick();await el('#cancelPoints').tap();
+    await marked();await only22(false,1);await discard();
+    await miss22();await choose22();await pick();await p.keyboard.press('Escape');
+    await marked();await only22(false,1);await discard();
+    await miss22();await choose22();
+    await p.evaluate(()=>window.reply=[null]);await tap('read');
+    await el('.scanNotice').filter({hasText:'點選的題號看不清楚'}).waitFor();await offer();
+    await pick();await el('#clearPoints').tap();await confirm();
+    await marked();await only22(false,2);await discard();
+    console.log('PASS red ring and all null → primary manual button, pointNumber retry, cancel / clear return to automatic detection, only 22');
+    const removeFailedPhoto=async()=>{
+      await tap('dropPage:0');
+      // The old row also has a pickPage button while its draft is being removed.
+      await el('.scanPhoto').waitFor({state:'detached'});await button('pickPage').waitFor();
+      await p.evaluate(()=>{reads.length=calls.length=0;});
+    };
+    await at(['offTarget']);await marked();
+    const off=await p.evaluate(()=>reads[0]);
+    assert.equal(off.coords.length,3);assert.ok(off.coords.every(([,x])=>x>180));
+    assert.match(off.text,/答案、選項或題目關鍵字/);
+    assert.deepEqual(await p.evaluate(()=>calls),['circled_questions']);
+    await removeFailedPhoto();
+    console.log('PASS answer, option and keyword circles with null replies do not start solving');
+    await p.evaluate(()=>window.reply=[]);await at(['normal'],'保留附圖');
+    await el('.scanNotice').filter({hasText:'沒找到符合說明的題目'}).waitFor();await offer();
+    await shot('18-note');await pick();await point(8);await confirm();await tap('read');await review([8]);
+    assert.match(await p.evaluate(()=>reads[1].text),/說明優先[\s\S]*學生點選的位置[\s\S]*筆跡/);
+    await discard();
+    for(const [error,expected] of [['offline','網路中斷了'],['signed_out','需要重新登入'],['feature','AI 暫時無法使用']]){
+      await p.evaluate(e=>window.rejectRead=e,error);await at(['normal']);
+      await el('.scanNotice').filter({hasText:expected}).waitFor();
+      assert.equal(await el('.pickNumbers').count(),0);
+      assert.equal(await button('read').isDisabled(),error!=='offline');
+      await removeFailedPhoto();
+    }
+    console.log('PASS note plus taps, no new controls on network / login / allowance errors');
+    await p.evaluate(()=>window.perPage=[[8],[null]]);
+    await at(['normal','slash']);await review([8]);await offer(1);await shot('19-mixed');
+    await p.evaluate(()=>window.perPage=null);
+    await pick(1);await point(9);await confirm();
+    await tap('read');await review([8,9]);await check([9],true,1,2);
+    assert.equal(await p.evaluate(()=>reads.filter(r=>r.page===0).length),1);
+    assert.equal(await p.evaluate(()=>calls.filter(c=>c==='answer').length),2);
+    await shot('20-recovered');await discard();
+    console.log('PASS mixed red-ring pages keep the first successful question without reading or solving it twice');
     for(const mode of ['gap','blue']){
       await at([mode]);await button('pickNumbers:0').waitFor();await zero();
       assert.equal(await button('read').isDisabled(),true);
@@ -335,9 +441,11 @@ async function mock(rows){
     // Consecutive retries of one page. No spurious neighbour gets through.
     await reply([9]);await at(['missing'],'第 10 題');
     await el('.scanNotice').filter({hasText:'這張照片找不到第 10 題'}).waitFor();
+    await offer();
     await noteRequest('第 10 題',0,1);await shot('11-missing');
     await field.fill('保留附圖');await reply([8]);await tap('read');
     await el('.scanNotice').filter({hasText:'請寫出題號，例如：第 10 題'}).waitFor();
+    await offer();
     await noteRequest('保留附圖',0,1,1);await shot('12-need-number');
     await field.fill('麻煩你了');await reply([]);await tap('read');
     await p.waitForFunction(()=>reads.length===3&&!!document.querySelector('.scanNotice'));
@@ -350,6 +458,7 @@ async function mock(rows){
     const ten=Array.from({length:10},(_,i)=>i+1);
     await reply(ten,'many');await at(['many'],'第 1 到 11 題');
     await el('.scanNotice').filter({hasText:'分次讀題'}).waitFor();await noteRequest('第 1 到 11 題',0,10);
+    assert.equal(await el('.pickNumbers').count(),0);
     await shot('13-over-limit');
     await field.fill('全頁所有題目');await reply(['too_many'],'many');await tap('read');
     await p.waitForFunction(()=>reads.length===2&&!!document.querySelector('.scanNotice'));

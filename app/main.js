@@ -869,6 +869,7 @@
   // A failed photo stays in the existing draft. Device-only explanations are not part of a question or backup.
   // Keep taps off the photo and out of the saved draft. Replacing, rotating or
   // cropping creates a new page and can never inherit the old coordinates.
+  // Keep the automatic result separate from taps so clearing can restore it.
   const scanIssues=new WeakMap(),scanPoints=new WeakMap();
   let repairing=false;
   const hasReview=()=>scan.mode===scanMode&&scan.items?.length;
@@ -906,7 +907,7 @@
     await keepScan();render('scan');
   }
   async function readOne(p,i,note,signal){
-    const points=scanPoints.get(p);
+    const points=scanPoints.get(p)?.points;
     const result=await AI.readPage(p.blob,signal,note,i,scan.pages.length,points);
     if(!result.questions.length)return {
       issue:result.issue||(!result.circles?'ring':points?.length?'pointNumber':'number'),
@@ -926,7 +927,7 @@
     const ids=scanIndices();
     if(reading||!ids.length||hasReview()&&!repairing)return;
     const note=scan.instruction?.trim()||'',results=new Map();
-    const job={total:ids.length,done:0,started:false,note:!!note,manual:ids.some(i=>scanPoints.get(scan.pages[i])?.length)};
+    const job={total:ids.length,done:0,started:false,note:!!note,manual:ids.some(i=>scanPoints.get(scan.pages[i])?.points.length)};
     const stop=new Promise(resolve=>{job.stop=resolve;});
     const update=()=>{
       if(reading!==job)return;
@@ -962,7 +963,10 @@
           scanPoints.delete(scan.pages[i]);
         }else{
           const issue=result?.issue||'stopped';
-          if(result?.noMarks)scanPoints.set(scan.pages[i],[]);
+          const photo=scan.pages[i];
+          if(scanUI.canPick(issue)&&!scanPoints.get(photo)?.points.length){
+            scanPoints.set(photo,{points:[],autoIssue:issue,noMarks:result.noMarks});
+          }
           scanIssues.set(scan.pages[i],issue);skipped.push(i+1);reasons.add(issue);
         }
       }
@@ -2105,13 +2109,14 @@
       }
       case 'cropPage':await Photo.edit(scan.pages[x].blob,p=>{scanHint='';scan.pages[x]=p;keepScan();render('scan',true);},'crop');break;
       case 'pickNumbers':{
-        const photo=scan.pages[x];
-        if(reading||!scanPoints.has(photo))break;
-        scanUI.pickNumbers(panel,await loadImage('scan'+x),Number(x)+1,scanPoints.get(photo),points=>{
+        const photo=scan.pages[x],pick=scanPoints.get(photo);
+        if(reading||!pick)break;
+        scanUI.pickNumbers(panel,await loadImage('scan'+x),Number(x)+1,pick,points=>{
           if(reading||scan.pages[x]!==photo)return;
-          scanPoints.set(photo,points);
+          pick.points=points;
           if(points.length)scanIssues.delete(photo);
-          else scanIssues.set(photo,'ring');
+          else scanIssues.set(photo,pick.autoIssue);
+          if(hasReview())repairing=true;
           render('scan',true);
         });
         break;

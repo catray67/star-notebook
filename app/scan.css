@@ -63,7 +63,7 @@
 .privacyCheck svg{margin-top:3px;color:#515f81}
 .privacyCheck p{color:#485673;font-size:15px;line-height:1.65;text-wrap:pretty}
 .scanFlow .scanInstructions{padding:var(--edge);margin:12px 0}
-.prepareScan.hasNote :is(.noPoints,.ringIssue){display:none}
+.prepareScan.hasNote .ringIssue{display:none}
 .scanFlow .scanInstructions textarea{background:#fbfcff}
 .scanFlow .manualSave,.discardBatch{text-align:center;margin-top:8px}
 .moreShots summary{display:list-item;cursor:pointer;padding:11px 4px;min-height:44px;font-size:15px;color:#485673}
@@ -82,7 +82,6 @@
 .noticeTitle svg,.partialText svg{margin-top:3px}
 .noticeInfo{display:flex;align-items:center;gap:9px;margin-top:5px}
 .noticeInfo p,.retryStrip p,.partialText{color:#774925;font-size:15px;line-height:1.55;text-wrap:pretty}
-.noticeInfo .markSample{width:84px;flex:none;font-size:17px;background:white;color:#172745;border-color:#f6d7b0;padding:15px 0}
 .scanNotice button{margin-top:8px}
 .pickNumbers,.numberPicker .pointTools,.numberPicker .pointFoot{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .pickNumbers{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:#52617e;font-size:15px}
@@ -140,7 +139,6 @@
   .shotChange button,.addShots button,.shotMenu .soft{font-size:14px}
   .shotMenu svg,.shotChange svg,.addShots svg{width:18px}
   .noticeInfo p,.partialText,.retryStrip p{font-size:14px}
-  .noticeInfo .markSample{width:64px;font-size:14px}
   .noticeTitle{font-size:16px}
 }
 
@@ -206,6 +204,7 @@
 .reviewNote strong{font-size:17px;color:#3f3995}
 .reviewNote p{font-size:15px;line-height:1.55;color:#37486b;text-wrap:pretty;margin-top:3px}
 .retryStrip{justify-content:space-between}
+.scanFlow .retryPick{display:flex;width:100%;margin:0 0 14px;gap:6px}
 .retryStrip .soft{background:white;color:#784218;border:1px solid #e3b988;flex:none;gap:5px;padding:7px 12px}
 .scanFlow .item{padding:var(--edge);border-color:#d7ddec;box-shadow:0 5px 20px #14245306;overflow-wrap:anywhere}
 .scanFlow .item+.item{margin-top:14px}
