@@ -87,7 +87,9 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed
     names=s.settings.subjectMap||{};
     clear();
     sourceSubject=subject;sourceFilter=filter;
-    const scope=filter?s.qs.filter(filter):s.qs;
+    // "New paper" can be opened after a correction without leaving this screen.
+    const stats=filter&&Core.practiceStats(s);
+    const scope=filter?s.qs.filter(q=>filter(q,stats)):s.qs;
     pool=scope.filter(q=>!q.issue).reverse();
     skipped=scope.length-pool.length;
     subjects=Core.catalog.keys(s.settings).filter(k=>pool.some(q=>q.sub===k));
@@ -169,7 +171,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed
     return `<div class="paperHead">${btn('paperFiles','我的試卷','link','back')}<span>${p.date}</span></div>
       <div class="sectionline paperHeading"><h1>${edit?p.done?'修改批改':'批改試卷':'批改結果'}</h1>${btn('paperRedo','重新列印','soft')}</div>
       <p class="paperCode">編號 ${active}　·　共 ${items.length} 題</p>
-      ${p.done?`<div class="gradeResult"><strong>${summary(p)}</strong><small>${p.done} 已完成批改。修改只更正卷面紀錄，不會重算進度和建材。</small></div>`:
+      ${p.done?`<div class="gradeResult"><strong>${summary(p)}</strong><small>${p.done} 已完成批改。儲存修改後會更新錯題本的練習統計，不會重算進度和建材。</small></div>`:
         '<p class="paperLead">每題自動存好，可隨時離開。按「完成批改」才會更新練習紀錄。同一天同一題只算一次。</p>'}
       <div class="gradeTools">${edit?btn('paperGrade:-1:ok','全部答對','soft','check',total?'':'disabled')+(p.done?btn('paperCancel','取消修改','link'):''):
         btn('paperCorrect','修改批改','soft','edit')}</div>
@@ -279,7 +281,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed
       case 'paperFinish':{
         const result=await change(s=>P.finish(s,active,today()));
         render('worksheet');
-        msg(result.revised?'已儲存修改，進度和建材不重複計算。':`已完成批改，新增 ${result.count} 次練習、${result.mat} 份建材。`);
+        msg(result.revised?'已更新批改與練習統計，進度和建材不變。':`已完成批改，新增 ${result.count} 次練習、${result.mat} 份建材。`);
         return;
       }
       case 'paperMode':mode=x;break;

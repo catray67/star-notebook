@@ -1354,14 +1354,20 @@
       <p>${on?'你願意分享考點。照片、原題和暱稱都不會分享。':'你目前沒有分享考點。沒分享也能練公用題庫。'}</p>
       <div class="actions">${on?btn('shareNo','停止分享','soft'):btn('shareAsk','看看怎麼分享','soft')}</div></section>`;
   }
-  function rows(qs){
+  function practiceLine(row){
+    if(!row)return '<span class="practiceSummary untried">還沒做過</span>';
+    const last=Number(row.last.slice(5,7))+'/'+Number(row.last.slice(8));
+    return `<span class="practiceSummary"><span>做過 ${row.total} 次</span> · <span>對 ${row.right} 錯 ${row.wrong}</span> · <span>最近 <time datetime="${row.last}">${last}</time></span></span>`;
+  }
+  function rows(qs,stats){
     const paperDays=C.papers.dates(s);
     if(!qs.length)return `<div class="card blank">${icon('book',34)}<p>這裡還沒有題目</p><div class="actions">${btn('go:add','存新題','soft','add')}${s.qs.length?'':btn('demo','先試 3 題','plain','book')}</div></div>`;
     return `<div class="rows">${qs.map(q=>org.row(q,page,btn('detail:'+q.id,`${q.doc?'':`<span class="thumb">${image(q.imgs[0],'題目縮圖',false)}</span>`}
         <span class="topic"><strong>${chip(q)}${bookName(q)}</strong>${q.doc?`<em>${snippet(q)}</em>`:''}
           <span class="rowMeta"><small>${q.demo?'體驗題':esc(q.why)} · ${md(q.created)} 存</small>
             <span class="state ${q.issue?'warn':q.track==='live'&&q.due<=day?'dueNow':''}">${q.lit?icon('bulb',16):''}${esc(nextLabel(q))}</span></span>
-          ${paperDays.has(q.id)?`<small class="paperDate">紙本練過 ${md(paperDays.get(q.id))}</small>`:''}${page==='book'?Chapters.badge(q)+org.info(q):''}
+          ${stats?practiceLine(stats.get(q.id)):''}
+          ${paperDays.has(q.id)?`<small class="paperDate">紙本練過${stats?.get(q.id)?.last===paperDays.get(q.id)?'':' '+md(paperDays.get(q.id))}</small>`:''}${page==='book'?Chapters.badge(q)+org.info(q):''}
         </span>`,'row'))).join('')}</div>`;
   }
   const study=createStudy({btn,esc,icon,image,heading,photosUI,rich});
@@ -1379,22 +1385,26 @@
   function bookResults(){
     const scope=s.qs.filter(org.search(bookQuery)),chapterBar=Chapters.bar(scope);
     const pool=chapterBar?Chapters.filtered(scope):scope;
-    const counts=new Map([['全部',pool.length]]);
+    const stats=C.practiceStats(s);
+    const counts=new Map([['全部',pool.length],['還沒做過',0],['做錯過',0]]);
     for(const q of pool){
       const key=bookStatus(q);
       counts.set(key,(counts.get(key)||0)+1);
+      const attempt=practiceFilter(stats.get(q.id));
+      if(attempt)counts.set(attempt,counts.get(attempt)+1);
     }
-    const options=['全部','待修理','正在練','排隊','解題中','已練會','會考倉庫','不再出題']
+    const options=['全部','還沒做過','做錯過','待修理','正在練','排隊','解題中','已練會','會考倉庫','不再出題']
       .filter(k=>counts.has(k)||k===filter);
-    const list=pool.filter(inStatus).reverse(),limited=bookLimited()||pool!==scope;
+    const list=pool.filter(q=>inStatus(q,stats)).reverse(),limited=bookLimited()||pool!==scope;
     const empty=limited&&!list.length;
     return chapterBar+`<div class="filter" role="group" aria-label="依進度篩選">${options.map(x=>btn('filter:'+x,x+' '+(counts.get(x)||0),
         filter===x?'chosen':'','','aria-pressed="'+(filter===x)+'"')).join('')}</div>
       ${limited?`<div class="searchCount"><span role="status">符合 ${list.length} 題</span>${btn('clearBook','清除篩選','link','close')}</div>`:''}
-      ${empty?`<div class="card blank noMatches">${icon('search',30)}<h2>沒有符合的題目</h2><p>換個關鍵字，或清除篩選再找一次。</p></div>`:rows(list.slice(0,batch+20))}
+      ${empty?`<div class="card blank noMatches">${icon('search',30)}<h2>沒有符合的題目</h2><p>換個關鍵字，或清除篩選再找一次。</p></div>`:rows(list.slice(0,batch+20),stats)}
       ${list.length>batch+20?btn('more','顯示更多','soft centered'):''}`;
   }
-  const inStatus=q=>filter==='全部'||bookStatus(q)===filter;
+  const practiceFilter=row=>!row?'還沒做過':row.wrong?'做錯過':'';
+  const inStatus=(q,stats)=>filter==='全部'||bookStatus(q)===filter||practiceFilter(stats.get(q.id))===filter;
   const bookLimited=()=>!!(org.filtered()||bookQuery.trim()||filter!=='全部');
   function searchBook(value){
     if(page!=='book'||value===bookQuery)return;
@@ -1461,6 +1471,7 @@
         <div class="sectionline"><h2>${chip(q)} ${bookName(q)}</h2>
           ${q.lit?`<span class="lit">${icon('bulb',17)}已亮燈</span>`:''}</div>
         <p class="questionStatus ${q.issue?'warn':''}">${status}${q.more?.concept&&q.step>1?' · '+esc(q.more.concept):''}</p>
+        ${practiceLine(C.practiceStats(s).get(q.id))}
         ${q.doc?typed(q.doc,q.imgs):pictures(q)}
         ${C.hasAnswer(q)||q.explanation?`<details class="answerDetails"><summary>查看答案與解析</summary>${solution(q)}</details>`:''}
         <div class="actions questionActions">
@@ -2284,7 +2295,7 @@
     // Only the extra trial can carry a specific chapter into a random draw.
     if(a==='paper'&&page==='book'){
       const match=org.search(bookQuery);
-      return worksheet.begin(s,subject,bookLimited()?q=>match(q)&&inStatus(q):null,Chapters.fromBook());
+      return worksheet.begin(s,subject,bookLimited()?(q,stats)=>match(q)&&inStatus(q,stats):null,Chapters.fromBook());
     }
     if(a.startsWith('paper')&&(page==='proof'||page==='worksheet'))return worksheet.action(a,x,y);
     switch(a){

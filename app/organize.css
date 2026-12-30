@@ -32,6 +32,16 @@
 .orgTags>span{max-width:100%;border-radius:7px;padding:2px 7px;overflow-wrap:anywhere;white-space:normal;color:#514599;background:#eceafb}
 .orgTags .tag-error{background:#fff0df;color:#8c4613}
 .orgTags .tag-source{background:#dcf2ed;color:#145951}
+.orgTagged{min-width:0;position:relative;display:flex;flex-direction:column;background:white;box-shadow:var(--shadow);border:1px solid var(--line);border-radius:17px}
+.orgTagged:hover{border-color:#a5a1df}
+.bookLayout .orgTagged .row{border:0;box-shadow:none;flex:1;padding-bottom:6px}
+.orgTagged .row::after{content:"";position:absolute;inset:0;border-radius:17px}
+.orgTagList{padding:0 14px 12px}
+.orgTagList .orgTags{margin:0}
+.orgTagList .orgTags+.orgTags{margin-top:5px}
+.orgTagToggle{position:relative;min-height:44px;padding:5px 7px;color:var(--accent);font-size:14px;gap:7px}
+.orgTagToggle::after{content:"";height:6px;width:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.orgTagToggle[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
 .orgLine,.row .orgLine{display:block;color:var(--muted);white-space:normal;overflow-wrap:anywhere;line-height:1.5}
 .orgDialog{width:min(510px,calc(100vw - 24px));max-height:90dvh;overflow-y:auto}
 .orgForm,.orgBranch{display:grid;gap:13px}
@@ -101,7 +111,7 @@
 .orgBatch .primary{flex:1}
 .batchDanger{background:#fff;color:#9e2740;border:1px solid #dcacb8}
 .orgRow:has(:checked){border-radius:16px;background:#ebe9ff}
-.orgRow:has(:checked) .row{border-color:#746bd0}
+.orgRow:has(:checked) :is(.row,.orgTagged){border-color:#746bd0}
 .orgCheck{font-size:15px;scroll-margin-top:72px}
 .orgDialog .orgMore{margin:0 0 6px;font-size:15px;color:var(--ink);font-weight:700}
 .orgRemoval{padding:0;margin:0;max-height:42dvh;overflow:auto;overscroll-behavior:contain;border-block:1px solid var(--line);list-style:none}
@@ -148,6 +158,11 @@
 .bookQuestion h2{font-size:20px;gap:7px}
 .bookQuestion .lit{font-size:14px;flex:none}
 .questionStatus{font-size:15px;margin:5px 0 16px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.practiceSummary{display:block;font-size:14px;line-height:1.6;font-weight:600;color:#373178;font-variant-numeric:tabular-nums}
+.practiceSummary>span{white-space:nowrap}
+.practiceSummary.untried{color:var(--muted);font-weight:500}
+.bookQuestion .questionStatus{border:0;margin-bottom:3px;padding-bottom:0}
+.bookQuestion .practiceSummary{border-bottom:1px solid var(--line);margin:0 0 16px;padding-bottom:12px;font-size:16px}
 .questionInfo{margin-top:12px}
 .questionInfo .meta{font-size:15px}
 .questionDelete{display:flex;justify-content:flex-end;margin-top:14px}
@@ -191,6 +206,7 @@
   .bookLayout .orgTile,.bookLayout .orgNew{font-size:14px;min-height:44px;padding:6px}
   .bookLayout .orgNew{font-size:13px}
   .bookLayout .row{padding:12px 11px;gap:8px}
+  .orgTagList{padding-inline:11px}
   .bookLayout .row .topic em{font-size:15px;line-height:1.55}
   .bookList .filter{margin:8px 0;flex-wrap:nowrap;overflow-x:auto;padding:2px 0;scrollbar-width:thin}
   .bookList .filter button{padding-inline:10px}
