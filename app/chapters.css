@@ -25,6 +25,41 @@
  .chapterGrid label:nth-child(-n+2){grid-column:span 3}
  .chapterGrid select{padding-inline:6px}
 }
+#examScope:empty{display:none}
+.scopeEdit,.paperRange{margin:18px 0 12px;min-width:0}
+.scopeEdit h3 small{font-size:14px;font-weight:600;color:var(--muted)}
+.scopeList{display:grid;gap:8px;min-width:0}
+.scopeEdit .scopeNote,.paperRange .scopeNote{margin:8px 0 12px;line-height:1.6;font-size:15px;color:#515e79}
+.scopeGroup,.scopeSaved{min-width:0;border:1px solid #d8ddef;background:#f8f9ff;border-radius:13px;overflow-wrap:anywhere}
+.scopeGroup{padding:0}
+#examScope[data-dirty] h3:after{content:'尚未儲存';font-size:14px;margin-left:10px;color:#89521b}
+.scopeGroup summary{display:flex;align-items:center;gap:6px;cursor:pointer;padding:12px;min-height:49px;flex-wrap:wrap;list-style:none}
+.scopeGroup summary::-webkit-details-marker{display:none}
+.scopeGroup summary:after{content:'';width:7px;height:7px;margin:0 4px 4px 2px;transform:rotate(45deg);border:solid #6359a5;border-width:0 2px 2px 0}
+.scopeGroup[open] summary:after{transform:rotate(225deg);margin-bottom:-3px}
+.scopeGroup[open] summary,.scopeGroup .hasScope,.scopeSaved strong{color:#443c9b}
+.scopeList strong{font-size:17px;line-height:1.4}
+.scopeList small{font-weight:500;color:#54617c;font-size:14px}
+.scopeSum{font-size:14px;color:#54617c;margin-left:auto}
+.hasScope .scopeSum{color:#11625b;font-weight:650}
+.scopeGroup fieldset{min-width:0;margin:0;padding:0 10px 10px;border:0}
+.scopeGroup legend{font-weight:700;color:#535f80;font-size:14px;padding:0 3px 5px}
+.scopeGroup label,.scopeSaved>div{display:flex;gap:9px;align-items:center;font-size:15px;line-height:1.5}
+.scopeGroup label{min-height:46px;cursor:pointer;padding:8px;border-radius:9px;background:white;margin-bottom:3px}
+.scopeGroup label:has(:checked){background:#e5e6ff;color:#342e79}
+.scopeGroup input[type=checkbox]{display:block;flex:0 0 19px;width:19px;height:19px;margin:0;accent-color:var(--accent)}
+.scopeList b{font-size:14px;white-space:nowrap;font-weight:600;color:#515e79;margin-left:auto}
+.scopeSaved{padding:10px 13px}
+.scopeSaved>div{margin-top:5px}
+.scopeEdit .link{display:block;margin:0 0 0 auto;font-size:15px}
+.paperRange .paperTabs{grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0}
+.paperRange .paperTabs button{font-size:16px;min-height:44px;padding:6px 2px}
+@media(max-width:360px){
+  .paperRange .paperTabs button{font-size:14px}
+  .scopeGroup summary{padding:10px 7px;gap:4px}
+  .scopeGroup label{gap:6px;font-size:14px}
+  .scopeSum,.scopeList small{font-size:13px}
+}
 @media(max-width:540px){
  .chapterBar,.chapterPick{gap:8px}
  .chapterBar label,.chapterBar label+label,.chapterPick label{flex-basis:100%}

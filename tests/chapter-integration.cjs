@@ -4,10 +4,10 @@
 const assert=require('node:assert/strict'),{chromium}=require('playwright'),path=require('node:path');
 const fs=require('node:fs'),{randomBytes}=require('node:crypto');
 const day='2026-12-30';
-async function run(check){
+async function run(check,legacyVersion='4.13.2.11'){
   if(!['127.0.0.1','localhost','::1'].includes(process.env.PGHOST)||process.env.PGHOSTADDR||process.env.PGSERVICE)
     throw Error('Only a disposable loopback test database is supported');
-  if(!process.env.LEGACY||!fs.readFileSync(path.join(process.env.LEGACY,'app/version.js'),'utf8').includes("'4.13.2.11'"))throw Error('Point LEGACY to main at 0759bc6');
+  if(!process.env.LEGACY||!fs.readFileSync(path.join(process.env.LEGACY,'app/version.js'),'utf8').includes("'"+legacyVersion+"'"))throw Error('Point LEGACY to '+legacyVersion);
   const sv=await require('../cloud/test/server.cjs').start();
   const home=sv.home.replace('localhost','127.0.0.1');
   const {pool,world}=sv,errors=[],name='本機測試'+randomBytes(3).toString('hex'),password=randomBytes(14).toString('hex')+'Q1';
@@ -40,9 +40,9 @@ async function run(check){
       await el('.hero').waitFor();
     }
     async function open(old=false){
-      if(old&&!process.env.LEGACY)throw Error('Set LEGACY to the 4.13.2.11 checkout');
+      if(old&&!process.env.LEGACY)throw Error('Set LEGACY to '+legacyVersion+' checkout');
       legacy=old;await p.goto(home+'/',{waitUntil:'domcontentloaded'});await skip();
-      assert.equal(await p.evaluate(()=>APP_VERSION==='4.13.2.11'),old);
+      assert.equal(await p.evaluate(v=>APP_VERSION===v,legacyVersion),old);
     }
     async function enter(register=false,login=name){
       await go('mine');
@@ -98,7 +98,8 @@ async function fit(d,selector,file){
     await el.screenshot({path:path.join(process.env.SHOTS,(process.env.WEBKIT==='1'?'webkit-':'chrome-')+file+'.png')});
   }
 }
-run(async({device,sql,server,day,world})=>{
+module.exports={run,fit};
+if(require.main===module)run(async({device,sql,server,day,world})=>{
   const a=await device('new A');
   const call=(d,name,args={})=>d.p.evaluate(([n,a])=>Cloud.rpc(n,a),[name,args]);
   const refresh=d=>d.p.evaluate(()=>Chapters.refresh());

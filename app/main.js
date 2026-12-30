@@ -1936,6 +1936,7 @@
       <div class="dates"><label>第一天<input id="start" type="date" value="${exam.start}"></label><label>最後一天<input id="end" type="date" value="${exam.end}"></label></div>
       <p>只有一天時填第一天即可。考前兩週只排範圍內的題目，考完隔天休息。</p>
       <h3>考試科目</h3>${Shelf.keys(s.settings).length?toggleList('exams',Shelf.keys(s.settings),exam.subs,k=>esc(Shelf.label(s.settings,k))):'<p class="fine">在錯題本建立科目後即可安排段考。</p>'}
+      <div id="examScope">${Chapters.ranges(s.qs,null,'edit')}</div>
       <h3>每週休息日</h3>${toggleList('off',[1,2,3,4,5,6,0],off,x=>'週'+weekday[x])}
       <h3>另外指定休息日</h3>
       <div class="otherday"><input aria-label="休息日期" id="holiday" type="date">${btn('addDay','加入','soft','add')}</div>
@@ -1989,6 +1990,7 @@
     if((end&&!start)||start>end||end && end<day)return msg('請確認下一次段考的第一天與最後一天。');
     if(start&&!subs.length)return msg('請選至少一科考試科目。');
     const dates=[...new Set([...all('#days button').map(x=>x.dataset.day),$('#holiday').value].filter(x=>x>=day))].sort();
+    await Chapters.saveScope($('#examScope'));
     await change(t=>{
       t.settings={...t.settings,mins,play,exam:{start,end,subs},off,dates,weights};
       t.undo=null;
@@ -2116,7 +2118,10 @@
     if(page==='mine'){
       const el=$('#chapterSettings');
       if(el)el.innerHTML=Chapters.settings();
-    }else if((page==='book'||page==='detail')&&!panel.open&&!Family.showing())render(page,true);
+      Chapters.settingsScope($('#examScope'));
+    }else if(page==='worksheet'&&!worksheet.inRecords())worksheet.refreshScope();
+    else if(page==='home'&&C.examTime(s,day)&&!panel.open&&!Family.showing())render(page,true);
+    else if((page==='book'||page==='detail')&&!panel.open&&!Family.showing())render(page,true);
   }
   function go(to){
     if(member()&&['book','mine'].includes(to))Chapters.refresh();
@@ -2145,6 +2150,10 @@
     const [a,x,y]=b.dataset.a.split(':');
     if(panel.open&&panel.classList.contains('scanEditor'))return scanEditor.act(a);
     if(a==='chapters')return Chapters.act(x);
+    if(a==='clearScope'&&Chapters.trial()){
+      for(const el of all('#examScope input:checked')){el.checked=false;Chapters.rangeInput(el);}
+      touched=true;return;
+    }
     if(a==='org')return org.act(x,y,b);
     if(!Family.guest()&&['saveCap','editCap'].includes(a))return;
     if(a==='dismiss'){pendingRestore=null;panel.close();return;}
@@ -2272,10 +2281,10 @@
         msg('已換日，請確認今天的題目。');return;
       }
     }
-    // The chapter selector is for notebook browsing only.
+    // Only the extra trial can carry a specific chapter into a random draw.
     if(a==='paper'&&page==='book'){
       const match=org.search(bookQuery);
-      return worksheet.begin(s,subject,bookLimited()?q=>match(q)&&inStatus(q):null);
+      return worksheet.begin(s,subject,bookLimited()?q=>match(q)&&inStatus(q):null,Chapters.fromBook());
     }
     if(a.startsWith('paper')&&(page==='proof'||page==='worksheet'))return worksheet.action(a,x,y);
     switch(a){
@@ -2653,6 +2662,7 @@
       if(e.target.id==='bookSearch'&&!e.isComposing)searchBook(e.target.value);
       if(page==='worksheet')worksheet.input(e.target);
       if(page==='mine')touched=true;
+      if(e.target.dataset.scopeKey&&page==='mine')Chapters.rangeInput(e.target);
       if(e.target.id==='scanInstruction'){
         scan.instruction=e.target.value;scanUI.noteChanged(e.target);keepScan();
       }
@@ -2807,8 +2817,10 @@
         Vault.open(day),Vault.note('scan'),Vault.note('paperSeen').catch(()=>true),AI.load()
       ]);
       s=book;scan=savedScan||scan;paperSeen=!!readPaper;
+      C.setExamFilter(Chapters.inExam);
       const chaptersReady=Chapters.connect({esc,btn,confirm,msg,close:()=>panel.close(),questions:()=>s.qs,active:()=>C.byId(s,activeId),
         refresh:refreshChapters,showBook:()=>{org.unselect();filter='全部';batch=0;render('book',true);}});
+      if(member()&&s.settings.exam.start)await Promise.race([chaptersReady,new Promise(done=>setTimeout(done,6000))]);
       // Another page may save in this very moment. Then read its result and go on from there.
       for(let tries=1;;tries++){
         const prev=JSON.stringify(s);

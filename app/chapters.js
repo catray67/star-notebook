@@ -58,7 +58,22 @@ ${question}`;
     const input=50+Math.ceil(JSON.stringify(job.schema).length/3)+Math.ceil(job.content[0].text.length*1.2);
     return (input*rates[0]+256*rates[1])/1e6;
   }
-  return {identity,current,describe,title,candidate,job,estimate};
+  // The same two digits are used in several subjects. Never compare a
+  // chapter number without its subject and current textbook.
+  function range(state,sub){
+    const c=current(state,sub),saved=state?.examScope?.[sub];
+    return c&&saved?.edition===c.edition?saved.codes.filter(k=>Object.hasOwn(c.chapters,k)):[];
+  }
+  const partKey=(sub,c,code)=>[sub,c.edition,code].join('/');
+  function included(state,q,units,temporary,daily=false){
+    if(!state?.examScope)return daily;
+    const codes=range(state,q.sub);
+    if(!temporary&&!codes.length)return daily;
+    const row=describe(state,q,units);
+    if(!row||row.code==='?')return false;
+    return temporary?temporary.has(partKey(row.sub,row.c,row.code)):codes.includes(row.code);
+  }
+  return {identity,current,describe,title,candidate,job,estimate,range,partKey,included};
 })();
 if(typeof module!=='undefined')module.exports=ChapterModel;
 
@@ -319,6 +334,119 @@ const Chapters=(()=>{
       ui.msg('章節設定已儲存。');
     }finally{el.disabled=false;ui.refresh();}
   }
+  const trial=()=>!!data()?.examScope;
+  const inExam=q=>M.included(data(),q,Units,null,true);
+  function matchScope(temporary){
+    const d=data();
+    return q=>M.included(d,q,Units,temporary);
+  }
+  function fromBook(){
+    const c=M.current(data(),selection);
+    return trial()&&c&&Object.hasOwn(c.chapters,section)
+      ?{sub:selection,key:M.partKey(selection,c,section)}:null;
+  }
+  function rangeSummary(inputs){
+    const count=inputs.length,total=inputs.reduce((n,t)=>n+t,0);
+    return count?'選了 '+count+' 章 · '+total+' 題':'未選章節';
+  }
+  function rangeInput(el){
+    const group=el.closest('.scopeGroup');
+    const checked=[...group.querySelectorAll('input:checked')];
+    group.querySelector('.scopeSum').textContent=rangeSummary(checked.map(el=>Number(el.dataset.available)));
+    group.querySelector('summary').classList.toggle('hasScope',!!checked.length);
+    const section=el.closest('#examScope');
+    if(section)section.dataset.dirty='true';
+  }
+  // Only selection keys leave the browser. Counts follow the current notebook
+  // filters and exclude repairs and retired questions, just like a random draw.
+  function ranges(pool,chosen,kind,temporary,opened){
+    const d=data();
+    if(!d?.examScope)return '';
+    const edit=kind==='edit',saved=kind==='exam';
+    const subs=subjects().filter(sub=>!chosen||chosen.has(sub));
+    const counts=new Map();
+    let pending=0;
+    for(const q of pool){
+      if(q.issue||q.track==='retired'||!subs.includes(q.sub))continue;
+      const row=M.describe(d,q,Units);
+      if(!row)continue;
+      if(row.code==='?'){pending++;continue;}
+      const key=M.partKey(q.sub,row.c,row.code);
+      counts.set(key,(counts.get(key)||0)+1);
+    }
+    const rows=subs.map(sub=>{
+      const c=d.catalog[sub],codes=M.range(d,sub);
+      const title=ui.esc(sub)+' <small>'+ui.esc(c.edition)+'</small>';
+      const chapters=Object.entries(c.chapters).map(([code,r])=>{
+        const key=M.partKey(sub,c,code),count=counts.get(key)||0;
+        const on=temporary?temporary.has(key):codes.includes(code);
+        return {code,r,key,count,on};
+      });
+      const selected=chapters.filter(x=>x.on);
+      if(saved)return !selected.length?'':`<div class="scopeSaved"><strong>${title}</strong>${selected.map(x=>
+        `<div><span>${ui.esc(M.title(c,x.code))}</span><b>${x.count} 題</b></div>`).join('')}</div>`;
+      const sum=rangeSummary(selected.map(x=>x.count));
+      const groups=[1,2].map(t=>{
+        const term=t===1?'七上':'七下';
+        return `<fieldset><legend>${term}</legend>${chapters.filter(x=>x.r.semester===t).map(({key,code,r,count,on})=>
+          `<label><input type="checkbox" data-scope-key="${ui.esc(key)}" data-available="${count}" value="${code}" ${on?'checked':''}
+            aria-label="${ui.esc(sub+' '+M.title(c,code))}"><span>${r.order?'第 '+r.order+' 章　':''}${ui.esc(r.name)}</span><b>${count} 題</b></label>`
+        ).join('')}</fieldset>`;
+      }).join('');
+      return `<details class="scopeGroup" data-scope-sub="${ui.esc(sub)}" ${opened?.has(sub)?'open':''}>
+        <summary class="${selected.length?'hasScope':''}"><strong>${title}</strong><span class="scopeSum">${sum}</span></summary>${groups}
+      </details>`;
+    }).join('');
+    const empty=!subs.length?'請選擇已設定課本版本的科目。':'這些科目還沒設定段考範圍。';
+    const note=pending?`<p class="scopeNote">${pending} 題待選章節，暫不列入章節抽題。</p>`:'';
+    if(!edit)return `<div class="scopeList">${rows||'<p class="scopeNote">'+empty+'</p>'}${note}</div>`;
+    if(!rows)return '<p class="scopeNote">選好課本版本後就能設定段考範圍。</p>';
+    return `<div class="scopeEdit" data-revision="${d.revision}">
+      <h3>段考範圍 <small>依章節</small></h3>
+      <p class="scopeNote">點科目選章節，按下方「儲存設定」。只想出試卷，可以不填日期。</p>
+      <div class="scopeList">${rows}${note}</div>
+      <p class="scopeNote">數字是可抽題數。考前兩週，已勾選的考試科目會從原本要練的題目中篩選章節。沒選章節的科目照舊。</p>
+      ${ui.btn('clearScope','清除章節選擇','link')}
+    </div>`;
+  }
+  function settingsScope(root,force=false){
+    if(!root)return;
+    if(!force&&trial()&&root.dataset.dirty)return;
+    delete root.dataset.dirty;
+    root.innerHTML=trial()?ranges(ui.questions(),null,'edit'):'';
+  }
+  async function saveScope(root){
+    if(!root?.dataset.dirty)return;
+    const d=data(),form=root.querySelector('.scopeEdit');
+    if(!d?.examScope||!form)throw Error('目前無法使用段考範圍。');
+    const p_revision=Number(form.dataset.revision),p_scope={};
+    for(const group of form.querySelectorAll('.scopeGroup')){
+      const sub=group.dataset.scopeSub,c=M.current(d,sub);
+      const codes=[...group.querySelectorAll('input:checked')].map(el=>el.value);
+      if(c&&codes.length)p_scope[sub]={edition:c.edition,codes};
+    }
+    const id=owner;
+    const changed=async()=>{
+      if(reading)await reading;
+      await refresh();
+      settingsScope(root,true);
+      throw Error('章節已在其他地方更新，已載入最新範圍。請確認後再儲存設定。');
+    };
+    const run=async()=>{
+      if(!trial()||owner!==id)throw Error('目前無法使用段考範圍。');
+      if(state.revision!==p_revision)return changed();
+      let r;
+      try{r=await Cloud.rpc('exam_scope_write',{p_revision,p_scope});}
+      catch(e){await refresh();throw e;}
+      if(!trial()||owner!==id)throw Error('請重新登入後再確認段考範圍。');
+      if(r.changed||state.revision>r.revision)return changed();
+      state.revision=r.revision;state.examScope=r.examScope;
+      delete root.dataset.dirty;
+    };
+    const task=queue.then(run);
+    queue=task.catch(()=>{});
+    return task;
+  }
   function connect(host){
     ui=host;
     window.addEventListener('offline',refresh);
@@ -326,9 +454,10 @@ const Chapters=(()=>{
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
     // Re-check an open trial screen even when the student stays on it.
     setInterval(()=>{
-      if(state&&!document.hidden&&document.querySelector('.chapterSettings,.chapterPick,.chapterBar'))refresh();
+      if(state&&!document.hidden&&document.querySelector('.chapterSettings,.chapterPick,.chapterBar,.paperRange'))refresh();
     },60000);
     return refresh();
   }
-  return {connect,refresh,request,remember,bar,badge,filtered,picker,settings,act,change,clear};
+  return {connect,refresh,request,remember,bar,badge,filtered,picker,settings,act,change,clear,
+    trial,inExam,matchScope,fromBook,ranges,rangeInput,settingsScope,saveScope};
 })();

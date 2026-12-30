@@ -40,7 +40,10 @@ const Core = (() => {
       finished:'',restAfter:'',settings:{mins:5,off:[],dates:[],exam:{start:'',end:'',subs:[...subjects]}}};
   }
   const byId = (s,id) => s.qs.find(q=>q.id===id);
-  const inScope = (s,q) => q.exam && s.settings.exam.subs.includes(q.sub);
+  // A private trial may narrow daily reviews. Never rewrite individual flags.
+  let examFilter=()=>true;
+  const setExamFilter=fn=>{examFilter=fn;};
+  const inScope = (s,q) => q.exam && s.settings.exam.subs.includes(q.sub) && examFilter(q);
   const examTime = (s,d) => !!s.settings.exam.start && d>=plus(s.settings.exam.start,-14) && d<=s.settings.exam.end;
   const isRest = (s,d) => s.restAfter===d || s.settings.off.includes(dow(d)) || s.settings.dates.includes(d);
   const hasAnswer = q => q.answers.length || q.text.trim().length;
@@ -462,7 +465,7 @@ const Core = (() => {
     s.finished=u.finished;
     s.undo=null;
   }
-  return {assisted,resetAttempt,resumeAttempt,papers,materials,dueMaterials,readMaterial,explanation,explained,catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,inScope,examTime,isRest,
+  return {assisted,resetAttempt,resumeAttempt,papers,materials,dueMaterials,readMaterial,explanation,explained,catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,setExamFilter,inScope,examTime,isRest,
     ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,status,fill,refresh,save,answered,remove,removeMany,dropPage,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;
