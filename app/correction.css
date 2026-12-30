@@ -56,6 +56,7 @@
 .analysisBeam:after{display:block;content:"";width:50%;height:100%;border-radius:inherit;margin:auto;
   background:linear-gradient(110deg,transparent,#554fc7,#29bdd0,transparent)}
 .receiptActions{margin:18px 0 3px}
+.receiptActions button+button{margin-top:8px;font-size:16px;overflow-wrap:anywhere}
 .receiptActions button{width:100%;min-height:52px;font-size:18px}
 .receiptBody>.link{display:flex;margin:0 auto;color:#515b7a}
 .receipt details{padding:2px 0}

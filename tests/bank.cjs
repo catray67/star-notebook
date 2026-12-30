@@ -54,6 +54,8 @@ const sheet=p=>p.evaluate(async()=>{const c=document.createElement('canvas');c.w
   const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));return [...new Uint8Array(await b.arrayBuffer())];});
 const until=async(f,t)=>{for(let i=0;i<60;i++){const x=await f();if(x)return x;await new Promise(r=>setTimeout(r,250));}throw Error('waited too long: '+t);};
 const scan=async d=>{
+  const repeated=(await d.book()).qs.length>0;
+  const calls=world.calls.length;
   await d.go('add');await d.see('.circleGuide');
   const file=Buffer.from(await sheet(d.p));
   const [pick]=await Promise.all([d.p.waitForEvent('filechooser'),d.click('[data-a="pickPage"]')]);await pick.setFiles({name:'a.jpg',mimeType:'image/jpeg',buffer:file});
@@ -63,6 +65,17 @@ const scan=async d=>{
     scan.tried=true;assert.match(await d.l('.orgPick').first().innerText(),/數學[\s\S]*存入後自動建立科目/);
     await d.click('[data-a="org:file:0"]');await d.click('[data-a="org:adopt"]');
     assert.deepEqual(await d.l('#orgBranch input').evaluateAll(x=>x.map(i=>i.value)),['數學','正負數的運算']);assert.equal(await d.l('#orgWhere').inputValue(),'+');await d.click('[data-a=dismiss]');
+  }
+  if(repeated){
+    // The fixture intentionally re-uses the same two unillustrated questions.
+    assert.equal(await d.l('[data-a="keep"]').isDisabled(),true);
+    assert.equal(await d.l('.duplicateNotice [data-a^="toggleItem:"]').count(),2);
+    assert.ok(!world.calls.slice(calls).some(c=>c.name==='answer'||c.name==='check'),'no duplicate solved before opt-in');
+    for(const i of [0,1]){
+      const choice='.duplicateNotice [data-a="toggleItem:'+i+'"]';
+      assert.equal((await d.l(choice).innerText()).trim(),'還是要存');
+      await d.click(choice);await d.l(choice).waitFor({state:'detached'});
+    }
   }
   await d.click('[data-a="keep"]');await d.see('.receipt.ready');
   await d.go('home');
@@ -90,6 +103,8 @@ const b=await device('tablet',{viewport:{width:820,height:1180}});await b.open()
 world.keep=true;
 await a.click('[data-a=cutPage]');await a.see('[data-a=cutPageYes]');assert.match(await a.l('#panel').innerText(),/2 題共用/);await a.shot('34-只刪原卷照片');await a.click('[data-a=cutPageYes]');await a.p.waitForTimeout(400);
 assert.equal(await a.l('[data-a^="zoom:"]').count(),0);assert.match(await a.l('.typed').first().innerText(),/計算/);
+// A second device may have finished a lesson. Remote changes are intentionally held on the detail page.
+await a.go('book');
 await a.synced();assert.equal(await inCloud(),2,'still there while the connection fails');assert.equal((await a.p.evaluate(()=>Vault.note('cloudDrop'))).length,1,'remembered');
 world.keep=false;await a.p.reload();await a.see('.hero');await a.synced();await until(async()=>await inCloud()===1,'deleted after all');assert.equal(await a.p.evaluate(()=>Vault.note('cloudDrop')),undefined);
 await b.synced();await alike(a,b,'page photo gone on both');assert.equal((await b.book()).qs.filter(q=>q.doc.page).length,2);assert.equal(await inCloud(),1,'the other device does not bring it back');pass('a page photo is deleted everywhere, also after a lost connection');
@@ -133,7 +148,7 @@ await sql("update public.members set admin=true where id=$1",[uid]);await a.p.re
 const page=await a.l('#family').innerText();assert.match(page,/被回報：答案不對/);assert.match(page,/正負數的運算/);assert.ok(!/遠航|小星/.test(page),'no names');await a.fits();await a.shot('40-公用題庫管理');
 await a.click(`[data-family="bankOff:${flagged}"]`);await a.p.waitForTimeout(300);assert.equal((await sql('select state from private.bank_questions where id=$1',[flagged]))[0].state,'off');
 await a.click('.bankLook [data-family^="bankGood"]');await a.p.waitForTimeout(300);
-await a.l('summary',{hasText:'調整出題上限'}).filter({hasText:'調整出題上限'}).click();await a.l('#bankUsd').fill('1.5');await a.click('[data-family=bankCap]');await a.see('#familyFeedback.successText');assert.equal(Number((await sql('select bank_month_usd n from private.settings'))[0].n),1.5);
+await a.l('summary',{hasText:'調整出題上限'}).filter({hasText:'調整出題上限'}).click();await a.l('#bankUsd').fill('48');await a.click('[data-family=bankCap]');await a.see('#familyFeedback.successText');assert.equal(Number((await sql('select bank_month_usd n from private.settings'))[0].n),1.5);
 assert.equal(await c2.evaluate(()=>Cloud.rpc('bank_view').then(()=>1,()=>0)),0,'a friend cannot open it');
 await a.click(a.f('admin'));await a.see('#inviteNote');await a.fits();await a.shot('41-邀請與用量');pass('the owner sees reports and five a week, never who shared');
 // 7. An empty budget stops new questions, not practice.

@@ -54,12 +54,29 @@ const Core = (() => {
       .sort((a,b)=>(exam && Number(inScope(s,b))-Number(inScope(s,a))) || reviewOrder(a,b) || a.id-b.id)
       .slice(0,slots).forEach(q=>q.track='live');
   }
-  // A book question can interrupt a daily session. Only keep the original
-  // remaining IDs and time, never a second copy of a question or its photos.
+  // Only the current question owns the attempt. These flags stay local, even when
+  // a manual exercise interrupts the daily queue or a sync renumbers a question.
+  function resetAttempt(run){
+    for(const k of ['tip','miss','shown','right','seen'])delete run[k];
+  }
+  function resumeAttempt(run,from=run){
+    if(!from||from.ids[0]!==run.ids[0])return;
+    if(from.tip)run.tip=from.tip;
+    if(from.miss)run.miss=true;
+    // A reload starts in the try phase. It cannot undo seeing a solution.
+    if(from.shown||from.seen||from.right)run.shown=true;
+    delete run.seen;delete run.right;
+  }
+  const assisted=run=>!!(run.tip||run.miss||run.shown);
+  function retain(run,allowed){
+    const id=run.ids[0];
+    run.ids=run.ids.filter(allowed);
+    if(id!==run.ids[0])resetAttempt(run);
+  }
   function trimDaily(s,day) {
     if(!s.daily)return;
     if(s.daily.day!==day){s.daily=null;return;}
-    s.daily.ids=s.daily.ids.filter(id=>{
+    retain(s.daily,id=>{
       const q=byId(s,id);
       return q && !q.issue && q.track==='live' && q.due<=day && (!examTime(s,day)||inScope(s,q));
     });
@@ -83,7 +100,7 @@ const Core = (() => {
     // A paused extra question is a student choice, not tomorrow's recommendation.
     if(s.run?.extra && s.run.day!==day)s.run=null;
     if(s.run){
-      s.run.ids=s.run.ids.filter(id=>{
+      retain(s.run,id=>{
         const q=byId(s,id);
         return q && !q.issue && (s.run.extra || (q.track==='live' && q.due<=day && (!examTime(s,day)||inScope(s,q))));
       });
@@ -165,7 +182,8 @@ const Core = (() => {
   }
   function start(s,d,extra=false,id=0) {
     refresh(s,d);
-    if(s.run && s.run.day===d && !id){
+    if(s.run && s.run.day===d && (!id||s.run.ids[0]===id)){
+      resumeAttempt(s.run);
       s.run.paused=false;
       return;
     }
@@ -173,6 +191,7 @@ const Core = (() => {
       const running=s.run && !s.run.extra && s.run.day===d;
       const ids=running?[...s.run.ids]:plan(s,d);
       if(ids.length)s.daily={day:d,ids,started:!!running,elapsed:running?s.run.elapsed:0};
+      if(running&&s.daily)resumeAttempt(s.daily,s.run);
     }
     const head=s.run?.ids[0];
     let ids=id?[id]:plan(s,d,extra);
@@ -184,12 +203,14 @@ const Core = (() => {
     if(!ids.length)return;
     const one=extra||!!id;
     s.run={ids,day:d,elapsed:one?0:(s.daily?.elapsed??0),extra:one,paused:false};
+    resumeAttempt(s.run,s.daily);
     if(one)s.run.manual=!!id;
     else s.daily=null;
     s.undo=null;
   }
   function advance(s,d,counts=true){
     s.run.ids.shift();
+    resetAttempt(s.run);
     if(!s.run.ids.length || s.run.elapsed>=s.settings.mins*60000){
       // Older saved one-question sessions have no manual flag. Keep them
       // from finishing the day. A standalone "再一題" keeps its original rule.
@@ -235,11 +256,20 @@ const Core = (() => {
       return p===undefined||p.done===h.day&&p.ids.includes(h.id);
     });
   }
+  const orphaned=s=>h=>paperCode(h.paper)&&!s.papers?.[h.paper];
+  const missingPapers=s=>new Set(s.history.filter(orphaned(s)).map(h=>h.paper)).size;
   function paperDates(s){
     const dates=new Map();
+    function include(id,date){
+      if(id&&date>(dates.get(id)||''))dates.set(id,date);
+    }
     for(const p of Object.values(s.papers||{}))if(p.done)p.ids.forEach((id,i)=>{
-      if(id&&paperAttempted(p.marks[i])&&p.done>(dates.get(id)||''))dates.set(id,p.done);
+      if(paperAttempted(p.marks[i]))include(id,p.done);
     });
+    // A legacy sync may leave only these events. Keep the date visible,
+    // but never reconstruct a missing order or overrule a revised mark.
+    const missing=orphaned(s);
+    for(const h of s.history)if(missing(h))include(h.id,h.day);
     return dates;
   }
   function recordPaper(s,code,date,ids,answers){
@@ -309,12 +339,14 @@ const Core = (() => {
     refresh(s,d);
     return {count,mat,revised:false};
   }
-  const papers={record:recordPaper,mark:markPaper,finish:finishPaper,dates:paperDates,valid:validPapers,right:paperRight};
+  const papers={record:recordPaper,mark:markPaper,finish:finishPaper,dates:paperDates,missing:missingPapers,valid:validPapers,right:paperRight};
   // One finished piece of work on a typed question.
   // solo means the first try was right, with no hint and no answer shown.
   function done(s,d,{ok,solo,retire=false}) {
-    const q=byId(s,s.run.ids[0]),L=ladder(q),stage=q.step;
+    const q=byId(s,s.run?.ids[0]);
     if(!q||q.issue)throw Error('題目已變更，請重新開啟。');
+    const L=ladder(q),stage=q.step;
+    solo=!!(ok&&solo&&!assisted(s.run));
     const out={id:q.id,ok,solo,stage,early:q.due>d&&q.track!=='done',mat:0,rp:0,beacon:false,fresh:false,lamp:false,long:false};
     s.undo=null;
     if(paperToday(s,d,q.id))out.early=true;
@@ -367,7 +399,7 @@ const Core = (() => {
     if(!q||q.issue||!rates.includes(rate))throw Error('題目已變更，請重新開啟。');
     s.undo={day:d,q:copy(q),run:copy(s.run),daily:copy(s.daily??null),finished:s.finished,live:s.qs.filter(x=>x.track==='live').map(x=>x.id)};
     const stop=retire&&rate===rates[0];
-    if(q.track==='retired'||paperToday(s,d,q.id)||(early(q,d) && rate===rates[0])){
+    if(q.track==='retired'||paperToday(s,d,q.id)||((early(q,d)||q.track==='done') && rate===rates[0])){
       s.undo.early=q.track!=='retired';
       complete(s,d,q,stop,false);
       return q;
@@ -419,7 +451,7 @@ const Core = (() => {
     s.finished=u.finished;
     s.undo=null;
   }
-  return {papers,materials,dueMaterials,readMaterial,explanation,explained,catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,inScope,examTime,isRest,
+  return {assisted,resetAttempt,resumeAttempt,papers,materials,dueMaterials,readMaterial,explanation,explained,catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,inScope,examTime,isRest,
     ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,status,fill,refresh,save,answered,remove,dropPage,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;

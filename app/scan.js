@@ -85,7 +85,8 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
       const pick=points.get(p);
       return pick?.noMarks&&!pick.points.length;
     });
-    const hasNote=!!scan.instruction?.trim(),disabled=!available.length||needsNote&&!hasNote;
+    const hasNote=!!scan.instruction?.trim(),limit=AI.overLimit(scan.instruction);
+    const disabled=!available.length||needsNote&&!hasNote||limit;
     const single=ids.length===1;
     const privacy=`<div class="privacyCheck">${icon('lock',18)}<p>請先裁掉或塗掉<strong>姓名、班級、座號</strong>。有填說明時，這次要讀的每張完整照片和說明都會傳給 OpenAI。留空只傳有紅圈或已點題號的整張照片。讀題、解題與核對答案會使用 AI 額度。</p></div>`;
     const buttons=`<div class="addShots">${btn('snapPage','再拍一張','plain','camera')}${btn('pickPage','再選照片','plain','photo')}</div>`;
@@ -99,18 +100,22 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
       ${privacy}
       ${trouble&&!retry&&single?savePhoto(ids[0]):''}
       ${retry?'':trouble?`<details class="moreShots"><summary>加入更多照片</summary>${buttons}</details>`:buttons}
-      <div class="savebar scanBar${disabled?' blocked':''}" ${needsNote?'data-needs-note':''}><span>${disabled?'請先看提示':'遮好個資了嗎？'}</span>${btn('read','去掉了，開始讀題','primary','spark',disabled?'disabled':'')}</div>
+      <div class="savebar scanBar${disabled?' blocked':''}" ${!available.length?'data-unavailable':needsNote?'data-needs-note':''}><span>${limit?'請分次讀題':disabled?'請先看提示':'遮好個資了嗎？'}</span>${btn('read','去掉了，開始讀題','primary','spark',disabled?'disabled':'')}</div>
     </div>`;
   }
   // Do not re-render a composing textarea (e.g. during Zhuyin input).
   function noteChanged(field){
     const flow=field.closest('.prepareScan'),filled=!!field.value.trim();
     flow?.classList.toggle('hasNote',filled);
-    const bar=flow?.querySelector('[data-needs-note]');
+    const limit=AI.overLimit(field.value);
+    field.setAttribute('aria-invalid',String(limit));
+    field.parentElement.querySelector('#scopeLimit').hidden=!limit;
+    const bar=flow?.querySelector('.scanBar');
     if(!bar)return;
-    bar.classList.toggle('blocked',!filled);
-    bar.querySelector('button').disabled=!filled;
-    bar.querySelector('span').textContent=filled?'遮好個資了嗎？':'請先看提示';
+    const disabled=limit||bar.hasAttribute('data-unavailable')||bar.hasAttribute('data-needs-note')&&!filled;
+    bar.classList.toggle('blocked',disabled);
+    bar.querySelector('button').disabled=disabled;
+    bar.querySelector('span').textContent=limit?'請分次讀題':disabled?'請先看提示':'遮好個資了嗎？';
   }
   // Marks float above the image. Use its rendered bounds even after zooming,
   // scrolling or rotating the screen. Only the confirmation commits this draft.
@@ -170,14 +175,8 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
     };
     clear.onclick=()=>{history.push(points.splice(0));draw();};
     undo.onclick=()=>{points.splice(0,points.length,...history.pop());draw();};
-    const cancel=()=>{
-      panel.close();
-      if(!noMarks&&initial.length)apply([]);
-    };
-    el('#cancelPoints').onclick=cancel;
-    const dismiss=e=>{if(!e.defaultPrevented){e.preventDefault();cancel();}};
-    panel.addEventListener('cancel',dismiss);
-    panel.addEventListener('close',()=>panel.removeEventListener('cancel',dismiss),{once:true});
+    // Only confirmation commits the edited copy. Cancel and Esc preserve prior taps.
+    el('#cancelPoints').onclick=()=>panel.close();
     done.onclick=()=>{
       panel.close();
       apply(points.sort((a,b)=>a.y-b.y||a.x-b.x));
@@ -218,7 +217,7 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
   function answer(slot,x,i,job){
     const result=x.preview||job?.first,done=!!x.preview;
     const manual=done&&x.text!==undefined,held=done&&x.holdAnswer;
-    const checked=done&&result.sure&&!held&&!manual;
+    const checked=done&&result.sure&&!held&&!manual&&(!AI.isChoice(x.doc)||choiceKeys(x.doc,result.answer).length>0);
     const answer=manual?x.text:result?.answer;
     const detail=ScanSolution.parts(x);
     const supplement=detail.note?`<div class="myScanNote typed"><h3>我的補充：</h3>${rich(detail.note)}</div>`:'';
@@ -229,6 +228,13 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
       el.classList.toggle('scanMine',manual&&keys.includes(n));
     });
     slot.className='scanAnswer '+(manual?'answerMine':job?.error||done&&!checked?'answerAlert':checked?'answerReady':'answerWaiting');
+    if(duplicates.needsReview(x)){
+      slot.className='scanAnswer answerAlert';
+      slot.innerHTML=`<div class="ansHeading">${icon('bulb',18)}請先核對題目和附圖</div>
+        <p>內容可能不完整，還沒送去解題。請對照原圖，補好文字或圖。直接存題會先放到「待修理」。</p>
+        ${btn('confirmQuestion:'+i,'確認完整，開始解題','soft')}${supplement}`;
+      return;
+    }
     if(job?.error){
       const hint=job.error==='connection'?'連上網路後可以再試。':job.error==='login'?'請重新登入後再試。':
         job.error==='paused'?'AI 目前暫停使用。':'可以重試這一題，不用重新拍照。';
@@ -262,31 +268,15 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
       </div>`:''}
       ${done&&(result.sure||manual||held)?`<div class="ansFoot">${btn('holdAnswer:'+i,held?'取消標記':'答案有疑問','link',held?'undo':'flag',`aria-pressed="${!!held}"`)}</div>`:''}`;
   }
-  // An unknown or duplicate label must never highlight an arbitrary option.
-  function choiceKeys(doc,value){
-    if(!['choice','multi'].includes(doc.kind))return [];
-    const clean=s=>s.normalize('NFKC').toUpperCase().trim();
-    const labels=doc.options.map(o=>clean(o.key));
-    const raw=clean(value).replace(/[()[\]【】]/gu,'');
-    let parts=raw.split(/[,，、;；\s]+/u).filter(Boolean);
-    if(parts.length===1&&!labels.includes(raw)&&labels.every(k=>k.length===1))parts=Array.from(raw);
-    if(doc.kind==='choice'&&parts.length!==1||new Set(parts).size!==parts.length)return [];
-    const found=parts.map(k=>labels.indexOf(k));
-    return found.every(n=>n>=0&&labels.lastIndexOf(labels[n])===n)?found:[];
-  }
-  function conflicts(doc,value){
-    if(!doc.told||!['choice','multi'].includes(doc.kind))return false;
-    const prior=choiceKeys(doc,doc.told);
-    if(prior.length)return prior.sort().join(',')!==choiceKeys(doc,value).sort().join(',');
-    return !!AI.letters(doc.told)&&AI.letters(doc.told)!==AI.letters(value);
-  }
+  const {choiceKeys,conflicts}=AI;
   function duplicateNotice(x,i,match){
     if(!match)return '';
     if(match.similar)return '<span class="maybeSaved">可能存過</span>';
     const q=match.saved;
     const title=q?`這題 ${Number(q.created.slice(5,7))}月${Number(q.created.slice(8))}日存過了`:
       `${match.skip?'':'文字'}和第 ${match.item.page+1} 張照片的第 ${esc(match.item.doc.no)} 題相同`;
-    const note=!x.on?'已略過，不會解題或儲存。':match.skip?'已選擇再存一次。':'附圖可能不同，已保留這題。';
+    const note=!x.on?'已略過，不會解題或儲存。':match.skip?'已選擇再存一次。':
+      duplicates.needsReview(x)||match.item&&duplicates.needsReview(match.item)?'內容可能不完整，已保留這題。':'附圖可能不同，已保留這題。';
     return `<div class="duplicateNotice">
       <strong>${title}</strong><p>${note}</p>
       <div>${btn('seeMatch:'+i,q?'看已存的題目':'看同批的題目','soft')}
@@ -303,7 +293,7 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
       <div class="itemhead"><strong class="check">${number}</strong>
         ${btn('zoom:scan'+x.page,origin,'link','zoom',`aria-label="對照${number}的原圖"`)}</div>
       ${duplicateNotice(x,i,match)}
-      ${x.complete?'':`<p class="partialText">${icon('bulb',18)}題目可能沒拍完整。請對照原圖，補好文字或附圖，也可以先略過。</p>`}
+      ${x.complete||x.amended||!x.preview?'':`<p class="partialText">${icon('bulb',18)}題目可能沒拍完整。請對照原圖，補好文字或附圖，也可以先略過。</p>`}
       ${typed(x.doc,x.figs.map((_,k)=>'fig'+i+'-'+k))}
       ${x.on?`<div data-scan-answer="${i}" role="status" aria-live="polite" aria-atomic="true"></div>`:''}
       <div class="actions small">
@@ -319,9 +309,10 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
       </div>`:''}
     </section>`;
   }
-  function review(scan,issues){
+  function review(scan,issues,dropPage=false){
     const list=scan.items,chosen=list.filter(x=>x.on),n=chosen.length;
     const skipped=list.filter(x=>!x.on&&duplicates.get(x)?.skip).length;
+    const pending=chosen.filter(duplicates.needsReview).length;
     const numbers=list.map(x=>x.doc.no).join('、');
     const summary=scan.pages.length===1&&list.length>1&&numbers.length<=26?`　·　第 ${esc(numbers)} 題`:'';
     const failed=scan.skipped||[];
@@ -331,7 +322,10 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
       ${top(2,'確認錯題')}
       <div class="reviewNote">
         <strong>${n||skipped?`讀到 ${list.length} 題${summary}`:'已略過所有題目'}</strong>
-        <p>${skipped?`已略過 ${skipped} 題重複題。按「還是要存」才會送 AI 解題。`:n?'綠勾是 AI 核對的選項，請再對照原卷。':'按「放回這題」就能重新選取。'}</p>
+      ${skipped?`<p>已略過 ${skipped} 題重複題。按「還是要存」才會送 AI 解題。</p>`:''}
+      ${pending?`<p>有 ${pending} 題要先核對文字或附圖，還沒送去解題。</p>`:
+        skipped?'':`<p>${n?'綠勾是 AI 核對的選項，請再對照原卷。':'按「放回這題」就能重新選取。'}</p>`}
+      ${dropPage?'<p class="partialText">你選擇不留原卷。存題後只保留題目內容和附圖，請先對照原圖。</p>':''}
       </div>
       ${scan.pages.map((p,i)=>{
         const issue=issues.get(p);

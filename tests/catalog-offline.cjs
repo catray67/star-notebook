@@ -52,9 +52,11 @@ const server=http.createServer((req,res)=>{
    const record=await p.evaluate(async()=>{const s=await Vault.open('2026-12-24');return [s.qs[0].text,s.history.length,Shelf.full(s,Shelf.location(s,s.qs[0]))];});
    assert.deepEqual(record,['2',1,'數學']);
   }
+  if(await p.locator('#bookFolders[hidden]').count())await click('org:fold');
   await click('org:create:');await p.locator('#orgName').fill('Offline');await click('org:saveOp');
   await p.locator('[data-a^="org:rename:"]').waitFor();await click('dismiss');
   await p.reload({waitUntil:'domcontentloaded'});await click('go:book');
+  if(await p.locator('#bookFolders[hidden]').count())await click('org:fold');
   await p.locator('.orgTile').filter({hasText:'Offline'}).waitFor();
   assert.deepEqual(errors,[]);console.log('PASS Pages subdirectory, offline service worker, cache update, offline records and new subject after reload');
  }finally{await b.close();}

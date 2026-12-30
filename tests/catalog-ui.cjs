@@ -67,6 +67,8 @@ const key='1'.repeat(32);
      assert.deepEqual(bay.objects,{});
      for(const k of ['qs','history','serial','finished','daily'])assert.deepEqual(after.s[k],before.s[k],k);
      assert.deepEqual(after.photos,before.photos);assert.deepEqual(after.s.settings.exam,before.s.settings.exam);
+    assert.equal(await link('org:fold').getAttribute('aria-expanded'),'false');
+    await click('org:fold');assert.equal(await link('org:fold').getAttribute('aria-expanded'),'true');
      assert.equal(await el('.orgTile').count(),9);await snap('01-upgraded');await screen(320);
      await click('org:open:數學');assert.equal(await el('.rows .row').count(),1);
      await click('detail:1');await click('org:file:q1');await click('org:deeper');await el('#orgBranch input').first().fill('代數');
@@ -95,7 +97,7 @@ const key='1'.repeat(32);
      assert.match(await el('main').innerText(),/Math & 數學/);
      // The folder shows a future math photo. An early correct self-check
      // leaves today's due language question and the spaced record intact.
-     await click('go:book');await click('org:open:數學');
+     await click('go:book');if(!await link('org:open:數學').count())await click('org:fold');await click('org:open:數學');
      assert.equal(await el('.rows .row').count(),1);await click('detail:1');await click('manual');
      await click('reveal');await click('rate:0');await link('undo').waitFor();
      const practiced=(await packed()).s;
@@ -138,6 +140,7 @@ const key='1'.repeat(32);
      await p.evaluate(()=>AI.ready=()=>false);await click('keep');await link('keep').waitFor({state:'hidden'});await click('go:book');
      const out=await packed();assert.equal(out.s.qs.length,4);assert.equal(out.s.qs[1].folder,saved.qs[0].folder);assert.equal(out.s.qs[2].sub,'待分類');
      assert.equal(out.s.settings.subjectMap[out.s.qs[3].sub],'Français');assert.equal(out.s.shelf.rules.length,1);
+    if(!await link('org:templates').count())await click('org:fold');
      await click('org:templates');await el('#orgSet').selectOption('日本');await click('org:saveOp');await link('org:manage:'+saved.qs[0].sub).waitFor();await click('dismiss');
      await screen(320);await screen(390);await snap('07-templates');assert.equal((await state()).qs.length,4);
      console.log('PASS first custom subject, nested folders, manual photo, simulated AI batch, uncertain inbox, suggested French subject, templates');

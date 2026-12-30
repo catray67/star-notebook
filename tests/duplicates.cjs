@@ -49,6 +49,14 @@ function unit(){
   assert.deepEqual(match({...group,stem:group.stem.replace('+5\n(B) -3','-3\n(B) +5')},saved(group)),exact);
   assert.deepEqual(match({...group,stem:group.stem.replace('(A) +5\n(B) -3','（Ａ）-3\n（Ｂ）+5')+'\n'},saved(group)),exact);
   assert.deepEqual(match({...group,stem:group.stem.replace('3\n(B) 4','3\n(B) 8')},saved(group)),fresh);
+  const numeric={...group,kind:'work',stem:'（1）選出正數。\n(1) +5\n(2) -3\n（2）選出偶數。\n(1) 3\n(2) 4'};
+  assert.deepEqual(match({...numeric,stem:numeric.stem.replace('+5\n(2) -3','-3\n(2) +5')},saved(numeric)),exact);
+  assert.deepEqual(match({...numeric,stem:numeric.stem.replace('+5','-5')},saved(numeric)),fresh);
+  assert.deepEqual(match({...numeric,stem:numeric.stem.replace('+5','4').replace('(2) 4','(2) +5')},saved(numeric)),fresh);
+  const named={...group,kind:'work',stem:'（甲）計算 3+4。\n（乙）計算 7-5。'};
+  assert.deepEqual(match({...named,stem:'（甲）計算 7-5。\n（乙）計算 3+4。'},saved(named)),fresh);
+  const plain={...group,kind:'work',stem:'(1) 試算 8+2。\n(2) 試算 9-3。'};
+  assert.deepEqual(match({...plain,stem:'(1) 試算 9-3。\n(2) 試算 8+2。'},saved(plain)),fresh);
   const d=ScanDuplicates.create(),first=item(original),second=item(differentPaper);
   d.refresh(book,[first]);assert.equal(first.on,false);
   d.refresh([], [first,second]);assert.equal(first.on,true);assert.equal(second.on,false);
@@ -149,7 +157,7 @@ async function mock(){
     assert.deepEqual([n('circled_questions'),n('answer'),n('check'),calls.length],[read,answer,answer,read+2*answer],calls.join(','));
     assert.ok(calls.slice(0,read).every(k=>k==='circled_questions'));
   };
-  const read=async(batch,which,flip=false)=>{
+  const read=async(batch,which,flip=false,hold=0)=>{
     await p.evaluate(arg=>Object.assign(window,arg),{batch,flip,calls:[]});
     const files=[];
     for(const q of batch)files.push({name:'self-made-'+q.main_no+'.png',mimeType:'image/png',
@@ -161,10 +169,10 @@ async function mock(){
     assert.deepEqual(await el('.itemhead strong').allTextContents(),batch.map(q=>'第 '+q.main_no+' 題'));
     assert.deepEqual(await flags(),which);
     const n=which.filter(Boolean).length;
-    if(n)await el('.answerReady').nth(n-1).waitFor();
+    if(n>hold)await el('.answerReady').nth(n-hold-1).waitFor();
     assert.equal(await el('[data-scan-answer]').count(),n);
     assert.equal(await button('keep').isDisabled(),!n);
-    await counts(batch.length,n);
+    await counts(batch.length,n-hold);
     await p.evaluate(()=>window.scrollTo(0,0));
   };
   const discard=async()=>{await tap('dropScan');await tap('dropScanYes');await el('#pages').waitFor({state:'attached'});};
@@ -254,6 +262,68 @@ async function mock(){
     const after=await book();assert.deepEqual(after.slice(0,3),history);assert.equal(after[3].doc.no,'8');
     await read([q],[false]);await discard();assert.deepEqual(await book(),after);
     console.log('PASS explicit override answers and checks once, saves second copy, pre-existing copies unchanged');
+    // The reader requested an illustration but there is no crop inside the page.
+    // Identical words alone cannot dismiss or silently solve that question.
+    const bad={...q,figures:[{x1:1005,x2:1240,y1:200,y2:800}]};
+    await read([bad],[true],false,1);
+    await button('confirmQuestion:0').waitFor();
+    assert.match(await el('.duplicateNotice').innerText(),/已保留/);
+    assert.equal(await el('.item .figures img').count(),0);await counts(1,0);
+    assert.match(await el('.reviewNote').innerText(),/有 1 題要先核對/);
+    await fit();await shot('09-incomplete-figure');
+    await el('.answerAlert').evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
+    await shot('10-check-first');
+    await enter(true);await button('confirmQuestion:0').waitFor();await counts(0,0);
+    // Stretch the gap between the solver's return and the actual IndexedDB commit.
+    // Closing in the middle must not opt a student into another charged request.
+    const delayPreview=()=>p.evaluate(()=>{
+      const note=Vault.note;
+      Vault.note=async(k,value)=>{
+        if(k==='scan'&&value?.items?.[0].preview){
+          Vault.note=note;
+          await new Promise(resolve=>{window.flushAnswer=resolve;});
+        }
+        return note(k,value);
+      };
+    });
+    for(const interrupt of [true,false]){
+      await delayPreview();await tap('confirmQuestion:0');
+      await p.waitForFunction(()=>typeof window.flushAnswer==='function');
+      assert.equal(await el('.answerReady,.scanEdits').count(),0,'do not show a completed answer before the draft is committed');
+      await counts(0,1);
+      if(interrupt){
+        await enter(true);await button('confirmQuestion:0').waitFor();await counts(0,0);
+        assert.deepEqual(await flags(),[true]);continue;
+      }
+      await p.evaluate(()=>window.flushAnswer());await el('.answerReady').waitFor();
+      assert.ok(await p.evaluate(async()=>!!(await Vault.note('scan')).items[0].preview?.sure));
+    }
+    console.log('PASS deliberately delayed draft, interrupt before commit shows confirmation again without a new call');
+    await enter(true);await el('.answerReady').waitFor();await counts(0,0);
+    assert.deepEqual(await flags(),[true]);await discard();
+    await read([bad],[true],false,1);
+    await tap('addFigure:0');await el('#rotate').tap();await el('#applyEdit').tap();
+    await el('.answerReady').waitFor();await counts(1,1);
+    assert.equal(await el('.item .figures img').count(),1);
+    assert.equal(await el('[data-a^="confirmQuestion:"]').count(),0);await discard();
+    const missing={...bad,main_no:'25',stem:'下圖中有幾個三角形？'};
+    await read([missing,edited('這是另一題，若 2x ＋ 3 ＝ 17，則 x 等於多少？')],[true,true],false,1);
+    assert.equal(await el('[data-a^="confirmQuestion:"]').count(),1);
+    await counts(2,1);await save(6);
+    const stored=await p.evaluate(async d=>(await Vault.open(d)).qs.slice(-2).map(q=>[q.issue,q.imgs.length,!!q.doc.page]),day);
+    assert.deepEqual(stored,[['答案要確認',0,true],['',0,true]]);
+    assert.deepEqual((await book()).slice(0,4),after);
+    console.log('PASS missing crop retained without solving, reload and explicit confirmation, unaffected next page, safe save');
+    await tap('go:mine');await tap('keepPages');
+    await el('[data-a="keepPages"][aria-pressed="true"]').waitFor();await enter();
+    await p.evaluate(()=>{Photo.shrink=()=>{throw Error('the original should not be encoded');};});
+    await read([edited('請另算 10x ＋ 3 ＝ 43')],[true]);
+    assert.match(await el('.reviewNote').innerText(),/不留原卷/);
+    await save(7);
+    const last=(await book()).at(-1);
+    assert.equal(last.doc.page,'');assert.match(last.doc.was,/^[a-f0-9]{32}$/);
+    assert.equal(await p.evaluate(async id=>!!await Vault.localPhoto(id),last.doc.was),false);
+    console.log('PASS add an image to resume and honor the no-original option without encoding or storing the page');
     assert.deepEqual(errors,[]);
     console.log('PASS no external requests or uncaught page errors, layouts at 320, 390 and 768 px');
   }catch(e){

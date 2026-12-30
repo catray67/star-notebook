@@ -42,16 +42,20 @@ function createReturnUI({btn,md,esc,name,expedition,subjectName=q=>q.sub}){
     }
     if(fix)return out('先確認題目或答案','有 '+fix+' 題需要確認，補好就能排進練習。','fixes','去確認','fix');
     if(waiting)return out('錯題已收好',trouble?'解析還沒完成，照片不用重拍。':'正在準備解析，稍後可以回來看。','analysis','查看解析','spark');
+    if(!s.qs.length)return out('錯題本目前是空的',landed?'已獲得的燈和建材都還在。想練習時，可以再收一題。':'有新的錯題時，拍下來就能接著練習。','go:add',add,AI.ready()?'spark':'camera');
     const hasNew=s.qs.some(q=>q.created===day&&!q.demo);
     const title=done?'今天先練到這裡':hasNew?'今天的錯題已收好':C.examTime(s,day)?'考試範圍內沒有到期題':'今天沒有到期的題目';
     const detail=done||hasNew?'想留下今天卡住的地方，可以再收一題。':'有新錯題就拍下來，沒有也可以休息。';
     const next=nextDate(s,day);
     return {...out(title,detail,'go:add',AI.ready()?add:hasNew?'再收一題':'收一道錯題',AI.ready()?'spark':'camera'),next};
   }
-  function hero(s,day,info,scenery,landed,lit){
-    const {title,detail,action,cta,symbol,tag,next}=info;
+  function hero(s,day,info,scenery,landed,resume){
+    const continuation=resume&&info.action==='go:add';
+    const {title,detail,action,cta,symbol,tag,next}=continuation?
+      {...info,title:resume.status,detail:'接著上次的進度，不用重新拍照。',cta:resume.label,symbol:resume.symbol}:info;
     const rest=C.isRest(s,day);
-    const other=rest?'':action==='go:add'?btn(landed?'go:city':'go:book',landed?'看海灣':'錯題本','glass',landed?'city':'book'):
+    const other=action==='go:add'?btn(landed?'go:city':'go:book',landed?'看海灣':'錯題本','glass',landed?'city':'book'):
+      resume?btn('go:add',resume.label,'glass',resume.symbol):rest?'':
       btn('go:add',AI.ready()?'AI 讀題':'收錯題','glass',AI.ready()?'spark':'camera');
     return `<section class="hero journey revisit" aria-labelledby="now">
       <div class="stage">${scenery}</div>
@@ -67,7 +71,7 @@ function createReturnUI({btn,md,esc,name,expedition,subjectName=q=>q.sub}){
     const b=s.world.bay,a=C.harbor.live(b),stock=C.harbor.available(s.world);
     const lamps=a.filter(o=>o.k==='lamp').length,kept=s.qs.filter(gold).length;
     const headline=a.length?'海灣已放置 '+a.length+' 件':b.first?'第一盞引航燈，想放在哪裡？':'訂正第一題，獲得引航燈';
-    const line=`<span class="portLabel">我的弧光灣　·　已訂正 ${n} 題</span><strong>${headline}</strong><span class="portNote">可用 ${stock.lamps} 盞燈　${stock.mats} 份建材　${stock.points} 研究點</span>`;
+    const line=`<span class="portLabel">我的弧光灣${s.qs.length?`　·　已訂正 ${n} 題`:""}</span><strong>${headline}</strong><span class="portNote">可用 ${stock.lamps} 盞燈　${stock.mats} 份建材　${stock.points} 研究點</span>`;
     if(!full)return `<button class="portUpdate" data-a="go:city">${icon('city',36)}<span>${line}</span>${icon('right',18)}</button>`;
     const refund=C.harbor.rebate(b);
     return `<section class="siteLedger card"><div class="siteTitle">${icon('bulb',32)}<div><h2>${headline}</h2><p>已放 ${lamps} 盞燈　·　可用 ${stock.lamps} 盞燈　·　金窗 ${kept} 扇</p></div></div>

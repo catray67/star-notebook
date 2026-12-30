@@ -71,3 +71,109 @@
   .row .topic{min-width:0}
   .row .topic strong{flex-wrap:wrap}
 }
+/* Keep the question in view. On wide screens the folders have their own column. */
+.bookPage>.heading{margin-bottom:12px}
+.bookTools,.bookTools .studyStrip,.bookSearch,.searchCount,.bookQuestion h2{display:flex;align-items:center;gap:10px}
+.bookTools{margin:0 0 14px;align-items:stretch}
+.bookTools .paperEntry,.bookTools .studyStrip{margin:0;min-height:48px;border-radius:14px}
+.bookTools .paperEntry{flex:1;width:auto}
+.bookTools .studyStrip{padding:2px 6px;flex:1;flex-wrap:nowrap;justify-content:space-between}
+.bookTools .studyStrip button{min-height:44px;line-height:1.4}
+.bookTools .studyStrip button:last-child{flex:none}
+.bookLayout{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+.bookLayout .orgHome{margin:0;min-width:0;padding:6px 14px 12px}
+.bookLayout .orgHome:has(#bookFolders[hidden]){padding-bottom:6px}
+.bookLayout .orgTrail{flex:1}
+.bookLayout .orgTop,.bookLayout .orgTools{gap:6px}
+.bookLayout .orgTop .link,.bookLayout .orgCrumb{font-size:14px;padding-inline:3px}
+.bookLayout .orgTop [aria-expanded="false"]{background:var(--light);padding-inline:10px}
+.bookLayout .orgTrail strong{font-size:14px;color:var(--accent)}
+.bookLayout .orgTools{border:0;margin-top:9px;padding-top:0}
+.bookLayout .orgGrid:not(:empty){margin-top:3px}
+.bookLayout .orgTile,.bookLayout .orgNew{min-height:46px;padding:8px;font-size:15px}
+.bookLayout .orgTile span{overflow-wrap:anywhere}
+.bookList,.row .topic{min-width:0}
+.bookSearch{gap:0;background:#fff;color:var(--muted);padding:0 3px 0 14px;border:1px solid #cdd2e7;border-radius:14px}
+.bookSearch:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.bookSearch>svg{flex:none}
+.bookSearch #bookSearch{flex:1;min-width:0;font-size:16px;border:0;outline:none;box-shadow:none;min-height:48px;padding-inline:10px;background:transparent}
+#bookSearch::-webkit-search-cancel-button{display:none}
+.bookSearch .link{width:44px;padding:0;flex:none}
+.bookList .filter{margin:9px 0 10px;gap:7px}
+.bookList .filter button{flex:none;font-size:14px;min-height:44px;padding:7px 12px}
+.bookList .filter button.chosen{background:#5147be;color:white;border-color:#5147be}
+.searchCount{justify-content:space-between;font-size:15px;color:var(--muted);margin:-6px 0 6px}
+.searchCount button{font-size:15px}
+.noMatches h2{margin-top:8px}
+.bookLayout .rows{grid-template-columns:minmax(0,1fr);gap:10px}
+.bookLayout .row{padding:14px;gap:10px}
+.row .topic{flex:1}
+.row .rowMeta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+.row .rowMeta .state{font-size:13px;max-width:100%;padding:2px 7px;background:#f3f4fa;border-radius:7px;line-height:1.55}
+.row .rowMeta .state.dueNow{color:#17694e;background:#e8f6f1}
+.row .rowMeta .state.warn{background:#fff2de;color:#8f4b13}
+.row .topic .subject.s0{background:#ffecd9;color:#86420d}
+.row .topic .subject.s1{background:#e2f2ff;color:#205882}
+.row .topic .subject:is(.s3,.s4,.s5){background:#e2f6ef;color:#18644d}
+.row .topic strong,.bookQuestion .sectionline,.bookQuestion h2{flex-wrap:wrap;overflow-wrap:anywhere;row-gap:3px}
+.row .topic .bookId,.bookQuestion .bookId{font-size:13px;color:var(--muted);white-space:nowrap;font-weight:500}
+.bookQuestion h2{font-size:20px;gap:7px}
+.bookQuestion .lit{font-size:14px;flex:none}
+.questionStatus{font-size:15px;margin:5px 0 16px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.questionInfo{margin-top:12px}
+.questionInfo .meta{font-size:15px}
+.questionDelete{display:flex;justify-content:flex-end;margin-top:14px}
+.questionActions{margin-bottom:0}
+.questionActions .editSolution{margin:0}
+@media(min-width:901px){
+  .bookLayout{grid-template-columns:minmax(244px,26%) minmax(0,1fr);gap:20px}
+  .bookLayout .orgGrid{grid-template-columns:minmax(0,1fr);gap:6px}
+  .bookLayout .orgTools label{flex-basis:100%}
+  .bookLayout .orgHome{padding:8px 14px 14px}
+  .bookLayout .orgTop{flex-wrap:wrap}
+  .bookLayout .orgTrail{flex-basis:100%}
+  .bookLayout .orgTop .link{padding-top:5px;padding-bottom:5px}
+  .bookLayout .orgGrid{max-height:50vh;overflow-y:auto;padding:3px}
+  .bookLayout .orgCrumb{font-size:16px}
+}
+@media(min-width:1120px){
+  .bookLayout .rows{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:900px){
+  .bookLayout .orgGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:2px}
+  .bookLayout .orgTile{display:flex;align-items:center;gap:4px}
+  .bookLayout .orgTile small{font-size:12px;white-space:nowrap}
+  .bookLayout .orgTile svg{height:18px;width:18px;flex:none}
+  .bookLayout .orgTop{flex-wrap:nowrap}
+}
+@media(max-width:640px){
+  .bookPage>.heading{margin-bottom:9px}
+  .bookTools,.bookTools .studyStrip{gap:6px}
+  .bookTools{margin-bottom:9px}
+  .bookTools .studyStrip button:last-child{width:44px;padding-inline:0;gap:0}
+  .bookTools .studyStrip button:last-child span,.bookTools .paperEntry small,.bookTools .paperEntry svg:last-child{display:none}
+  .bookTools .paperEntry{font-size:15px;justify-content:center;padding:8px;gap:6px;flex:.8}
+  .bookTools .studyStrip button:first-child{font-size:15px;padding:4px;gap:4px}
+  .bookLayout{gap:10px}
+  .bookLayout .orgGrid{margin-inline:-2px}
+  .bookLayout .orgHome{padding:3px 10px 10px}
+  .bookLayout .orgTools label{font-size:0;gap:0}
+  .bookLayout .orgTools select{min-height:44px;padding-block:7px}
+  .bookLayout .orgTile svg{display:none}
+  .bookLayout .orgTile,.bookLayout .orgNew{font-size:14px;min-height:44px;padding:6px}
+  .bookLayout .orgNew{font-size:13px}
+  .bookLayout .row{padding:12px 11px;gap:8px}
+  .bookLayout .row .topic em{font-size:15px;line-height:1.55}
+  .bookList .filter{margin:8px 0;flex-wrap:nowrap;overflow-x:auto;padding:2px 0;scrollbar-width:thin}
+  .bookList .filter button{padding-inline:10px}
+  .bookQuestion h2{font-size:18px}
+  .bookQuestion .option{padding:10px 12px}
+  .questionActions button{font-size:15px;padding-inline:10px}
+}
+@media(max-width:365px){
+  .bookLayout .orgGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bookTools .studyStrip button:first-child svg,.bookTools .paperEntry svg{display:none}
+  .bookLayout .orgTrail .orgCrumb{font-size:13px}
+  .bookLayout .orgTop .link{font-size:13px;padding-inline:4px}
+  .bookQuestion .questionActions button{font-size:14px}
+}

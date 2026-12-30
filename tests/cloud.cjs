@@ -189,7 +189,12 @@ const friend=(await sql("select id from public.members where norm='遠航'"))[0]
 assert.equal(await c.p.evaluate(id=>Cloud.rpc('admin_ai_member',{p_member:id}).then(()=>1,()=>0),friend),0);
 await m.click(m.f('aiOpen:'+friend));await m.see('#aiMember');await m.fits();
 assert.equal(await m.l('#model-lesson').isVisible(),false,'advanced settings are folded away');await m.click('.aiJobs>summary');await m.p.selectOption('#model-lesson','gpt-6.1-terra');await m.p.selectOption('#effort-lesson','high');
-await m.fill('#usd-lesson','0.20');await m.click(m.f('aiSave'));await m.see('#familyFeedback.successText');
+// The owner enters TWD. At the default NT$32 rate, 0.20 TWD cannot be represented by a nonzero cent.
+await m.fill('#usd-lesson','0.20');await m.click(m.f('aiSave'));await m.see('#familyFeedback');
+assert.match(await m.l('#familyFeedback').innerText(),/最低非零上限.*NT\$0\.32/);
+assert.equal((await sql('select count(*)::int n from private.ai_policy where member=$1',[friend]))[0].n,0);
+await m.fill('#usd-lesson','6.40');await m.click(m.f('aiSave'));await m.see('#familyFeedback.successText');
+assert.equal(Number((await sql("select rules#>>'{lesson,cap}' cap from private.ai_policy where member=$1",[friend]))[0].cap),.20);
 const askFriend=()=>c.p.evaluate(()=>AI.lesson({sub:'數學',passage:'',stem:'1+1',options:[],text:'答案：2'},[]).then(()=>'ok',e=>e.message));
 const startCalls=world.asks;
 assert.equal(await askFriend(),'ok');
@@ -197,7 +202,8 @@ const writer=world.calls[startCalls];
 assert.equal(writer.name,'lesson');assert.equal(writer.model,'gpt-6.1-terra');assert.equal(writer.effort,'high');
 await m.click(m.f('aiCosts'));await m.see('.aiLine');await m.fits();
 await m.p.locator('.aiLine').filter({hasText:'提示與出新題'}).locator('summary').click();
-assert.match(await m.l('.aiCosts').innerText(),/US\$0\.013\b/);
+assert.match(await m.l('.aiCosts').innerText(),/NT\$0\.416\b/);
+assert.equal(Number((await sql("select usd from private.ai_use where member=$1 and kind='lesson'",[friend]))[0].usd),.013);
 await m.click(m.f('aiRules'));await m.see('#aiMember');
 assert.equal(await m.l('#model-lesson').inputValue(),'gpt-6.1-terra');
 await m.fill('#usd-lesson','0');await m.click(m.f('aiSave'));await m.see('#familyFeedback.successText');
@@ -276,7 +282,9 @@ const w=await a.c.newPage();await w.goto(home+'/');await w.waitForSelector('#sta
 await w.waitForSelector('#starting button',{timeout:30000});assert.match(await w.innerText('#starting'),/其他的分頁關掉/);assert.ok(Date.now()-t<20000);
 if(shots)await w.screenshot({path:path.join(shots,'20-卡住時的畫面.png')});
 await holder.close();await w.waitForSelector('.hero');
-await w.goto(home+'/look.html');await w.goBack();await w.waitForSelector('.hero');await w.waitForTimeout(500);await w.click('nav [data-a="go:book"]');await w.waitForSelector('.bookPage');await w.close();}
+// look.html is now a redirect, so exercise both the redirect and a real history entry.
+await w.goto(home+'/look.html');await w.waitForURL(home+'/');await w.waitForSelector('.hero');
+await w.goto(home+'/app/icon.png');await w.goBack();await w.waitForSelector('.hero');await w.waitForTimeout(500);await w.click('nav [data-a="go:book"]');await w.waitForSelector('.bookPage');await w.close();}
 pass('a stuck page explains itself and opens again; the back button works');
 
 // 11. An account made on one device by version 3.2.0.

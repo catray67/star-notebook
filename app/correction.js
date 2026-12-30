@@ -6,7 +6,7 @@ function createCorrectionUI({btn,esc,rich,md,chip,name,retireOption}){
   const original=q=>q.doc?.no&&!q.demo?'原卷第 '+esc(q.doc.no)+' 題':name(q);
   const nova='<span class="guideNOVA" aria-hidden="true"></span>';
 
-  function receipt({batch,next,materials,action,first,paused,offline,lost,trouble,solving,day,rest}){
+  function receipt({batch,next,recent,materials,action,first,paused,offline,lost,trouble,solving,day,rest}){
     const pending=batch.filter(q=>q.issue==='AI 解題中');
     const fixing=batch.find(q=>q.issue&&q.issue!=='AI 解題中');
     const ready=batch.filter(q=>!q.issue);
@@ -16,6 +16,7 @@ function createCorrectionUI({btn,esc,rich,md,chip,name,retireOption}){
       title=!within?'接著練今天的題目':first?'可以訂正第一題了':'可以開始練習了';
       body=first?'自己試一次。遇到困難可以看提示，訂正好就能點亮引航燈。':'先練一題就好，隨時可以停下來。';
       cta=btn(action,within&&first?'開始訂正':'開始練習','primary','arrow');
+      if(recent)cta+=btn('recent:'+recent.id,'先訂正剛存的'+original(recent),'soft','book');
       if(pending.length)extra=`還有 ${pending.length} 題在等解析，可以先練這一題。`;
       else if(fixing)extra='有題目需要確認，稍後可以到錯題本查看。';
     }else if(pending.length){

@@ -20,27 +20,60 @@ const Vault=(()=>{
   const conflict='另一個視窗已有新進度。請關閉這一頁，再重新開啟錯題本。';
   const invalid='這個備份不完整或格式不對，原本的資料沒有被覆蓋。';
   const photos=s=>[...new Set(s.qs.flatMap(q=>q.imgs.concat(q.answers||[],q.doc?.page||[])).concat(Core.materials(s).flatMap(n=>n.imgs)))];
+  const stored=new WeakSet();
   const get=(store,key)=>steady(()=>new Promise((ok,no)=>{
     const tx=db.transaction(store==='book'?['book']:['book',store]);
     profiles.guard(tx);
     const req=tx.objectStore(store).get(key);
-    tx.oncomplete=()=>ok(req.result);
+    tx.oncomplete=()=>{
+      if(store==='images'&&req.result instanceof Blob)stored.add(req.result);
+      ok(req.result);
+    };
     tx.onabort=()=>no(tx.error||Error(conflict));
   }));
   const imageName=id=>{if(typeof id!=='string'||id.includes('/'))throw Error(invalid);return profiles.scope()+id;};
   const localPhoto=id=>get('images',imageName(id));
-  // A photo added on another device is fetched once, then kept here.
-  async function photo(id){
-    const here=await localPhoto(id),who=profiles.current();
+  // Several questions can display the same page or figure at once. The owner
+  // and image ID together identify the pending read. Never share across books.
+  const loading=new Map();
+  function photo(id){
+    const key=imageName(id);
+    if(!loading.has(key))loading.set(key,fetchPhoto(id,key,profiles.scope()).finally(()=>loading.delete(key)));
+    return loading.get(key);
+  }
+  async function fetchPhoto(id,key,prefix){
+    const here=await get('images',key);
+    if(prefix!==profiles.scope())throw Error(conflict);
+    const who=profiles.current();
     if(here||who.role!=='student')return here;
     const blob=await Cloud.getPhoto(who.id,id);
-    if(blob)await steady(()=>new Promise((ok,no)=>{
+    if(!blob)return;
+    // During the download a different tab can remove the last reference or
+    // restore another copy. Check and cache in one transaction, using the
+    // separate answer key only when the question side does not own the image.
+    return steady(()=>new Promise((ok,no)=>{
+      if(prefix!==profiles.scope()||profiles.current()?.id!==who.id)throw Error(conflict);
       const tx=db.transaction(['book','images'],'readwrite');
       profiles.guard(tx);
-      tx.objectStore('images').put(blob,imageName(id));
-      tx.oncomplete=()=>ok();tx.onabort=()=>no(tx.error||Error('裝置空間不足，照片沒有存下來。'));
+      const head=tx.objectStore('book'),images=tx.objectStore('images');
+      const current=head.get(prefix+'current'),stored=images.get(key);
+      let result;
+      const cache=()=>{result=stored.result||blob;if(!stored.result)images.put(blob,key);};
+      stored.onsuccess=()=>{
+        const s=current.result;
+        if(!s)return;
+        if(s.qs.some(q=>q.doc?.page===id||q.imgs.includes(id)||q.answers?.includes(id))||
+           Core.materials(s).some(n=>n.imgs.includes(id)))return cache();
+        if(!s.separate)return;
+        const answers=head.get(prefix+'answerKey');
+        answers.onsuccess=()=>{
+          const a=answers.result;
+          if(a?.rev===s.rev&&a.items.some(q=>q.answers?.includes(id)))cache();
+        };
+      };
+      tx.oncomplete=()=>ok(result);
+      tx.onabort=()=>no(tx.error||Error('裝置空間不足，照片沒有存下來。'));
     }));
-    return blob||undefined;
   }
   const missing=ids=>steady(()=>new Promise((ok,no)=>{
     const tx=db.transaction(['book','images']),store=tx.objectStore('images'),out=[];
@@ -137,19 +170,30 @@ const Vault=(()=>{
     }));
     if(!q||!a)return null;
     const media=new Map((images||[]).map(p=>[p.id,p]));
+    for(const p of media.values())if(p.blob instanceof Blob)stored.add(p.blob);
     const photo=id=>media.get(id)||{id};
     return {...q,text:a.text,imgs:q.imgs.map(photo),answers:a.answers.map(photo)};
   }
   // Only a successful save or restore clears the draft in the same transaction.
   // notes are written in the same step, so the shared copy and the book always agree.
-  function commit(s,add=new Map(),remove=[],replace=false,clearDraft=false,notes={},renamed=new Map()){
+  async function commit(s,add=new Map(),remove=[],replace=false,clearDraft=false,notes={},renamed=new Map()){
+    // WebKit may back a stored Blob with the file of its old record. Copy
+    // these bytes before removing that record or clearing a resumed draft.
+    if(add.size){
+      const scope=profiles.scope(),ready=new Map(add);
+      for(const [id,blob] of add)if(stored.has(blob)){
+        ready.set(id,await snapshotPhoto(id,()=>blob));
+      }
+      if(scope!==profiles.scope())throw Error(conflict);
+      add=ready;
+    }
     return steady(()=>new Promise((ok,no)=>{
       const prefix=profiles.scope();
       const tx=db.transaction(['book','images'],'readwrite');
       profiles.guard(tx);
       const head=tx.objectStore('book'), store=tx.objectStore('images');
       let failure;
-      tx.oncomplete=()=>{s.rev++;ok();if(!Object.keys(notes).length)Sync.kick();};
+      tx.oncomplete=()=>{s.rev++;ok();if(!Object.keys(notes).length||notes.scan===null)Sync.kick();};
       tx.onabort=()=>no(failure||tx.error||Error('未能存檔，請確認裝置空間。'));
       const oldAnswers=replace?head.get(prefix+'answerKey'):null;
       const req=head.get(prefix+'current');
@@ -188,12 +232,36 @@ const Vault=(()=>{
       return await st.persisted() || await st.persist();
     }catch{return false;}
   }
+  // A recently replaced IndexedDB Blob in WebKit can report a size while its
+  // backing file is already gone. Snapshot one JPEG at a time before exporting.
+  // A stale local handle gets one fresh read. Never repeat a family download.
+  async function snapshotPhoto(id,read){
+    // A parent exports through the family service and has no local student book.
+    const owner=read===photo?profiles.scope():null,sizeError='有照片無法讀取，請先檢查錯題本。';
+    for(let attempt=0;attempt<2;attempt++){
+      const src=await (attempt?localPhoto:read)(id);
+      if(!src?.size)break;
+      try{
+        const bytes=await src.arrayBuffer();
+        if(bytes.byteLength===src.size)return new Blob([bytes],{type:src.type});
+      }catch(e){
+        if(!['NotFoundError','NotReadableError','AbortError'].includes(e?.name))throw e;
+      }
+      if(read!==photo)break;
+      // Immediately re-reading a recently replaced file can return the same
+      // unavailable handle. Pause only after a failed snapshot, at most once.
+      if(!attempt){
+        await new Promise(ok=>setTimeout(ok,1100));
+        if(owner!==profiles.scope())throw Error(conflict);
+      }
+    }
+    throw Error(sizeError);
+  }
   // A small JSON index followed by each JPEG, without base64 copies.
   async function packBook(s,read,questionsOnly=false){
     const index=[],parts=[];
     for(const id of photos(s)){
-      const blob=await read(id);
-      if(!blob?.size)throw Error('有照片無法讀取，請先檢查錯題本。');
+      const blob=await snapshotPhoto(id,read);
       parts.push(blob);
       index.push([id,blob.size]);
     }
@@ -232,7 +300,7 @@ const Vault=(()=>{
     const goodDoc=d=>[d.no,d.passage,d.stem,d.told].every(word)&&['choice','multi','blank','work'].includes(d.kind)&&
       list(d.options,o=>word(o.key)&&word(o.text))&&(d.page===''||imageID(d.page))&&typeof d.ai==='boolean'&&(d.was===undefined||d.was===''||imageID(d.was));
     const goodMore=m=>m===undefined||word(m.concept)&&word(m.other)&&list(m.hints,word)&&
-      list(m.vs,v=>(v.explanation===undefined||word(v.explanation)&&v.explanation.length<=30000)&&[v.passage,v.stem,v.text].every(word)&&opt(v.seen)&&list(v.options,o=>word(o.key)&&word(o.text)));
+      list(m.vs,v=>(v.explanation===undefined||typeof v.explanation==='string'&&v.explanation.length<=30000)&&[v.passage,v.stem,v.text].every(word)&&opt(v.seen)&&list(v.options,o=>word(o.key)&&word(o.text)));
     const goodCard=c=>c===undefined||[c.unit,c.concept,c.skill,c.trap].every(x=>word(x)&&x.length<=60)&&[1,2,3].includes(c.level)&&(opt(c.sent)||c.sent==='no');
     const w=s.world;
     if(w?.bay!==undefined&&!Core.harbor.verify(w.bay,date))throw Error(invalid);

@@ -29,6 +29,16 @@ const ScanDuplicates=(()=>{
   function stemParts(stem){
     const parts=[],lines=stem.split('\n');
     let words=[],options=[];
+    // Group headings stay in order. An option list within a group may use
+    // (1), (2), ... exactly like the part numbers, with ASCII brackets.
+    const heading=/^\s*（\s*(\d{1,4}|[A-Za-z一二三四五六七八九十甲乙丙丁戊己])\s*）/u;
+    const first=heading.exec(stem);
+    const family=key=>/^\d/u.test(key)?'number':/[a-zA-Z]/u.test(key)?'latin':'han';
+    const isPart=line=>{
+      const mark=first&&heading.exec(line);
+      return !!mark&&family(mark[1])===family(first[1]);
+    };
+    const grouped=!!first&&lines.filter(isPart).length>1;
     function flush(){
       if(options.length>=2){
         parts.push(clean(words.join('\n')),...options.map(o=>clean(o[2])).sort());
@@ -37,8 +47,10 @@ const ScanDuplicates=(()=>{
       options=[];
     }
     for(const line of lines){
-      const option=/^\s*\(\s*([A-H甲乙丙丁戊己])\s*\)\s*(\S.*)$/.exec(width(line));
-      if(option)options.push(option);
+      const option=/^\s*\(\s*([A-Ha-h甲乙丙丁戊己庚辛壬癸一二三四五六七八九十①-⑩]|\d{1,4})\s*\)\s*(\S.*)$/.exec(width(line));
+      const ordinary=option&&/^[A-H甲乙丙丁戊己]$/.test(option[1]);
+      const embedded=option&&grouped&&!isPart(line)&&/^\s*\(/.test(line);
+      if(embedded||ordinary&&!isPart(line))options.push(option);
       else{flush();words.push(line);}
     }
     flush();
@@ -102,6 +114,13 @@ const ScanDuplicates=(()=>{
   }
   function create(){
     const choices=new WeakMap(),matches=new WeakMap(),books=new WeakMap();
+    // A missing crop is not evidence of a text-only duplicate. Keep incomplete
+    // drafts for inspection, without treating them as the canonical plain copy.
+    // Keep approval in memory until a result is saved. If the page is closed
+    // mid-check, resume at the confirmation step instead of billing another solve.
+    const confirmed=new WeakSet();
+    const confirmQuestion=x=>{confirmed.add(x);choose(x,true);};
+    const needsReview=x=>x.complete===false&&!x.amended&&!x.preview&&!confirmed.has(x);
     function refresh(qs,items){
       // Notebook changes replace qs. Do not retain older versions or other profiles.
       let saved=books.get(qs);
@@ -114,7 +133,7 @@ const ScanDuplicates=(()=>{
       const batch=index();
       let changed=false;
       for(const [i,x] of items.entries()){
-        const fp=fingerprint(x.doc),picture=!!x.figs.length;
+        const fp=fingerprint(x.doc),picture=!!x.figs.length||needsReview(x);
         let match=null;
         if(fp){
           // For an illustrated question prefer an old picture the student can compare.
@@ -143,7 +162,18 @@ const ScanDuplicates=(()=>{
         if(x.on!==previous[i]&&(!previous[i]||x.preview))choose(x,previous[i]);
       });
     }
-    return {refresh,get:x=>matches.get(x),choose,edited:x=>choices.delete(x),restore};
+    return {confirmQuestion,needsReview,refresh,get:x=>matches.get(x),choose,edited:x=>choices.delete(x),restore};
   }
-  return {create};
+  // For newly proposed practice only. Leave every existing variant untouched.
+  function unseen(known){
+    const used=new Set();
+    const accept=doc=>{
+      const key=fingerprint(doc)?.key;
+      if(!key||used.has(key))return false;
+      used.add(key);return true;
+    };
+    known.forEach(accept);
+    return accept;
+  }
+  return {create,unseen};
 })();

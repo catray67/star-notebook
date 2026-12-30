@@ -13,13 +13,43 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,reme
     if(!allowRoot&&value&&value!==wait&&!arr.some(n=>n.id===value))return base+opt(value,L.full(s,value)+'（已封存）')+arr.map(n=>opt(n.id,L.full(s,n.id))).join('');
     return base+arr.map(n=>opt(n.id,L.full(s,n.id))).join('');
   }
+  // Rebuild only for changed questions. Never include the answer, private notes
+  // or lesson text in search results. Nothing is written into the book.
+  const documents=new WeakMap();
+  const normalize=x=>String(x??'').normalize('NFKC').toLowerCase().replace(/\s+/gu,'');
+  function search(query){
+    const text=normalize(query);
+    if(!text)return inScope;
+    const id=/^(?:本內|錯題)?#(\d+)$/.exec(text);
+    const number=/^(?:原卷第?|第)(\d+)(\([\p{L}\d]+\))?題?$/u.exec(text.replace(/題(?=\()/u,''));
+    const needle=text.replace(/^#/,'');
+    return q=>{
+      if(!inScope(q))return false;
+      if(id)return q.id===Number(id[1]);
+      const doc=q.doc;
+      if(number){
+        const no=normalize(doc?.no);
+        const main=number[1];
+        return number[2]?no===main+number[2]:no===main||no.startsWith(main+'(');
+      }
+      if(!documents.has(q)){
+        const s=book();
+        documents.set(q,[L.full(s,L.location(s,q)),...facets(q).map(t=>t.v),q.created,doc?.no,doc?.passage,
+          doc?.stem,...(doc?.options||[]).map(o=>o.text),q.aiClass?.topic].map(normalize).join('\n'));
+      }
+      return documents.get(q).includes(needle);
+    };
+  }
   function facets(q){
     const t=L.tagsOf(q);
     return Object.keys(L.groups).flatMap(k=>L.tags([...(t[k]||[]),...(k==='error'?[q.why]:[])]).map(v=>({id:k+':'+L.norm(v),v,k})));
   }
   function inScope(q){
-    const s=book(),loc=L.location(s,q);
-    return (!folder||loc===folder||L.path(s,loc).some(n=>n.id===folder))&&(!tag||facets(q).some(t=>t.id===tag));
+    if(folder){
+      const s=book(),loc=L.location(s,q);
+      if(loc!==folder&&!L.path(s,loc).some(n=>n.id===folder))return false;
+    }
+    return !tag||facets(q).some(t=>t.id===tag);
   }
   function tags(q,limit=Infinity){
     const all=facets(q).filter(t=>t.v!==q.why);
@@ -48,6 +78,8 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,reme
     const s=book();
     if(folder&&folder!==wait)folder=L.find(s,folder)?L.resolve(s,folder):'';
     for(const id of selected)if(!Core.byId(s,id))selected.delete(id);
+    const expandable=s.qs.length>0;
+    const compact=expandable&&(folded??matchMedia('(max-width:900px)').matches);
     const trails=L.path(s,folder);
     const scope=L.direct(s,folder),visible=scope.filter(a=>!a.archived);
     const counts=new Map(),all=new Map();
@@ -60,12 +92,15 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,reme
     const tile=(k,name,count)=>button('open:'+k,`${folderIcon}<span>${esc(name)}</span><small>${count} 題</small>`,'orgTile');
     const links=[button('open:','全部科目','orgCrumb'),...trails.map(a=>button('open:'+a.id,esc(a.name),'orgCrumb'))];
     if(folder===wait)links.push('<strong>待分類</strong>');
+    if(tag)links.push('<strong>#'+esc(all.get(tag).v)+'</strong>');
     const opts=Object.entries(L.groups).map(([k,label])=>{
       const vals=[...all.values()].filter(t=>t.k===k);
       return vals.length?`<optgroup label="${label}">${vals.map(t=>`<option value="${esc(t.id)}" ${tag===t.id?'selected':''}>${label} · ${esc(t.v)}</option>`).join('')}</optgroup>`:'';
     }).join('');
     return `<section class="card orgHome">
-      <div class="orgTop"><div class="orgTrail">${links.join('<span>›</span>')}</div>${button('manage','管理分類','link')}</div>
+      <div class="orgTop"><div class="orgTrail">${links.join('<span>›</span>')}</div>
+        ${expandable?button('fold',compact?'選科目與標籤':'收合分類','link','aria-expanded="'+!compact+'" aria-controls="bookFolders"'):''}${button('manage','管理分類','link')}</div>
+      <div id="bookFolders" ${compact?'hidden':''}>
       ${!s.shelf.nodes.length?'<p class="orgBlank">從第一道題開始取名，也可以先選一套科目。</p>':''}
       <div class="orgGrid">${visible.map(n=>tile(n.id,n.name,counts.get(n.id)||0)).join('')}
       ${!folder&&counts.get(wait)?tile(wait,wait,counts.get(wait)):''}
@@ -73,7 +108,7 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,reme
       ${!folder?button('templates','套用科目範本','orgNew'):''}</div>
       ${s.qs.length?`<div class="orgTools"><label>標籤<select id="orgTag" aria-label="依標籤篩選"><option value="">全部標籤</option>${opts}</select></label>
       ${button('multi',picking?'取消選取':'批次整理',picking?'link':'soft')}
-      ${picking?button('file:many','移動或加標籤（'+selected.size+'）','primary',selected.size?'':'disabled'):''}</div>`:''}</section>`;
+      ${picking?button('file:many','移動或加標籤（'+selected.size+'）','primary',selected.size?'':'disabled'):''}</div>`:''}</div></section>`;
   }
   const row=(q,page,content)=>picking&&page==='book'?`<div class="orgRow"><label class="orgCheck"><input type="checkbox" data-multi="${q.id}" ${selected.has(q.id)?'checked':''}>選第 ${q.id} 題</label>${content}</div>`:content;
   function toggle(el){
@@ -199,8 +234,15 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,reme
     panel.close();render(current(),true);
     msg(many?'已整理所選題目':(question?'已存入':'已選擇')+'「'+L.full(book(),fields.folder)+'」');
   }
+  let folded;
   async function act(a,x,b){
     try{
+      if(a==='fold'){
+        folded=b.getAttribute('aria-expanded')==='true';
+        document.querySelector('#bookFolders').hidden=folded;
+        b.textContent=folded?'選科目與標籤':'收合分類';
+        b.setAttribute('aria-expanded',String(!folded));return;
+      }
       if(a==='open'){panel.close();clear();folder=x;reset();render('book');return;}
       if(a==='manage')return manager(x||'');
       if(a==='multi'){picking=!picking;selected.clear();render('book',true);return;}
@@ -247,5 +289,11 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,reme
       reset();clear();render('book',true);manager(after);
     }catch(e){issue(e.message||'沒有存好，請再試一次。');}
   }
-  return {clear,view,info,picker,inScope,toggle,act,row,filtered:()=>!!(folder||tag)};
+  function unselect(){
+    if(!picking||!selected.size)return;
+    selected.clear();
+    const b=document.querySelector('[data-a="org:file:many"]');
+    if(b){b.disabled=true;b.textContent='移動或加標籤（0）';}
+  }
+  return {unselect,clear,search,view,info,picker,inScope,toggle,act,row,filtered:()=>!!(folder||tag)};
 }

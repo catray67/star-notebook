@@ -142,6 +142,9 @@ const Photo=(()=>{
   }
   // Cut a figure out of a page. The box is given in thousandths of the page.
   async function cut(blob,b){
+    // Padding must not turn a point or an off-page box into a valid picture.
+    const overlaps=(a,c)=>Number.isFinite(a)&&Number.isFinite(c)&&Math.max(0,Math.min(a,c))<Math.min(1000,Math.max(a,c));
+    if(!b||!overlaps(b.x1,b.x2)||!overlaps(b.y1,b.y2))return null;
     const page=await decode(blob),pad=12;
     const at=(v,size)=>Math.round(Math.max(0,Math.min(1000,v))*size/1000);
     const x=at(Math.min(b.x1,b.x2)-pad,page.width),y=at(Math.min(b.y1,b.y2)-pad,page.height);

@@ -7,7 +7,7 @@ function createStudy({btn,esc,icon,image,heading,photosUI,rich}){
   const schedule=n=>!n.due?'只收藏':n.interval?'每 '+n.interval+' 天':'記憶間隔';
   const summary=(s,d)=>{
     const all=Core.materials(s),count=Core.dueMaterials(s,d).length;
-    return `<div class="studyStrip">${btn('go:library','學習資料 <b>'+all.length+'</b>'+(count?' · '+count+' 份待複習':''),'link','book')}${btn('newMaterial','新增資料','soft','add')}</div>`;
+    return `<div class="studyStrip">${btn('go:library','學習資料 <b>'+all.length+'</b>'+(count?' · '+count+' 份待複習':''),'link','book')}${btn('newMaterial','<span>新增資料</span>','soft','add','aria-label="新增學習資料"')}</div>`;
   };
   function library(s,d){
     const list=Core.materials(s).sort((a,b)=>(a.due||'z').localeCompare(b.due||'z')||b.created.localeCompare(a.created));

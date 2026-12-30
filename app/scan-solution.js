@@ -51,24 +51,18 @@ const ScanSolution=(()=>{
   // 4.13.2.6 groups put choices for each part inside the stem. Give each
   // part its own control and never interpret a numbered list as a group.
   function fields(doc,original){
-    const ids=AI.partNumbers(doc);
-    if(!ids.length)return [{doc,id:''}];
-    const group=ids.map(id=>({id,doc:{kind:'work',options:[]}}));
-    let part=-1;
-    for(const line of doc.stem.split('\n')){
-      const tag=/^\s*[（(](\d+|[a-zA-Z一二三四五六七八九十甲乙丙丁戊己])[）)]/.exec(line);
-      if(tag&&tag[1]===ids[part+1]){part++;continue;}
-      const option=/^\s*\(([A-Z甲乙丙丁戊己])\)\s*(\S.*)$/.exec(line);
-      if(part>=0&&option)group[part].doc.options.push({key:option[1],text:option[2]});
-    }
+    const group=AI.groupFields(doc);
+    if(!group.length)return [{doc,id:''}];
     const answers=values(group,original);
     group.forEach(({doc:d},i)=>{
-      if(d.options.length>1)d.kind=AI.letters(answers[i]).length>1?'multi':'choice';
+      if(d.options.length>1)d.kind=AI.choiceKeys({...d,kind:'multi'},answers[i]).length>1?'multi':'choice';
     });
     return group;
   }
   function values(group,answer){
     if(!group[0].id)return [answer];
+    const complete=AI.byPart(answer,group.map(p=>p.id));
+    if(complete)return complete;
     const marks=[...answer.matchAll(/[（(](\d+|[a-zA-Z一二三四五六七八九十甲乙丙丁戊己])[）)]/g)];
     let from=0;
     const starts=group.map(({id})=>{
@@ -131,7 +125,7 @@ const ScanSolution=(()=>{
         });
         if(same(originals))return raw.answer;
         if(same(initial))return before.answer;
-        if(answers.some(v=>!v))return null;
+      if(answers.some((v,i)=>!v||isPick(group[i].doc)&&!keys(group[i].doc,v).length))return null;
         return group.map(({id},i)=>(id?'（'+id+'）':'')+answers[i]).join('　');
       }
       function update(persist=true){

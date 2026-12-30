@@ -411,6 +411,8 @@ dialog{padding:17px}.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:
 .aicard .steps{padding-left:22px;color:var(--ink);line-height:2;margin:10px 0}.aicard a{color:var(--accent);font-weight:700}
 .keyrow{display:flex;gap:10px}.keyrow input{flex:1}.fine{font-size:14px;margin-top:10px}
 .textform{display:grid;gap:14px;max-height:60vh;overflow:auto;padding:4px}.field{display:grid;gap:6px;font-weight:700}.field textarea{font-weight:400;font-size:17px}.field.line{grid-template-columns:28px 1fr;align-items:center}
+.textError{font-size:15px;line-height:1.5;color:#a12837;margin:8px 4px 0}
+.textform [aria-invalid=true]{border-color:#b72442}
 @media(max-width:650px){.typed{font-size:18px}.option{padding:11px 12px}.passage{padding:12px}}
 
 .left{color:var(--muted);font-size:15px}
@@ -793,3 +795,20 @@ dialog.originalPicker[open]{display:flex;flex-direction:column;gap:12px;max-heig
   .originalExport p,.originalExport small{margin-top:3px;font-size:14px}
 }
 .scanPage .shotMenu>div{margin-right:0}
+.minePage>.heading button{flex:none;font-size:15px;padding-inline:12px}
+.backup{scroll-margin-top:16px}
+.backupInfo .note{font-size:15px}
+.restoreCheck.prompt{max-height:90dvh;overflow:auto}
+.restoreCounts{width:100%;border-collapse:collapse;font-size:16px;line-height:1.45;margin:12px 0;font-variant-numeric:tabular-nums}
+.restoreCounts th,.restoreCounts td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right}
+.restoreCounts thead{background:var(--light);color:var(--accent)}
+.restoreCounts th:first-child{text-align:left}
+.restoreCounts tbody th{font-weight:500}
+.restoreCounts td:last-child{font-weight:700}
+.restoreCheck .restoreRisk{color:#97313e;font-size:15px}
+.restoreCheck .actions{position:sticky;bottom:0;background:white;padding-block:8px}
+@media(max-width:366px){
+  .minePage>.heading button{padding:8px}
+  .restoreCounts th,.restoreCounts td{padding:6px}
+  .restoreCheck .actions button{padding-inline:10px;font-size:15px}
+}

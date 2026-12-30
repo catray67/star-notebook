@@ -311,16 +311,22 @@ async function mock(rows){
     await only22(true,1);await shot('17-only22');await discard();
     await miss22();await pick();await point(22);await el('#cancelPoints').tap();
     await marked();await only22(false,1);await discard();
-    await miss22();await choose22();await pick();await el('#cancelPoints').tap();
-    await marked();await only22(false,1);await discard();
-    await miss22();await choose22();await pick();await p.keyboard.press('Escape');
-    await marked();await only22(false,1);await discard();
+    for(const key of ['cancel','Escape']){
+      await miss22();await choose22();await pick();
+      assert.equal(await el('.pointMarks i').count(),1);
+      await el('#clearPoints').tap();await point(21);
+      if(key==='cancel')await el('#cancelPoints').tap();else await p.keyboard.press('Escape');
+      await el('dialog[open]').waitFor({state:'hidden'});
+      assert.equal((await button('pickNumbers:0').innerText()).trim(),'調整或取消');
+      assert.match(await el('.pickNumbers').innerText(),/已點選 1 個題號/);
+      await only22(true,1);await discard();
+    }
     await miss22();await choose22();
     await p.evaluate(()=>window.reply=[null]);await tap('read');
     await el('.scanNotice').filter({hasText:'點選的題號看不清楚'}).waitFor();await offer();
     await pick();await el('#clearPoints').tap();await confirm();
     await marked();await only22(false,2);await discard();
-    console.log('PASS red ring and all null → primary manual button, pointNumber retry, cancel / clear return to automatic detection, only 22');
+    console.log('PASS red ring and all null → primary manual button, pointNumber retry, cancel / Esc preserve committed taps, confirmed clear restores automatic detection, only 22');
     const removeFailedPhoto=async()=>{
       await tap('dropPage:0');
       // The old row also has a pickPage button while its draft is being removed.
@@ -456,21 +462,30 @@ async function mock(rows){
     await review([8,9]);const withTap=await noteRequest('也收第 9 題',1,2,3);assert.match(withTap.text,/學生點選的位置/);
     await discard();console.log('PASS missing / uncertain / no target, never solve invalid results, manual + note');
     const ten=Array.from({length:10},(_,i)=>i+1);
-    await reply(ten,'many');await at(['many'],'第 1 到 11 題');
-    await el('.scanNotice').filter({hasText:'分次讀題'}).waitFor();await noteRequest('第 1 到 11 題',0,10);
-    assert.equal(await el('.pickNumbers').count(),0);
-    await shot('13-over-limit');
+    await field.fill('第 1 到 20 題');
+    await el('#pages').setInputFiles(await file('many'));await el('.scanShot img').first().waitFor();
+    for(const note of ['請幫忙從第 7 到 18 題都讀','麻煩讀第 3 題至第 13 題','第 1 到 20 題','第 1 到 11 題','請幫我只收第１～６題、８到１２題，保留附圖','第1題、第2題、3、4、5、6、7、8、9、10、11']){
+      await field.fill(note);await el('#scopeLimit').waitFor();
+      assert.equal(await button('read').isDisabled(),true);await zero();
+      assert.equal(await p.evaluate(async value=>(await AI.readPage(null,null,value)).issue,note),'extraLimit');
+    }
+    await field.fill('第 1 到 20 題');await field.blur();await shot('13-over-limit');
+    for(const note of ['不要第 1 到 20 題','第1到10題、第1題','第8題只收（1）']){
+      await field.fill(note);assert.equal(await button('read').isEnabled(),true);
+    }
+    await zero();
     await field.fill('全頁所有題目');await reply(['too_many'],'many');await tap('read');
-    await p.waitForFunction(()=>reads.length===2&&!!document.querySelector('.scanNotice'));
-    await noteRequest('全頁所有題目',0,10,1);assert.match(await title.innerText(),/最多加讀 10 題/);
-    assert.deepEqual(await p.evaluate(()=>calls),['circled_questions','circled_questions']);
+    await p.waitForFunction(()=>reads.length===1&&!!document.querySelector('.scanNotice'));
+    assert.equal(await el('.pickNumbers').count(),0);
+    await noteRequest('全頁所有題目',0,10,0);assert.match(await title.innerText(),/最多加讀 10 題/);
+    assert.deepEqual(await p.evaluate(()=>calls),['circled_questions']);
     await field.fill('第 1 到 10 題');await reply(ten,'many');await tap('read');
     // This ten-slot fixture repeats the same four stems under different numbers.
-    await el('.answerReady').nth(3).waitFor();await noteRequest('第 1 到 10 題',0,10,2);
+    await el('.answerReady').nth(3).waitFor();await noteRequest('第 1 到 10 題',0,10,1);
     assert.equal(await el('.duplicateOff').count(),6);
     assert.equal(await p.evaluate(()=>calls.filter(x=>x==='answer').length),4);
     assert.deepEqual(await el('.itemhead strong').allTextContents(),ten.map(n=>'第 '+n+' 題'));await discard();
-    console.log('PASS 10 additions accepted, 11 rejected even on truncation, model overflow asks to split, no solving on overflow');
+    console.log('PASS 10 additions accepted, explicit 11/20 stopped before any request, model overflow asks to split, no solving on overflow');
 
     await at(['slash','blue']);await review([8]);await check([8],false);
     assert.equal(await p.evaluate(()=>reads.length),1);await tap('retryPhotos');

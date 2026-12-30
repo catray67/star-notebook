@@ -146,6 +146,7 @@ const second=(more={})=>q('12','2','丙班比（1）的答案多幾公斤？',{p
       const {doc}=s.qs[0];assert.equal(s.qs.length,1);assert.deepEqual(doc.options,[]);assert.equal(doc.kind,'work');
       assert.equal(doc.stem,'（1）甲班比乙班多幾公斤？\n(A) 1\n(B) 2\n(C) 3\n(D) 4\n（2）丙班比（1）的答案多幾公斤？\n(A) 1\n(B) 2\n(C) 3\n(D) 4');
       assert.equal(doc.told,'（1）B');assert.equal(s.qs[0].issue,'答案要確認','an incomplete part keeps the warning');
+      assert.deepEqual(v.asked.map(a=>a.name),['circled_questions'],'do not solve a partially read group');
     });
     // A list of numbered statements is an ordinary question.
     await run('13-numbered-statements',[0],[q('12','','哪些正確？\n（1）甲班最多\n（2）丙班最多')],(v)=>{
@@ -178,6 +179,13 @@ const second=(more={})=>q('12','2','丙班比（1）的答案多幾公斤？',{p
     });
     await run('20-recheck-does-not-waive-missing-part',[1,2],[first(),second()],uncertain,'',{
       check:{my_answer:'（2）18 公斤',same:false},same:{same:true}});
+    const bad={x1:320,x2:320,y1:200,y2:660};
+    await run('21-one-bad-figure',[1,2],[first(),second({figures:[bad]})],(v,s)=>{
+      assert.equal(v.pictures,1,'keep the good figure');
+      assert.deepEqual(v.asked.map(a=>a.name),['circled_questions']);
+      assert.equal(s.qs.length,1);assert.equal(s.qs[0].imgs.length,1);assert.equal(s.photos,2);
+      assert.equal(s.qs[0].issue,'答案要確認');
+    });
     assert.deepEqual(errors,[]);
     if(!process.env.REPORT)console.log('PASS all '+results.length+' cases, no page errors or external requests');
   }finally{await browser?.close();}

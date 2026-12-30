@@ -239,6 +239,17 @@ async function mock(){
     assert.equal(await el('.ansHeading strong').innerText(),'（1）B　（2）3 顆');
     await discard();
     console.log('PASS grouped choice restricted to printed choices and free response for the other part');
+  const numbered={...mixed,stem:'（1）還有幾顆？\n(1) 9 顆\n(2) 8 顆\n（2）再分給同學。'};
+  await scan(numbered,'（1）1　（2）3 顆','（1）12 減去 3。\n（2）再除以 3。');
+  await edit();assert.equal(await el('.answerPick').count(),2);assert.equal(await answers.count(),1);
+  await el('.answerPick').nth(1).tap();await done();
+  assert.equal(await el('.ansHeading strong').innerText(),'（1）2　（2）3 顆');
+  await discard();console.log('PASS numeric options do not split a group into extra answer fields');
+  await scan(numbered,'（1）8　（2）3 顆','（1）選項有疑問。\n（2）再除以 3。');
+  assert.notEqual(await status(),'已核對');await edit();await answers.fill('5 顆');
+  assert.equal(await button('saveScanSolution').isDisabled(),true,'changing one answer cannot accept an invalid key in another part');
+  await el('.answerPick').first().tap();await done();
+  assert.equal(await el('.ansHeading strong').innerText(),'（1）1　（2）5 顆');await discard();
     const chart={...base,kind:'blank',options:[],main_no:'20',passage:'自製測試題　長方形面積',stem:'長 8 公分、寬 4 公分，求面積。',
       figures:[{x1:215,y1:530,x2:780,y2:770}]};
     const supplement='先檢查長度單位。';

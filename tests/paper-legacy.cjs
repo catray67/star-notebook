@@ -103,6 +103,12 @@ function validation(){
   const a=boot(server()),s=prepare(a),{Vault}=a.api;
   const missing=copy(s);delete missing.papers;
   Vault.validate(copy(missing));Vault.validate({...copy(missing),papers:{}});
+  const paper=a.api.Core.papers;
+  assert.equal(paper.missing(missing),1);assert.equal(paper.missing(s),0);
+  assert.equal(paper.dates(missing).size,3);
+  assert.equal(paper.dates(missing).get(2),day);
+  const revised=copy(s);revised.papers[code].marks[0]='skip';
+  assert.equal(paper.dates(revised).has(3),false,'a later correction takes priority over the original event');
   for(const bad of ['',null,123,'INVALID','202612301abC','202612301ABC0']){
     const book=copy(missing);book.history[0].paper=bad;assert.throws(()=>Vault.validate(book));
   }

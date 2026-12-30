@@ -44,6 +44,6 @@ module.exports=async function run(counts,test){
     console.log(browser?'Chrome mobile OK':'WebKit mobile OK');
   }catch(e){
     console.error(errors,(await el('main').innerText({timeout:600}).catch(()=>'' )).slice(0,420));
-    await shot('failure');throw e;
+    await shot('failure').catch(()=>{});throw e;
   }finally{await c.close();await browser?.close();}
 };

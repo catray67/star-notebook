@@ -282,7 +282,13 @@ const Merge=(()=>{
   }
   // Put the joined version back into the book that this device has open.
   function compose(local,joined){
-    const move=x=>x&&{...x,ids:x.ids.map(id=>joined.ids.get(id)??id).filter(id=>joined.items.has(id))};
+    function move(x){
+      if(!x)return null;
+      const ids=x.ids.map(id=>joined.ids.get(id)??id);
+      const next={...x,ids:ids.filter(id=>joined.items.has(id))};
+      if(next.ids[0]!==ids[0])C.resetAttempt(next);
+      return next;
+    }
     const run=move(local.run),daily=move(local.daily);
     const result=C.copy({...local,...joined.head,qs:[...joined.items.values()].sort((x,y)=>x.id-y.id),
       run:run?.ids.length?run:null,daily:daily?.ids.length?daily:null,undo:null});

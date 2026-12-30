@@ -136,23 +136,26 @@ const AI=(()=>{
   // Narrow common unambiguous requests locally as well as in the prompt.
   // Never use this parser to decide whether a non-empty note is sent.
   function noteScope(note){
-    const s=note.normalize('NFKC').replace(/\s+/g,'').replace(/^請(?:幫我)?/,'').replace(/[。!]+$/,'')
-      .replace(/[,、]?保留(?:附圖|圖表)$/,'');
+    const s=note.normalize('NFKC').replace(/\s+/g,'').replace(/^(?:麻煩|請)?(?:幫我|幫忙)?/,'').replace(/[。!]+$/,'')
+      .replace(/[,、]?(?:保留(?:附圖|圖表|原題號|原文|選項)|忽略手寫註記)$/,'')
+      .replace(/^(只收|只讀|只要|讀取|讀|收)?從(?=第?\d{1,4}題?[到至~〜–—-])/,'$1')
+      .replace(/題(?:都要|都收|都讀|全部都要|謝謝)$/,'題');
     if(!s||/^(?:忽略手寫註記|保留原題號|保留原文|保留選項)$/.test(s))return {extra:0};
     const sub=/^(?:第?(\d{1,4})題)?只(?:收|讀|要|取)\((\d{1,4})\)$/.exec(s);
     if(sub)return {extra:1,want:sub[1]?[sub[1]]:null,sub:sub[2]};
-    const numbers=/^(只收|只讀|只要|只取|不要|略過|跳過|直接圈選|圈選|也收|也讀|加讀|加收|讀取|讀|收)?(第?\d{1,4}題?(?:[、,和及到至~-]第?\d{1,4}題?)*)$/.exec(s);
-    if(!numbers)return {extra:/^(?:藍筆圈的|最下面)那一?題$/.test(s)?1:extraLimit};
-    const [,verb='',list]=numbers;
-    let ids=[...new Set(list.match(/\d+/g))];
-    if(/[到至~-]/.test(list)){
-      const [a,b]=ids.map(Number);
-      if(ids.length!==2||b<a)return {extra:extraLimit};
-      ids=Array.from({length:b-a+1},(_,i)=>String(i+a));
+    const [,verb,list]=/^(只收|只讀|只要|只取|不要|略過|跳過|直接圈選|圈選|也收|也讀|加讀|加收|讀取|讀|收)?(.*)$/.exec(s);
+    const ids=new Set();
+    for(const part of list.split(/[、,和及]/)){
+      const match=/^第?(\d{1,4})題?(?:[到至~〜–—-]第?(\d{1,4})題?)?$/.exec(part);
+      if(!match)return {extra:/^(?:藍筆圈的|最下面)那一?題$/.test(s)?1:extraLimit};
+      const lo=Number(match[1]),hi=Number(match[2]||match[1]);
+      if(hi<lo)return {extra:extraLimit};
+      for(let i=lo;i<=hi;i++)ids.add(String(i));
     }
-    if(['不要','略過','跳過'].includes(verb))return {extra:0,skip:ids};
-    return {extra:Math.min(extraLimit,ids.length),want:ids,only:verb.startsWith('只')};
+    if(['不要','略過','跳過'].includes(verb))return {extra:0,skip:[...ids]};
+    return {extra:Math.min(extraLimit,ids.size),want:[...ids],only:!!verb?.startsWith('只')};
   }
+  const overLimit=note=>(noteScope(note||'').want?.length||0)>extraLimit;
   const label=t=>typeof t==='string'?t.normalize('NFKC').replace(/^(?:第|\s|\()+|[號題.、)\s]+$/gu,''):'';
   function selectedQuestions(got,slots,marks,scope){
     const rows=[],parents=new Set(),groups=new Set(),seen=new Set();
@@ -260,6 +263,9 @@ main_no 為大題號，sub_no 為小題號，均只填號碼。獨立題的 sub_
   }
   async function readPage(blob,progress,instruction='',pageIndex=0,pageCount=1,points){
     const note=instruction.trim().slice(0,300),scope=note?noteScope(note):null;
+    // The number of explicitly requested questions is known locally. A
+    // description like "the blue ones" still needs the post-read check.
+    if(scope?.want?.length>extraLimit)return {questions:[],circles:0,issue:'extraLimit'};
     // An empty selection means automatic detection, even after a manual retry.
     const valid=n=>Number.isInteger(n)&&n>=0&&n<=1000;
     const taps=points?.filter(p=>valid(p.x)&&valid(p.y))||[];
@@ -335,50 +341,120 @@ ${format}`;
   // A question made of parts starts with a part number, as written by joinGroups
   // and the page reader. A list of numbered statements starts with its question.
   const partLabel=String.raw`(\d{1,4}|[A-Za-z一二三四五六七八九十甲乙丙丁戊己])`;
-  function partNumbers(q){
+  // Keep the original bracket style until headings have been separated from options.
+  // joinGroups always emits full-width headings and ASCII parenthesized options.
+  function groupFields(q){
     if(q.kind==='choice'||q.kind==='multi')return [];
     const stem=q.stem.trim();
-    // joinGroups uses full-width brackets for parts and ASCII (A) for options.
-    const marks=[...stem.matchAll(new RegExp('^[ \\t　]*([（(])'+partLabel+'[）)]','gm'))]
-      .filter(m=>m[1]==='（'||!/^[A-Z甲乙丙丁戊己]$/.test(m[2]));
-    return marks.length>1&&marks[0].index===0?marks.map(m=>m[2]):[];
-  }
-  // A single "same" must never pass an incomplete group. Printed labels can
-  // start anywhere and need not be consecutive.
-  function byPart(text,ids,paragraphs=false){
-    const s=text.normalize('NFKC').trim(),prefix=paragraphs?'^[ \\t]*':'(?:^|[\\s,;、。])';
-    const marks=[...s.matchAll(new RegExp(prefix+'\\('+partLabel+'\\)','gm'))];
-    if(marks.length!==ids.length||marks.some((m,i)=>m[1]!==ids[i]))return null;
-    const parts=marks.map((m,i)=>s.slice(m.index+m[0].length,marks[i+1]?.index).replace(/^[:\s]+|[\s,;、。]+$/g,''));
-    return parts.every(Boolean)?parts:null;
-  }
-  function groupVerified(ids,best,second){
-    const a=byPart(best.answer,ids),b=byPart(second.my_answer,ids);
-    if(!second.solvable||!a||!b||!byPart(best.explanation,ids,true))return false;
-    // Catch simple contradictions. Leave equivalent expressions and unit
-    // conversions to the semantic check, e.g. 1/2 vs 0.5 or 1 m vs 100 cm.
-    const clean=t=>t.replace(/[\s$]/g,'').replace(/−/g,'-');
-    const number=/^([+-]?\d+(?:\.\d+)?)([%A-Za-z\p{Script=Han}]*)$/u;
-    return a.every((value,i)=>{
-      const x=clean(value),y=clean(b[i]);
-      if(/^[A-Z甲乙丙丁戊己]$/.test(x)&&/^[A-Z甲乙丙丁戊己]$/.test(y))return x===y;
-      const m=number.exec(x),n=number.exec(y);
-      return !m||!n||m[2]!==n[2]||Number(m[1])===Number(n[1]);
+    const starts=[...stem.matchAll(new RegExp('^[ \\t　]*([（(])'+partLabel+'[）)]','gm'))];
+    const first=starts[0];
+    if(!first||first.index!==0)return [];
+    const family=k=>/^\d/.test(k)?'number':/^[A-Za-z]/.test(k)?'letter':'han';
+    const wide=starts.filter(m=>m[1]==='（'&&family(m[2])===family(first[2]));
+    const marks=wide.length>=2&&wide[0]===first?wide:
+      starts.filter(m=>m[1]==='（'||!/^[A-Z甲乙丙丁戊己]$/.test(m[2]));
+    if(marks.length<2||marks[0].index!==0)return [];
+    return marks.map((m,i)=>{
+      const lines=stem.slice(m.index,marks[i+1]?.index).split('\n').slice(1),options=[];
+      for(const line of lines){
+        const opt=/^\s*[（(]([A-Za-zＡ-Ｚａ-ｚ甲乙丙丁戊己庚辛壬癸一二三四五六七八九十①-⑩]|[0-9０-９]{1,4})[）)]\s*(\S.*)$/.exec(line);
+        if(opt)options.push({key:opt[1],text:opt[2]});
+      }
+      return {id:m[2],doc:{kind:options.length>1?'multi':'work',options}};
     });
   }
-  const letters=t=>t.toUpperCase().replace(/[^A-Z甲乙丙丁戊己]/g,'').split('').sort().join('');
+  const partNumbers=q=>groupFields(q).map(p=>p.id);
+  // A single "same" must never pass an incomplete group. Printed labels can
+  // start anywhere and need not be consecutive.
+  function markedParts(text,paragraphs=false){
+    const s=text.trim(),prefix=paragraphs?'^[ \\t　]*':'(?:^|[\\s,，;；、。])';
+    const marks=[...s.matchAll(new RegExp(prefix+'[（(]'+partLabel+'[）)]','gm'))];
+    return marks.map((m,i)=>({id:m[1],value:s.slice(m.index+m[0].length,marks[i+1]?.index)
+      .replace(/^[：:\s]+|[\s,，;；、。]+$/g,'')}));
+  }
+  function byPart(text,ids,paragraphs=false){
+    const parts=markedParts(text,paragraphs);
+    if(parts.length!==ids.length||parts.some((p,i)=>p.id!==ids[i]||!p.value))return null;
+    return parts.map(p=>p.value);
+  }
+  function validGroupAnswer(q,answer){
+    const fields=groupFields(q);
+    if(!fields.length)return true;
+    const values=byPart(answer,fields.map(p=>p.id));
+    return !!values&&fields.every(({doc},i)=>!isChoice(doc)||choiceKeys(doc,values[i]).length);
+  }
+  // Reject unambiguous contradictions even if a response claims "same".
+  // Compare decimals as strings so large integers do not lose precision.
+  // Unit conversions and equivalent expressions remain a semantic check.
+  function compatible(a,b){
+    const clean=t=>t.trim().replace(/[０-９＋－．％Ａ-Ｚａ-ｚ]/gu,c=>c.normalize('NFKC'))
+      .replace(/[\s$]/g,'').replace(/−/g,'-');
+    const x=clean(a),y=clean(b);
+    if(!x||!y)return false;
+    if(/^[A-Z甲乙丙丁戊己]$/.test(x)&&/^[A-Z甲乙丙丁戊己]$/.test(y))return x===y;
+    const number=/^([+-]?)(\d+)(?:\.(\d+))?([%A-Za-z\p{Script=Han}]*)$/u;
+    const m=number.exec(x),n=number.exec(y);
+    if(!m||!n||m[4]!==n[4])return true;
+    const plain=([,sign,whole,dec=''])=>{
+      const digits=whole.replace(/^0+(?=\d)/,'')+'.'+dec.replace(/0+$/,'');
+      return (sign==='-'&&digits!=='0.'?'-':'')+digits;
+    };
+    return plain(m)===plain(n);
+  }
+  function groupVerified(fields,best,second){
+    const ids=fields.map(p=>p.id);
+    const a=byPart(best.answer,ids),b=byPart(second.my_answer,ids);
+    if(!second.solvable||!a||!b||!byPart(best.explanation,ids,true))return false;
+    return a.every((value,i)=>{
+      const d=fields[i].doc;
+      return isChoice(d)?sameChoice(d,value,b[i]):compatible(value,b[i]);
+    });
+  }
+  // Match real option indices. Never compare two failed parses as if they agreed.
+  function choiceKeys(doc,value){
+    if(!isChoice(doc)||!doc.options?.length||typeof value!=='string')return [];
+    const clean=s=>s.normalize('NFKC').trim().toUpperCase();
+    const labels=doc.options.map(o=>clean(o.key));
+    if(labels.some(k=>!k||/[,、;()\[\]【】\s]/u.test(k))||new Set(labels).size!==labels.length)return [];
+    const wrapped=clean(value).replace(/[)\]】]\s*(?=[(\[【])/gu,m=>m.trim()+',');
+    if(/(?:\(\s*\)|\[\s*\]|【\s*】)/u.test(wrapped))return [];
+    const raw=wrapped.replace(/\(([^()\[\]【】]+)\)|\[([^()\[\]【】]+)\]|【([^()\[\]【】]+)】/gu,
+      (all,a,b,c)=>(a||b||c).trim());
+    if(/[()\[\]【】]|^[,、;]|[,、;]$|[,、;]\s*[,、;]/u.test(raw))return [];
+    let parts=raw.split(/[,、;\s]+/u).filter(Boolean);
+    if(doc.kind==='multi'&&parts.length===1&&!labels.includes(raw)&&labels.every(k=>Array.from(k).length===1))parts=Array.from(raw);
+    if(!parts.length||doc.kind==='choice'&&parts.length!==1||new Set(parts).size!==parts.length)return [];
+    const indices=parts.map(k=>labels.indexOf(k));
+    return indices.includes(-1)?[]:indices.sort((a,b)=>a-b);
+  }
+  const isChoice=doc=>doc?.kind==='choice'||doc?.kind==='multi';
+  function sameChoice(doc,a,b){
+    const left=choiceKeys(doc,a);
+    return left.length>0&&left.join()===choiceKeys(doc,b).join();
+  }
+  function conflicts(doc,value){
+    if(!doc?.told?.trim())return false;
+    if(isChoice(doc))return !sameChoice(doc,doc.told,value);
+    const fields=groupFields(doc);
+    if(!fields.some(f=>isChoice(f.doc)))return false;
+    const answers=byPart(value||'',fields.map(f=>f.id));
+    return markedParts(doc.told).some(({id,value:correction})=>{
+      const i=fields.findIndex(f=>f.id===id);
+      return i>=0&&isChoice(fields[i].doc)&&(!answers||!sameChoice(fields[i].doc,answers[i],correction));
+    });
+  }
   // One strong model answers. A second model works it out on its own first, then compares.
   async function solve(q,figures,onFirst){
     const pics=await Promise.all(figures.map(async b=>({type:'input_image',image_url:await url(b),detail:'high'})));
-    const picky=q.kind==='choice'||q.kind==='multi',ids=partNumbers(q),group=ids.length>0;
+    const picky=isChoice(q),fields=groupFields(q),ids=fields.map(p=>p.id),group=ids.length>0;
     const tags=ids.map(id=>'（'+id+'）').join('、');
     const limit=group?'每一小題各寫一段，每段另起一行，依序以原小題號 '+tags+' 開頭，每段不超過 150 字。用到前面小題的結果時，要說清楚用了哪一個。':'不超過 180 字。';
     const order=group?`
-- 這是同一題的幾個小題。依小題順序解，後面的小題要用你自己前面算出的結果。answer 逐項依序以原小題號 ${tags} 開頭，後接最後答案，小題間用全形空格分隔，一個都不能漏。`:
+- 這是同一題的幾個小題。依小題順序解，後面的小題要用你自己前面算出的結果。answer 逐項依序以原小題號 ${tags} 開頭，後接最後答案，小題間用全形空格分隔，一個都不能漏。選擇小題只寫原選項代號，複選用逗號分隔。`:
       /前面的小題[：:]/.test(q.passage)?`
 - 說明裡「前面的小題」是背景。先自己算出它的結果再往下解，解析要寫出那個結果。answer 只寫這一題的答案。`:'';
     const every=group?'每一小題都要比較，只要有一小題不同或漏掉，same 就給 false。':'';
-    const checkOrder=group?'這是同一題的幾個小題。依序解，後題需要前題時用自己算出的結果。my_answer 逐項依序以原小題號 '+tags+' 開頭，後接最後答案，小題間用全形空格分隔。':
+    const checkOrder=group?'這是同一題的幾個小題。依序解，後題需要前題時用自己算出的結果。my_answer 逐項依序以原小題號 '+tags+' 開頭，後接最後答案，小題間用全形空格分隔。選擇小題只寫原選項代號，複選用逗號分隔。':
       /前面的小題[：:]/.test(q.passage)?'「前面的小題」只供推算背景，my_answer 只寫指定小題的答案。':'';
     const write=extra=>[{type:'input_text',text:`請以原題的學科和難度教學，保留原教材語言，提供繁體中文解說。
 
@@ -406,19 +482,25 @@ ${plain(q)}
 - trap：這類題目最容易錯在哪裡，30 字以內。
 - level：1 基礎、2 中等、3 較難。
 card 不可以抄題目的句子，也不可以寫出題目裡的人名、校名、店名和數字。`:''}`},...pics]});
-    const agree=x=>picky?letters(x.answer)===letters(second.my_answer):second.same;
+    const agree=x=>picky?sameChoice(q,x.answer,second.my_answer):second.same;
     let best=first,sure=first.solvable&&second.solvable&&agree(first);
-    if(!sure){
+    // A malformed label needs human review. Do not spend another call trying
+    // to break a tie when neither response identifies an available option.
+    if(!sure&&(picky?choiceKeys(q,first.answer).length||choiceKeys(q,second.my_answer).length:second.solvable&&second.my_answer.trim())){
       best=await ask({role:'solve',effort:'xhigh',name:'answer',schema:solved,content:write(`
 - 之前有兩個人的答案不同：「${first.answer}」和「${second.my_answer}」。兩個都可能是錯的，請重新獨立解一次。`)});
       if(!best.solvable)sure=false;
-      else if(picky)sure=[first.answer,second.my_answer].some(a=>letters(a)===letters(best.answer));
+      else if(picky)sure=(first.solvable&&sameChoice(q,first.answer,best.answer))||
+        (second.solvable&&sameChoice(q,second.my_answer,best.answer));
+      else if(!best.answer.trim()||!group&&!compatible(best.answer,second.my_answer))sure=false;
       else sure=(await ask({role:'check',effort:'low',name:'same',schema:obj({same:B}),content:[{type:'input_text',
         text:`題目：\n${plain(q)}\n\n甲的答案：「${best.answer}」\n乙的答案：「${second.my_answer}」\n兩個答案的意思或數值相同嗎？寫法不同沒關係。${every}`}]})).same;
     }
-    if(group&&sure)sure=groupVerified(ids,best,second);
+    if(sure&&(!best.answer.trim()||best.problem.trim()||second.problem.trim()))sure=false;
+    if(!picky&&!group&&sure)sure=compatible(best.answer,second.my_answer);
+    if(group&&sure)sure=groupVerified(fields,best,second);
     // The answer already corrected on the paper wins an argument with the AI only by asking a person.
-    if(sure&&picky&&q.told&&letters(q.told)&&letters(q.told)!==letters(best.answer))sure=false;
+    if(sure&&conflicts(q,best.answer))sure=false;
     return {sure,answer:best.answer.trim(),explanation:best.explanation.trim(),problem:(best.solvable?'':best.problem||first.problem||second.problem).trim(),card:second.card?Share.tidy(second.card,q):null};
   }
   const lessonSchema=obj({concept:S,hints:arr(S),other_way:S,questions:arr(obj({
@@ -447,7 +529,9 @@ ${old.length?'\n不可以和這些已經出過的題目相同或太像：\n'+old
 
 ${format}`},...pics]});
     const set=(enough?[]:made.questions).slice(0,4).map(v=>({...v,options:v.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()}))}))
-      .filter(v=>v.stem.trim()&&(v.kind==='blank'||v.options.length===4));
+      .filter(v=>v.stem.trim()&&v.answer.trim()&&(v.kind==='blank'||
+        v.options.length===4&&v.options.every(o=>o.text)&&choiceKeys(v,v.answer).length))
+      .filter(ScanDuplicates.unseen([q,...old]));
     if(!set.length)return {concept:made.concept,hints:made.hints.slice(0,3),other:made.other_way,vs:[]};
     const {results}=await ask({role:'solve',effort:'medium',name:'review',
       schema:obj({results:arr(obj({n:N,my_answer:S,good:B,problem:S}))}),content:[{type:'input_text',text:`你負責審核學生的練習題，觀念是「${made.concept}」。請把每一題自己做一遍。
@@ -455,12 +539,16 @@ my_answer：單選題只寫選項代號，其他寫最短的答案。
 good：題目清楚、只有一個正確答案、考的是這個觀念、沒有超出原題的程度、事實都正確，才給 true。有任何疑慮就給 false，原因寫在 problem。
 
 ${set.map((v,i)=>'第 '+(i+1)+' 題\n'+plain(v)).join('\n\n---\n\n')}`}]});
-    const mine=set.map((_,i)=>results.find(r=>r.n===i+1));
-    const open=set.map((v,i)=>({v,r:mine[i]})).filter(x=>x.v.kind==='blank'&&x.r?.good);
+    const mine=set.map((_,i)=>{
+      const hits=results.filter(r=>r.n===i+1),r=hits[0];
+      if(hits.length===1&&r.good&&r.my_answer.trim()&&!r.problem.trim())return r;
+    });
+    const open=set.map((v,i)=>({v,r:mine[i]})).filter(x=>
+      x.v.kind==='blank'&&x.r&&compatible(x.v.answer,x.r.my_answer));
     let same=[];
     if(open.length)same=(await ask({role:'check',effort:'low',name:'same',schema:obj({same:arr(B)}),content:[{type:'input_text',
       text:'下面每一組的兩個答案，意思或數值相同嗎？寫法不同沒關係。依序回答。\n'+open.map((x,i)=>`${i+1}. 「${x.v.answer}」和「${x.r.my_answer}」`).join('\n')}]})).same;
-    const pass=(v,i)=>mine[i]?.good&&(v.kind==='choice'?letters(v.answer).length===1&&letters(v.answer)===letters(mine[i].my_answer):same[open.findIndex(x=>x.v===v)]===true);
+    const pass=(v,i)=>mine[i]?.good&&(v.kind==='choice'?sameChoice(v,v.answer,mine[i].my_answer):same.length===open.length&&same[open.findIndex(x=>x.v===v)]===true);
     return {concept:made.concept.trim(),hints:made.hints.slice(0,3).map(h=>h.trim()),other:made.other_way.trim(),
       vs:set.filter(pass).map(v=>({kind:v.kind,passage:v.passage.trim(),stem:v.stem.trim(),options:v.options,text:'答案：'+v.answer.trim().replace(/\n+/g,' ')+'\n'+v.explanation.trim(),seen:''}))};
   }
@@ -468,5 +556,5 @@ ${set.map((v,i)=>'第 '+(i+1)+' 題\n'+plain(v)).join('\n\n---\n\n')}`}]});
     const name=role=>/^gpt-[a-z0-9.-]+$/i.test(conf?.[role])?conf[role]:'未設定';
     return {read:name('read'),solve:name('solve'),check:name('check')};
   }
-  return {lesson,load,ready,member:()=>!!conf?.cloud,resume:()=>{empty='';},setKey,setCap,forget,paused,readPage,solve,letters,models,partNumbers};
+  return {lesson,load,ready,member:()=>!!conf?.cloud,resume:()=>{empty='';},setKey,setCap,forget,paused,readPage,overLimit,solve,isChoice,choiceKeys,sameChoice,conflicts,models,partNumbers,groupFields,byPart,validGroupAnswer};
 })();

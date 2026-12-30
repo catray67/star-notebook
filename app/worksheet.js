@@ -100,17 +100,23 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed
     const list=p.marks.filter((_,i)=>p.ids[i]);
     return `答對 ${list.filter(P.right).length}　答錯 ${list.filter(m=>m==='no').length}　沒寫 ${list.filter(m=>m==='skip').length}`;
   };
+  function missingNotice(s,backup=false){
+    const missing=P.missing(s);
+    if(!missing)return '';
+    return `<p class="note reminder paperGap" role="status">${backup?'這份備份':'這台裝置'}還缺 ${missing} 份試卷的題目清單，紙本練習紀錄還在。${backup?'建議改用保有完整試卷的備份。':'請在看得到試卷的裝置更新網站並同步，再回來查看。'}</p>`;
+  }
   function library(s){
+    const gap=missingNotice(s);
     const files=Object.entries(s.papers||{}).sort(([,a],[,b])=>b.date.localeCompare(a.date)||b.at-a.at);
-    return `<div class="paperHead">${btn('paperNew','返回選題','link','back')}<span>共 ${files.length} 份</span></div>
-      <h1>我的試卷</h1><p class="paperLead">按照紙上的日期和編號找試卷。點進去就能批改或重新列印。</p>
+    return `<div class="paperHead">${btn('paperNew','返回選題','link','back')}<span>${gap?'已載入':'共'} ${files.length} 份</span></div>
+      <h1>我的試卷</h1><p class="paperLead">按照紙上的日期和編號找試卷。點進去就能批改或重新列印。</p>${gap}
       ${files.length?`<div class="paperFiles">${files.map(([k,p])=>{
         const n=p.marks.filter((m,i)=>m&&p.ids[i]).length;
         const status=p.draft?'修改中':p.done?'已批改':n?'批改中':'還沒批改';
         return btn('paperOpen:'+k,`<span><strong>${p.date} · ${p.ids.length} 題</strong>
           <small>編號 ${k}</small><small>${p.done?summary(p):n?'已存 '+n+' 題':'開始批改'}</small></span>
           <b class="${p.done?'graded':''}">${status}</b>${icon('right',17)}`,'paperFile');
-      }).join('')}</div>`:`<div class="card blank">${printer}<p>列印或儲存 PDF 後，試卷就會出現在這裡。</p>${btn('paperNew','製作試卷','primary')}</div>`}`;
+      }).join('')}</div>`:gap?'':`<div class="card blank">${printer}<p>列印或儲存 PDF 後，試卷就會出現在這裡。</p>${btn('paperNew','製作試卷','primary')}</div>`}`;
   }
   function grading(s,p){
     const marks=p.draft||p.marks,edit=!p.done||!!p.draft;
@@ -149,8 +155,8 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed
     const random=btn('paperMode:mix','隨機抽題','','','aria-pressed="'+!picking+'"');
     const header=`<div class="paperHead">${btn('paperBack','錯題本','link','back')}<span>A4 直式雙欄</span></div>
       <div class="sectionline paperHeading"><h1>錯題試卷</h1>${btn('paperFiles','我的試卷','soft','book')}</div>
-      <p class="paperLead">只用已存的原題。組卷不會改變複習進度。</p>`;
-    if(!pool.length)return header+`<div class="card blank">${icon('book',30)}<p>等題目和答案確認好，就能製作試卷。</p>${btn('paperBack','回錯題本','primary')}</div>`;
+      <p class="paperLead">${sourceFilter?'沿用錯題本的篩選，可選 '+pool.length+' 題。':'只用已存的原題。'}組卷不會改變複習進度。</p>`;
+    if(!pool.length)return header+`<div class="card blank">${icon('book',30)}<p>${sourceFilter?'篩選結果中沒有可用的題目。請回錯題本調整篩選。':'等題目和答案確認好，就能製作試卷。'}</p>${btn('paperBack','回錯題本','primary')}</div>`;
     return header+`<div class="paperTabs" role="group" aria-label="選題方式">${manual}${random}</div>
       <section class="paperSettings card">
         <div class="sectionline"><h2>科目 <small>可混合</small></h2>${btn('paperSubjects',chosen.size===subjects.length?'清除科目':'全選科目','link')}</div>
@@ -667,5 +673,5 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed
       if(stack.isConnected)window.print();
     }
   }
-  return {entry,begin,clear,choice,proof,action,input,mount,inRecords};
+  return {entry,missingNotice,begin,clear,choice,proof,action,input,mount,inRecords};
 }
