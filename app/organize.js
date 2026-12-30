@@ -1,5 +1,5 @@
 'use strict';
-function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,remember,keepScan,msg,current,reset}){
+function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,day,bookName,subjectName,image,showImages,remember,keepScan,msg,current,reset}){
   const L=Core.catalog,wait=L.inbox;
   let folder='',tag='',target='',op=null,edited='',managed='',selected=new Set(),picking=false;
   const folderIcon='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 7a3 3 0 0 1 3-3h4l3 3h7a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3z" fill="#ffdb90" stroke="#9f6822" stroke-width="1.3"/><path d="M2 10h20" stroke="#9f6822" stroke-width="1.3"/></svg>';
@@ -77,7 +77,11 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,reme
   function view(){
     const s=book();
     if(folder&&folder!==wait)folder=L.find(s,folder)?L.resolve(s,folder):'';
-    for(const id of selected)if(!Core.byId(s,id))selected.delete(id);
+    if(selected.size){
+      const present=new Set(s.qs.map(q=>q.id));
+      for(const id of selected)if(!present.has(id))selected.delete(id);
+    }
+    if(!s.qs.length)picking=false;
     const expandable=s.qs.length>0;
     const compact=expandable&&(folded??matchMedia('(max-width:900px)').matches);
     const trails=L.path(s,folder);
@@ -107,17 +111,29 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,reme
       ${folder!==wait&&!L.hidden(s,folder)?button('create:'+folder,folder?'＋ 子資料夾':'＋ 新增科目','orgNew'):''}
       ${!folder?button('templates','套用科目範本','orgNew'):''}</div>
       ${s.qs.length?`<div class="orgTools"><label>標籤<select id="orgTag" aria-label="依標籤篩選"><option value="">全部標籤</option>${opts}</select></label>
-      ${button('multi',picking?'取消選取':'批次整理',picking?'link':'soft')}
-      ${picking?button('file:many','移動或加標籤（'+selected.size+'）','primary',selected.size?'':'disabled'):''}</div>`:''}</div></section>`;
+        </div>`:''}</div></section>`;
   }
-  const row=(q,page,content)=>picking&&page==='book'?`<div class="orgRow"><label class="orgCheck"><input type="checkbox" data-multi="${q.id}" ${selected.has(q.id)?'checked':''}>選第 ${q.id} 題</label>${content}</div>`:content;
+  const row=(q,page,content)=>picking&&page==='book'?`<div class="orgRow"><label class="orgCheck"><input type="checkbox" data-multi="${q.id}" ${selected.has(q.id)?'checked':''}>選取本內 #${q.id}</label>${content}</div>`:content;
+  const selectButton=()=>picking?'':button('multi','批次整理','soft','aria-label="批次整理，勾選題目移動、加標籤或刪除"');
+  function toolbar(){
+    return picking?`<div class="orgBatch" role="group" aria-label="整理勾選的題目">
+      ${button('multi','取消','link','aria-label="取消選取"')}
+      ${button('file:many','移動或加標籤（'+selected.size+'）','primary',selected.size?'':'disabled')}
+      ${button('remove','刪除所選','batchDanger',selected.size?'':'disabled')}
+    </div>`:'';
+  }
+  function countSelected(){
+    const move=document.querySelector('[data-a="org:file:many"]');
+    const remove=document.querySelector('[data-a="org:remove"]');
+    if(move){move.disabled=!selected.size;move.textContent='移動或加標籤（'+selected.size+'）';}
+    if(remove){remove.disabled=!selected.size;remove.setAttribute('aria-label','刪除所選 '+selected.size+' 題');}
+  }
   function toggle(el){
     if(el.id==='orgTag'){tag=el.value;selected.clear();reset();render('book',true);return;}
     if(el.dataset.multi){
       const k=+el.dataset.multi;
       if(el.checked)selected.add(k);else selected.delete(k);
-      const b=document.querySelector('[data-a="org:file:many"]');
-      b.disabled=!selected.size;b.textContent='移動或加標籤（'+selected.size+'）';
+      countSelected();
     }
   }
   function modal(name,body,actions=''){
@@ -234,6 +250,61 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,reme
     panel.close();render(current(),true);
     msg(many?'已整理所選題目':(question?'已存入':'已選擇')+'「'+L.full(book(),fields.folder)+'」');
   }
+  // Bind confirmation to the exact questions on screen. The browser dismisses
+  // the dialog on Escape without running a command. Changing views invalidates it.
+  const confirmations=new WeakMap();
+  function reviewRemoval(){
+    if(!picking||!selected.size||current()!=='book')return;
+    const s=book(),rows=s.qs.filter(q=>selected.has(q.id)).reverse();
+    if(rows.length!==selected.size){render('book',true);return msg('題目已變動，請重新勾選。');}
+    const ids=rows.map(q=>q.id);
+    const papers=Object.values(s.papers||{}).filter(p=>p.ids.some(id=>selected.has(id))).length;
+    const line=q=>{
+      const raw=(q.doc?.stem||q.doc?.passage||'').trim().replace(/\s+/g,' ');
+      const title=raw.length>84?Array.from(raw).slice(0,84).join('')+'…':raw;
+      const thumb=!raw&&q.imgs[0]?`<span class="thumb">${image(q.imgs[0],'題目縮圖',false)}</span>`:'';
+      return `<li data-remove-id="${q.id}">${thumb}<div>
+        <strong>${esc(subjectName(q))}　${bookName(q)}</strong>
+        ${title?`<span>${esc(title)}</span>`:`<span>${esc(q.created)} 存入</span>`}
+      </div></li>`;
+    };
+    modal('刪除這 '+rows.length+' 題？',`<p>刪除後無法復原。同步後，其他裝置也會移除這些題目和練習紀錄。</p>
+      <p class="orgMore" hidden>請上下捲動，查看全部 ${rows.length} 題。</p>
+      <ul class="orgRemoval" aria-label="即將刪除的題目" tabindex="0">${rows.map(line).join('')}</ul>
+      ${papers?`<p>${papers} 份試卷會保留原題序，這些題目會顯示「題目已刪除」。</p>`:''}
+      <p>其餘題目用到的照片、建材和已點亮的燈都會保留。</p>`,
+      cancel()+button('removeYes','確定刪除 '+ids.length+' 題','danger'));
+    const action=panel.querySelector('[data-a="org:removeYes"]');
+    confirmations.set(action,ids);
+    const list=panel.querySelector('.orgRemoval'),hint=panel.querySelector('.orgMore');
+    const fit=()=>{hint.hidden=list.scrollHeight<=list.clientHeight+1;};
+    fit();
+    if(typeof ResizeObserver==='function'){
+      const observer=new ResizeObserver(fit);
+      observer.observe(list);
+      panel.addEventListener('close',()=>observer.disconnect(),{once:true});
+    }
+    showImages(panel).then(fit);
+  }
+  async function removeSelected(b){
+    const ids=confirmations.get(b);
+    if(!ids||!picking||!panel.open||!panel.contains(b)||current()!=='book')return;
+    if(ids.length!==selected.size||ids.some(id=>!selected.has(id)))
+      return issue('選取內容已變動，請取消後再確認一次。');
+    b.disabled=true;
+    try{
+      await change(t=>Core.removeMany(t,ids,day()));
+    }catch(e){
+      b.disabled=false;
+      const why=Vault.overtaken(e)?'另一個分頁已更新資料，請重新整理網頁後再勾選。':
+        e.name==='QuotaExceededError'?'裝置空間不足。請先備份並清出空間。':'請確認裝置空間後再試一次。';
+      return issue('這次沒有刪除任何題目。'+why);
+    }
+    confirmations.delete(b);
+    selected.clear();picking=false;panel.close();
+    if(!book().qs.length){clear();reset();}
+    render('book',true);msg('已刪除 '+ids.length+' 題。');
+  }
   let folded;
   async function act(a,x,b){
     try{
@@ -246,6 +317,8 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,reme
       if(a==='open'){panel.close();clear();folder=x;reset();render('book');return;}
       if(a==='manage')return manager(x||'');
       if(a==='multi'){picking=!picking;selected.clear();render('book',true);return;}
+      if(a==='remove')return reviewRemoval();
+      if(a==='removeYes')return await removeSelected(b);
       if(a==='file')return file(x);
       if(a==='adopt'){
         const h=item(target).aiClass,at=L.match(book(),{...h,sure:true});
@@ -292,8 +365,7 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,reme
   function unselect(){
     if(!picking||!selected.size)return;
     selected.clear();
-    const b=document.querySelector('[data-a="org:file:many"]');
-    if(b){b.disabled=true;b.textContent='移動或加標籤（0）';}
+    countSelected();
   }
-  return {unselect,clear,search,view,info,picker,inScope,toggle,act,row,filtered:()=>!!(folder||tag)};
+  return {selectButton,toolbar,unselect,clear,search,view,info,picker,inScope,toggle,act,row,filtered:()=>!!(folder||tag)};
 }

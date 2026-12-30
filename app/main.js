@@ -871,7 +871,7 @@
       <textarea id="scanInstruction" maxlength="300" rows="2" aria-describedby="scanScope scopeLimit" aria-invalid="${AI.overLimit(scan.instruction)}" placeholder="例如：只收第 10 題">${esc(scan.instruction||'')}</textarea>
       <p id="scanScope">先看說明，再看紅圈或點選的題號。每張最多加讀 10 題。請勿填寫個資。</p>
       <p id="scopeLimit" class="fileWarning" role="status" ${AI.overLimit(scan.instruction)?'':'hidden'}>一次最多指定 10 題，請分次讀題。這次還沒送出，不會扣額度。</p></div>`;
-  const org=createOrganizer({book:()=>s,draft:()=>draft,scan:()=>scan,esc,btn,panel,popup,change,render,remember,keepScan,msg,current:()=>page,reset:()=>{subject='';batch=0;filter='全部';}});
+  const org=createOrganizer({book:()=>s,draft:()=>draft,scan:()=>scan,esc,btn,panel,popup,change,render,day:()=>day,bookName,subjectName,image,showImages,remember,keepScan,msg,current:()=>page,reset:()=>{subject='';batch=0;filter='全部';}});
   const duplicates=ScanDuplicates.create();
   const scanUI=createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker:org.picker,duplicates});
   // A failed photo stays in the existing draft. Device-only explanations are not part of a question or backup.
@@ -1423,12 +1423,14 @@
     if(!s.qs.length)return title+tools+rows([])+tree;
     return title+tools+`<div class="bookLayout">${tree}
       <section class="bookList" aria-label="題目清單">
-      <div class="bookSearch" role="search">${icon('search',20)}
+      <div class="orgSearchLine"><div class="bookSearch" role="search">${icon('search',20)}
         <input id="bookSearch" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" maxlength="120"
-          aria-label="搜尋題目、選項、科目或標籤" aria-controls="bookResults" placeholder="搜尋關鍵字、第36題或 #14" value="${esc(bookQuery)}">
+          aria-label="搜尋題目、選項、科目或標籤" aria-controls="bookResults" placeholder="關鍵字、第36題或 #14" value="${esc(bookQuery)}">
         ${btn('clearQuery',icon('close',18),'link','','aria-label="清除搜尋" '+(bookQuery?'':'hidden'))}
       </div>
-      <div id="bookResults">${bookResults()}</div>
+      ${org.selectButton()}</div>
+        ${org.toolbar()}
+        <div id="bookResults">${bookResults()}</div>
       ${s.qs.some(q=>q.demo)?`<p class="other">${btn('dropDemo','移除體驗題','link','trash')}</p>`:''}
       </section></div>`;
   }

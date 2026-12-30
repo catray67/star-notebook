@@ -93,6 +93,34 @@
 .bookLayout .orgTile,.bookLayout .orgNew{min-height:46px;padding:8px;font-size:15px}
 .bookLayout .orgTile span{overflow-wrap:anywhere}
 .bookList,.row .topic{min-width:0}
+.orgSearchLine,.orgBatch{display:flex;gap:8px;align-items:center}
+.orgSearchLine .bookSearch{flex:1;min-width:0}
+.orgSearchLine>.soft{flex:none;min-height:50px;padding:8px 13px;font-size:15px}
+.orgBatch{position:sticky;top:0;z-index:3;background:#f5f6fc;padding:8px 0;gap:6px}
+.orgBatch button{font-size:15px;min-width:44px;min-height:46px;padding:9px 12px}
+.orgBatch .primary{flex:1}
+.batchDanger{background:#fff;color:#9e2740;border:1px solid #dcacb8}
+.orgRow:has(:checked){border-radius:16px;background:#ebe9ff}
+.orgRow:has(:checked) .row{border-color:#746bd0}
+.orgCheck{font-size:15px;scroll-margin-top:72px}
+.orgDialog .orgMore{margin:0 0 6px;font-size:15px;color:var(--ink);font-weight:700}
+.orgRemoval{padding:0;margin:0;max-height:42dvh;overflow:auto;overscroll-behavior:contain;border-block:1px solid var(--line);list-style:none}
+.orgRemoval li{padding:10px 4px;display:flex;align-items:center;gap:12px}
+.orgRemoval li+li{border-top:1px solid var(--line)}
+.orgRemoval li div{min-width:0}
+.orgRemoval strong{font-size:16px}
+.orgRemoval div>span{display:block;margin-top:3px;color:var(--muted);font-size:15px;line-height:1.5}
+@media(max-width:420px){
+  .orgBatch button{font-size:14px;padding-inline:7px}
+  .orgSearchLine>.soft{font-size:14px;padding-inline:8px}
+  .orgSearchLine .bookSearch{padding-left:8px}
+  .orgSearchLine .bookSearch #bookSearch{padding-inline:6px}
+}
+@media(max-width:355px){
+  .orgBatch{gap:4px}
+  .orgBatch button{padding-inline:4px}
+  .orgSearchLine .bookSearch>svg{display:none}
+}
 .bookSearch{gap:0;background:#fff;color:var(--muted);padding:0 3px 0 14px;border:1px solid #cdd2e7;border-radius:14px}
 .bookSearch:focus-within{outline:2px solid var(--accent);outline-offset:1px}
 .bookSearch>svg{flex:none}

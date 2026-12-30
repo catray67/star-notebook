@@ -141,12 +141,23 @@ const Core = (() => {
     for(const q of list)q.doc={...q.doc,page:'',was:q.doc.page};
     return list.length;
   }
-  function remove(s,id,day) {
-    s.qs=s.qs.filter(q=>q.id!==id);
-    s.history=s.history.filter(h=>h.id!==id);
-    for(const p of Object.values(s.papers||{}))p.ids=p.ids.map(x=>x===id?null:x);
+  // Resolve the whole explicit selection before touching history, papers or queues.
+  // Existing lights and earned resources belong to the world, independently of the list.
+  function removeMany(s,ids,day) {
+    if(!Array.isArray(ids)||!ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<1))
+      throw Error('請先勾選要刪除的題目。');
+    const chosen=new Set(ids),left=s.qs.filter(q=>!chosen.has(q.id));
+    if(chosen.size!==ids.length||s.qs.length-left.length!==chosen.size)
+      throw Error('題目已變動，請回到錯題本重新選取。');
+    if(!s.world?.bay)refresh(s,day);
+    s.qs=left;
+    s.history=s.history.filter(h=>!chosen.has(h.id));
+    for(const p of Object.values(s.papers||{}))p.ids=p.ids.map(id=>chosen.has(id)?null:id);
     s.undo=null;
     refresh(s,day);
+  }
+  function remove(s,id,day) {
+    if(byId(s,id))removeMany(s,[id],day);
   }
   // Both "today" and "one more" use the entire book, never a browser filter.
   // The memory ladder sets due after each scored review. Neither filing nor
@@ -452,6 +463,6 @@ const Core = (() => {
     s.undo=null;
   }
   return {assisted,resetAttempt,resumeAttempt,papers,materials,dueMaterials,readMaterial,explanation,explained,catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,inScope,examTime,isRest,
-    ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,status,fill,refresh,save,answered,remove,dropPage,plan,start,flag,early,mark,undo};
+    ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,status,fill,refresh,save,answered,remove,removeMany,dropPage,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;
