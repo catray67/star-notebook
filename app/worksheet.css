@@ -133,3 +133,11 @@
   .proofPage .pageHolder+.pageHolder{break-before:page;page-break-before:always}
   .proofPage .paperLeaf{position:relative;transform:none}
 }
+.paperMarks{border:0;border-top:1px solid #e1e6f1;margin:0;padding:12px 0 8px;min-width:0}
+.paperMarks legend{float:left;width:100%;padding:0;font-weight:700}
+.paperMarks legend small{font-weight:500;color:#59657d;font-size:14px;margin-left:4px}
+.paperMarks label{clear:both;display:flex;align-items:center;gap:12px;min-height:46px;cursor:pointer;font-weight:600}
+.paperMarks input{flex:none;width:21px;height:21px;margin:0;accent-color:var(--accent)}
+.paperMarks label span{min-width:0;overflow-wrap:anywhere}
+.paperMarks label small{margin-left:auto;white-space:nowrap;color:#59657d;font-weight:500}
+.paperMarks p{margin:2px 0 0;font-size:14px;color:#59657d}

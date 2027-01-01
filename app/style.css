@@ -746,7 +746,7 @@ body.inBay #app>header,body.inBay .bayWait{display:none}
 .studyList.sorting{grid-template-columns:minmax(0,1fr);max-width:720px}
 .studySort{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px 14px;padding:12px;border:2px solid transparent}
 .studySort.moved{border-color:#8d86e0;background:#f6f5ff}
-.studySort>span:first-child,.studyPicks label>span{display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:12px;background:#edf3fc;color:#504fad;overflow:hidden}
+.studySort>span:first-child,.studyPicks label>span:first-of-type{display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:12px;background:#edf3fc;color:#504fad;overflow:hidden}
 .studySort img,.studyPicks img{width:100%;height:100%;object-fit:cover;min-height:0}
 .studySort strong,.studyPicks strong{min-width:0;overflow-wrap:anywhere;font-size:17px;line-height:1.5}
 .studyMoves{grid-column:1/-1;display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:8px}

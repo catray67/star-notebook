@@ -35,7 +35,7 @@ run({'數學':1},async({p,el,button,tap,book,day,shot})=>{
 
   await tap('lib:new');await el('#libName').fill('未分類');await tap('lib:create');
   assert.match(await el('.orgError').innerText(),/保留/);assert.equal(await el('#libName').inputValue(),'未分類');
-  await el('#libName').fill('單字表 <b>');await tap('lib:create');await el('.card.blank').waitFor();
+  await el('#libName').fill('單字表 <b>');await tap('lib:create');await el('.orgTile').waitFor();await el('.orgTile').tap();await el('.card.blank').waitFor();
   assert.equal(await el('h1').innerText(),'單字表 <b>');
   await tap('lib:fill');await shot('04-fill');
   assert.ok(await p.evaluate(()=>{const e=document.querySelector('.studyPicks');return e.scrollWidth<=e.clientWidth;}),'long titles wrap');
@@ -58,10 +58,10 @@ run({'數學':1},async({p,el,button,tap,book,day,shot})=>{
   await p.reload();await tap('resumeDraft');assert.equal(await el('#matFolderName').inputValue(),'自然');await tap('save');
   await el('.studyDetail').waitFor();s=await book();
   const g=s.materials[a].folder;assert.equal(s.settings.libraryFolders[g].name,'自然');
-  await tap('lib:file:'+a);await el('#libTo').selectOption('+');await el('#libName').fill('自然');await tap('lib:fileSave:'+a);
+  await tap('lib:file:'+a);await el('.folderPicker label').first().tap();await el('.folderFresh summary').tap();await el('#folderName').fill('自然');await tap('lib:fileSave:'+a);
   await p.waitForFunction(()=>!document.querySelector('dialog[open]'));
   assert.equal(Object.keys((await book()).settings.libraryFolders).length,2,'the same name uses the same folder');
-  await tap('lib:open:'+g);await tap('lib:edit');await shot('08-settings');await el('#libName').fill('單字表 <b>');await tap('lib:rename:'+g);
+  await tap('lib:open:'+g);await tap('lib:edit:'+g);await shot('08-settings');await el('#libName').fill('單字表 <b>');await tap('lib:rename:'+g);
   assert.match(await el('.orgError').innerText(),/已經有/);
   await el('#libName').fill('自然科');await tap('lib:left:'+g);await p.waitForFunction(()=>document.querySelector('.orgForm .fine')?.textContent.includes('第 1 個'));
   assert.equal(await el('#libName').inputValue(),'自然科');await tap('lib:rename:'+g);
@@ -71,10 +71,10 @@ run({'數學':1},async({p,el,button,tap,book,day,shot})=>{
   console.log('PASS folders: create, fill, add inside, editor, draft, move, rename and order');
 
   const before=await book();
-  await tap('lib:open:'+f);await tap('lib:edit');await tap('lib:drop:'+f);await shot('10-drop');
+  await tap('lib:open:'+f);await tap('lib:edit:'+f);await tap('lib:drop:'+f);await shot('10-drop');
   assert.match(await el('#panel').innerText(),/2 份資料會移回/);
   await tap('dismiss');assert.deepEqual((await book()).settings,before.settings);
-  await tap('lib:edit');await tap('lib:drop:'+f);await tap('lib:dropYes:'+f);await el('.studyFolders').waitFor();
+  await tap('lib:edit:'+f);await tap('lib:drop:'+f);await tap('lib:dropYes:'+f);await el('.studyFolders').waitFor();
   s=await book();assert.equal(Core_count(s),Core_count(before));assert.deepEqual(s.settings.libraryFolders[f],{deleted:true});
   assert.equal(await el('.studyRow').count(),4);
   for(const k of ['qs','history','world','shelf'])assert.deepEqual(s[k],before[k],k);

@@ -77,16 +77,15 @@ const key='1'.repeat(32);
      await screen(320);await screen(390);await snap('02-edit');await click('org:apply');
      await el('dialog[open]').waitFor({state:'hidden'});await click('go:book');
      await el('#orgTag').selectOption('error:正負號');assert.equal(await el('.rows .row').count(),1);
-     await click('org:open:數學');assert.equal(await el('.rows .row').count(),1);await p.waitForFunction(()=>document.querySelector('.row .thumb img')?.naturalWidth===660);await snap('03-classified');
+     await click('org:open:數學');assert.equal(await el('.rows .row').count(),0);await click('org:level:all');assert.equal(await el('.rows .row').count(),1);await p.waitForFunction(()=>document.querySelector('.row .thumb img')?.naturalWidth===660);await snap('03-classified');
      await click('paper');assert.equal(await el('.pickSheet').count(),1);assert.equal(await el('.paperNotice').count(),0);await click('paperBack');
      await click('org:open:');await click('org:multi');await screen(1200);
      await el('[data-multi="1"]').check();await el('[data-multi="2"]').check();await click('org:file:many');
-     assert.equal(await el('#orgWhere').inputValue(),'');
      await el('#org-source').fill('複習卷');await click('org:apply');await el('dialog[open]').waitFor({state:'hidden'});
      await el('#orgTag').selectOption('source:複習卷');assert.equal(await el('.rows .row').count(),2);await p.waitForFunction(()=>document.querySelector('.row .thumb img')?.naturalWidth===660);await snap('04-desktop');
-     await click('org:manage');await click('org:manage:數學');await click('org:rename:數學');
-     await el('#orgName').fill('Math & 數學');await click('org:saveOp');await link('org:archive:數學').waitFor();
-     await click('org:archive:數學');await el('dialog button').filter({hasText:'取消封存'}).waitFor();await click('org:archive:數學');
+     await click('org:manage');await el('dialog [data-a="org:manage:數學"]').click();await click('org:rename:數學');
+     await el('#orgName').fill('Math & 數學');await click('org:saveOp');await p.waitForFunction(()=>document.querySelector('.dialogtop h2')?.textContent==='Math & 數學');
+     await el('.orgMoreWays summary').click();await click('org:archive:數學');await el('dialog button').filter({hasText:'取消封存'}).waitFor();await click('org:archive:數學');
      await el('dialog button').filter({hasText:/^封存$/}).waitFor();await click('dismiss');await p.reload();await click('go:book');
      const updated=await packed();assert.deepEqual(updated.s.history,before.s.history);assert.deepEqual(updated.photos,before.photos);
      assert.equal(updated.s.settings.subjectMap['數學'],'Math & 數學');
@@ -97,7 +96,7 @@ const key='1'.repeat(32);
      assert.match(await el('main').innerText(),/Math & 數學/);
      // The folder shows a future math photo. An early correct self-check
      // leaves today's due language question and the spaced record intact.
-     await click('go:book');if(!await link('org:open:數學').count())await click('org:fold');await click('org:open:數學');
+     await click('go:book');if(!await link('org:open:數學').count())await click('org:fold');await click('org:open:數學');await click('org:level:all');
      assert.equal(await el('.rows .row').count(),1);await click('detail:1');
      await click('reveal');await click('rate:0');await link('undo').waitFor();
      const practiced=(await packed()).s;
@@ -143,7 +142,7 @@ const key='1'.repeat(32);
      const out=await packed();assert.equal(out.s.qs.length,4);assert.equal(out.s.qs[1].folder,saved.qs[0].folder);assert.equal(out.s.qs[2].sub,'待分類');
      assert.equal(out.s.settings.subjectMap[out.s.qs[3].sub],'Français');assert.equal(out.s.shelf.rules.length,1);
     if(!await link('org:templates').count())await click('org:fold');
-     await click('org:templates');await el('#orgSet').selectOption('日本');await click('org:saveOp');await link('org:manage:'+saved.qs[0].sub).waitFor();await click('dismiss');
+     await click('org:templates');await el('#orgSet').selectOption('日本');await click('org:saveOp');await el('dialog[open]').waitFor({state:'hidden'});await el('.orgTile').filter({hasText:'国語'}).waitFor();
      await screen(320);await screen(390);await snap('07-templates');assert.equal((await state()).qs.length,4);
      console.log('PASS first custom subject, nested folders, manual photo, simulated AI batch, uncertain inbox, suggested French subject, templates');
     }

@@ -3,9 +3,9 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {chromium,webkit}=require('playwright'),output=process.argv[2],root=path.resolve(__dirname,'..');
 const site='http://127.0.0.1:8791/',day='2026-12-30';
-module.exports=async function run(counts,test){
+module.exports=async function run(counts,test,more={}){
   const browser=process.env.WEBKIT==='1'?null:await chromium.launch({channel:'chrome',headless:true});
-  const options={isMobile:true,hasTouch:true,serviceWorkers:'block',deviceScaleFactor:2,viewport:{width:390,height:844},reducedMotion:'reduce'};
+  const options={isMobile:true,hasTouch:true,serviceWorkers:'block',deviceScaleFactor:2,viewport:{width:390,height:844},reducedMotion:'reduce',...more};
   const c=browser?await browser.newContext(options):await webkit.launchPersistentContext('',{...options,headless:true});
   const errors=[];
   await c.route(/^https?:/,r=>{
@@ -38,10 +38,10 @@ module.exports=async function run(counts,test){
       }
       await Vault.commit(s);
     },{day,counts});
-    await p.reload();await enter();
+    await p.reload();if(more.isMobile!==false)await enter();
     await test({p,el,tap,button,shot,enter,book,day});
     assert.deepEqual(errors,[]);
-    console.log(browser?'Chrome mobile OK':'WebKit mobile OK');
+    console.log((browser?'Chrome ':'WebKit ')+(more.isMobile===false?'computer':'mobile')+' OK');
   }catch(e){
     console.error(errors,(await el('main').innerText({timeout:600}).catch(()=>'' )).slice(0,420));
     await shot('failure').catch(()=>{});throw e;

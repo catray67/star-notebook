@@ -55,12 +55,22 @@ function createWorksheet({btn,esc,rich,math,chip,name,starMark,md,render,showIma
     }
     return a;
   };
-  let range='all',starred=false;
+  let range='all';
+  // More than one mark adds up: a question with any of them is listed.
+  const marks=new Set(),kinds=[
+    ['new','沒有做過的題目',(q,row)=>!row],
+    ['wrong','做過但錯過的題目',(q,row)=>!!row?.wrong],
+    ['star','星號標記',q=>!!q.star]];
+  function marked(list){
+    if(!marks.size)return list;
+    const stats=Core.practiceStats(get());
+    return list.filter(q=>kinds.some(([k,,fits])=>marks.has(k)&&fits(q,stats.get(q.id))));
+  }
   const temporary=new Set(),expanded=new Set();
   const scoped=()=>range!=='all';
   function eligible(){
     const match=scoped()?Chapters.matchScope(range==='custom'?temporary:null):null;
-    return pool.filter(q=>chosen.has(q.sub)&&(!starred||q.star)&&(mode==='pick'||q.track!=='retired')&&(!match||match(q)));
+    return marked(pool.filter(q=>chosen.has(q.sub)&&(mode==='pick'||q.track!=='retired')&&(!match||match(q))));
   }
   // Only questions that can be seen stay ticked, so the count, the list and the print agree.
   function prune(){
@@ -80,7 +90,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,starMark,md,render,showIma
         ${option('all','不限章節')}${option('exam','段考範圍')}${option('custom','自選章節')}
       </div>
       ${range==='all'?'':`<p class="scopeNote">${range==='exam'?(byHand?'只列出':'只抽')+'已存的章節。可到「我的」→「練習設定」調整。':byHand?'點科目勾選章節，符合的題目會列在下面。':'點科目選章節，只用於這份試卷。'}</p>
-        ${Chapters.ranges(pool.filter(q=>!starred||q.star),chosen,range,range==='custom'?temporary:null,expanded,byHand)}`}
+        ${Chapters.ranges(marked(pool),chosen,range,range==='custom'?temporary:null,expanded,byHand)}`}
     </div>`;
   }
   function refreshScope(){
@@ -115,7 +125,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,starMark,md,render,showIma
     resize?.disconnect();resize=null;
     screen='choose';active='';ticket=null;
     order=[];pool=[];selected.clear();chosen.clear();
-    range='all';starred=false;temporary.clear();expanded.clear();
+    range='all';marks.clear();temporary.clear();expanded.clear();
   }
   const row=q=>{
     const stem=q.doc?.stem||q.doc?.passage;
@@ -191,15 +201,21 @@ function createWorksheet({btn,esc,rich,math,chip,name,starMark,md,render,showIma
   function picks(list){
     if(!chosen.size)return '';
     if(!list.length)return `<p class="paperNotice" role="status">${range==='custom'&&!temporary.size?'先點科目勾選章節，題目就會列在這裡。':
-      starred?'這個範圍沒有標星號的題目。':'這個範圍沒有可以勾選的題目。'}</p>`;
+      marks.size?'這個範圍沒有符合標記的題目。':'這個範圍沒有可以勾選的題目。'}</p>`;
     return `<div class="sectionline pickHeading"><h2>勾選題目 <small>共 ${list.length} 題</small></h2>${btn('paperAll',selected.size===list.length?'取消全選':'全部勾選','link')}</div>
         <div class="paperList">${list.slice(0,limit).map(row).join('')}</div>
         ${limit<list.length?btn('paperMore','顯示更多','centered soft'):''}`;
   }
+  function markOptions(s){
+    const stats=Core.practiceStats(s),open=pool.filter(q=>chosen.has(q.sub)&&(mode==='pick'||q.track!=='retired'));
+    return `<fieldset class="paperMarks"><legend>題目標記 <small>可複選</small></legend>${kinds.map(([k,label,fits])=>
+      `<label><input type="checkbox" data-mark="${k}" ${marks.has(k)?'checked':''}><span>${label}</span><small>${open.filter(q=>fits(q,stats.get(q.id))).length} 題</small></label>`).join('')}
+      <p>${marks.size>1?'有其中一種標記就會列入。':'都不勾，就是不限。'}</p></fieldset>`;
+  }
   function choice(s){
     if(inRecords())return screen==='grade'&&s.papers?.[active]?grading(s,s.papers[active]):library(s);
     const picking=mode==='pick';
-    const list=eligible(),stars=pool.filter(q=>q.star&&chosen.has(q.sub)&&(picking||q.track!=='retired')).length;
+    const list=eligible();
     const manual=btn('paperMode:pick','自己勾選','','','aria-pressed="'+picking+'"');
     const random=btn('paperMode:mix','隨機抽題','','','aria-pressed="'+!picking+'"');
     const header=`<div class="paperHead">${btn('paperBack','錯題本','link','back')}<span>A4 直式雙欄</span></div>
@@ -211,7 +227,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,starMark,md,render,showIma
         <div class="sectionline"><h2>科目 <small>可混合</small></h2>${btn('paperSubjects',chosen.size===subjects.length?'清除科目':'全選科目','link')}</div>
         <div class="subjectChecks">${subjects.map(k=>`<button type="button" data-a="paperSubject:${k}" aria-pressed="${chosen.has(k)}">${chosen.has(k)?icon('check',16):''}${esc(names[k]||k)}</button>`).join('')}</div>
         ${rangeOptions()}
-        <label class="keyCheck"><input id="paperStar" type="checkbox" ${starred?'checked':''}><span>只選星號題<small>${stars?'這些科目標了 '+stars+' 題':'存題時或題目頁按 ☆ 就能標記'}</small></span></label>
+        ${markOptions(s)}
         ${picking?'':`<label class="paperCount">想抽幾題？ <input type="number" inputmode="numeric" id="paperCount" min="1" step="1" value="${amount}" aria-describedby="drawNote"> 題</label>
           <div class="paperTabs drawMode" role="group" aria-label="各科題數">
             ${btn('paperRatio:ratio','依錯題比例','','','aria-pressed="'+!equal+'"')}
@@ -222,7 +238,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,starMark,md,render,showIma
         ${layoutOptions()}
         <label class="keyCheck"><input id="paperKey" type="checkbox" ${answers?'checked':''}><span>另附答案頁<small>答案和解析從新的一頁開始</small></span></label>
       </section>
-      ${!chosen.size?'<p class="paperNotice">先選一個或多個科目。</p>':!picking&&!list.length&&!scoped()?`<p class="paperNotice">${starred?'這些科目沒有可抽的星號題。':'這些科目沒有可抽的題目，可以改用「自己勾選」。'}</p>`:''}
+      ${!chosen.size?'<p class="paperNotice">先選一個或多個科目。</p>':!picking&&!list.length&&!scoped()?`<p class="paperNotice">${marks.size?'這些科目沒有符合標記的題目。':'這些科目沒有可抽的題目，可以改用「自己勾選」。'}</p>`:''}
       ${picking?`<div id="paperPicks">${picks(list)}</div>`:''}
       ${skipped?`<p class="paperNotice">另有 ${skipped} 題還在等解析或確認，暫不列入。</p>`:''}
       <div class="paperFoot"><span role="status"></span>${btn('paperProof','預覽試卷','primary','eye')}</div>`;
@@ -262,9 +278,11 @@ function createWorksheet({btn,esc,rich,math,chip,name,starMark,md,render,showIma
       const host=document.getElementById('paperPicks');
       if(host){prune();host.innerHTML=picks(eligible());showImages(host);}
     }
-    if(el.id==='paperStar'){
-      starred=el.checked;rememberOpen();prune();render('worksheet',true);
-      document.getElementById('paperStar')?.focus({preventScroll:true});return;
+    if(el.dataset.mark){
+      const k=el.dataset.mark;
+      if(el.checked)marks.add(k);else marks.delete(k);
+      rememberOpen();prune();render('worksheet',true);
+      document.querySelector('[data-mark="'+k+'"]')?.focus({preventScroll:true});return;
     }
     if(el.dataset.pickId){
       const id=Number(el.dataset.pickId);

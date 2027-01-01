@@ -55,11 +55,11 @@ require('./paper-browser.cjs')({數學:6,英文:3},async({p,el,tap,button,shot,b
   // 2. Print only starred questions, by hand and at random.
   await tap('go:book');await tap('paper');
   assert.equal(await el('.paperRange').count(),0,'no chapters without the trial');
-  await el('#paperStar').check();assert.deepEqual(await ids(),[5,2]);
+  await el('[data-mark=star]').check();assert.deepEqual(await ids(),[5,2]);
   await tap('paperAll');assert.equal(await foot(),'已選 2 題');
-  await el('#paperStar').uncheck();assert.equal((await ids()).length,9);assert.equal(await foot(),'已選 2 題');
+  await el('[data-mark=star]').uncheck();assert.equal((await ids()).length,9);assert.equal(await foot(),'已選 2 題');
   await el('[data-pick-id="1"]').check();assert.equal(await foot(),'已選 3 題');
-  await el('#paperStar').check();assert.equal(await foot(),'已選 2 題');
+  await el('[data-mark=star]').check();assert.equal(await foot(),'已選 2 題');
   assert.match(await el('#toast, .toast').first().innerText(),/1 題不在範圍內/);
   await shot('3-star-only');
   await tap('paperMode:mix');assert.equal(await el('#availableCount').innerText(),'1','a retired question is never drawn');
@@ -97,7 +97,7 @@ require('./paper-browser.cjs')({數學:6,英文:3},async({p,el,tap,button,shot,b
   await el('[data-pick-id="4"]').check();await box(codes[0]).check();assert.equal((await ids()).length,6);
   await el('[data-pick-id="1"]').check();assert.equal(await foot(),'已選 2 題');
   await box(codes[1]).uncheck();assert.deepEqual(await ids(),[5,3,1]);assert.equal(await foot(),'已選 1 題');
-  await el('#paperStar').check();assert.deepEqual(await ids(),[5]);
+  await el('[data-mark=star]').check();assert.deepEqual(await ids(),[5]);
   assert.ok(await el('.scopeGroup[data-scope-sub="數學"]').evaluate(d=>d.open));
   await el('[data-pick-id="5"]').check();await fit('chapters by hand');await shot('5-custom-range');
   await tap('paperProof');await el('.paperStack[aria-busy="false"]').waitFor();

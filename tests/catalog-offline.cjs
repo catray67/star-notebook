@@ -54,7 +54,7 @@ const server=http.createServer((req,res)=>{
   }
   if(await p.locator('#bookFolders[hidden]').count())await click('org:fold');
   await click('org:create:');await p.locator('#orgName').fill('Offline');await click('org:saveOp');
-  await p.locator('[data-a^="org:rename:"]').waitFor();await click('dismiss');
+  await p.locator('dialog[open]').waitFor({state:'hidden'});
   await p.reload({waitUntil:'domcontentloaded'});await click('go:book');
   if(await p.locator('#bookFolders[hidden]').count())await click('org:fold');
   await p.locator('.orgTile').filter({hasText:'Offline'}).waitFor();

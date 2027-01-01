@@ -59,6 +59,14 @@ const Merge=(()=>{
     }
     return out;
   }
+  function mergeTree(b={},m={},t={}){
+    const out={};
+    for(const id of new Set([...Object.keys(m),...Object.keys(t)])){
+      const up=three(b,m,t,id);
+      if(up)out[id]=up;
+    }
+    return out;
+  }
   // Photo references have their own IDs. A confirmed deletion has no photo or text payload.
   function mergeMaterials(b={},m={},t={}){
     const out={};
@@ -288,6 +296,8 @@ const Merge=(()=>{
     }
     const folders=[b?.settings,m.settings,t.settings].map(x=>x?.libraryFolders);
     if(folders.some(Boolean))settings.libraryFolders=mergeFolders(...folders);
+    const trees=[b?.settings,m.settings,t.settings].map(x=>x?.libraryTree);
+    if(trees.some(Boolean))settings.libraryTree=mergeTree(...trees);
     const prepare=(head,rows)=>{
       if(!head.world||head.world.bay)return head.world;
       const snapshot={world:C.copy(head.world),qs:[...rows.values()],history:head.history};
