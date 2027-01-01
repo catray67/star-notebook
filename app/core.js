@@ -200,6 +200,7 @@ const Core = (() => {
       if(q.track==='done')q.track='wait';
       q.due=plus(q.last||q.created,ladder({...q,...fields})[0]);
     }
+    if(q.text!==fields.text)delete q.confirmed;
     Object.assign(q,fields);
     q.issue=hasAnswer(q)?'':q.doc?.ai?'AI 解題中':'缺少答案';
     // A missing replacement answer must not erase a previous graduation.
@@ -212,7 +213,15 @@ const Core = (() => {
   function answered(s,id,day,text,sure) {
     const q=byId(s,id);
     if(!q||q.issue!=='AI 解題中')return;
-    q.text=text;q.issue=sure?'':'答案要確認';
+    q.text=text;q.issue=sure?'':'答案要確認';delete q.confirmed;
+    refresh(s,day);
+  }
+  // The student compared an uncertain answer with the book or a teacher. It counts
+  // like a checked one, and keeps a mark because no AI stands behind it.
+  function confirmAnswer(s,id,day) {
+    const q=byId(s,id);
+    if(!q||q.issue!=='答案要確認')return;
+    q.issue='';q.confirmed=true;s.undo=null;
     refresh(s,day);
   }
   // Take away the photo of the whole page and keep the question. One page can hold several questions.
@@ -577,6 +586,6 @@ const Core = (() => {
   // A row without any printed number still needs a name on the page.
   const numbered=no=>/^無題號/.test(no)?no:'第 '+no+' 題';
   return {numbered,assisted,resetAttempt,resumeAttempt,papers,practiceStats,materials,dueMaterials,readMaterial,binder,explanation,explained,catalog,subjects,rules,reasons,usual,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,setExamFilter,inScope,examTime,isRest,
-    ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,status,fill,refresh,save,answered,remove,removeMany,dropPage,plan,start,flag,early,mark,undo};
+    ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,status,fill,refresh,save,answered,confirmAnswer,remove,removeMany,dropPage,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;

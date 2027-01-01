@@ -232,15 +232,17 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
     const manual=done&&x.text!==undefined,held=done&&x.holdAnswer;
     const checked=done&&result.sure&&!held&&!manual&&(!AI.isChoice(x.doc)||choiceKeys(x.doc,result.answer).length>0);
     const answer=manual?x.text:result?.answer;
+    // Without an agreed answer the student decides: it is right, or look at it later.
+    const unsure=done&&!manual&&!result.sure,mine=unsure&&!!x.confirmed;
     const detail=ScanSolution.parts(x);
     const supplement=detail.note?`<div class="myScanNote typed"><h3>我的補充：</h3>${rich(detail.note)}</div>`:'';
-    const keys=checked||manual?choiceKeys(x.doc,answer):[];
+    const keys=checked||manual||mine?choiceKeys(x.doc,answer):[];
     const options=slot.parentElement.querySelectorAll('.options>.option');
     options.forEach((el,n)=>{
       el.classList.toggle('scanCorrect',checked&&keys.includes(n));
-      el.classList.toggle('scanMine',manual&&keys.includes(n));
+      el.classList.toggle('scanMine',(manual||mine)&&keys.includes(n));
     });
-    slot.className='scanAnswer '+(manual?'answerMine':job?.error||done&&!checked?'answerAlert':checked?'answerReady':'answerWaiting');
+    slot.className='scanAnswer '+(manual||mine?'answerMine':job?.error||done&&!checked?'answerAlert':checked?'answerReady':'answerWaiting');
     if(duplicates.needsReview(x)){
       slot.className='scanAnswer answerAlert';
       slot.innerHTML=`<div class="ansHeading">${icon('bulb',18)}請先核對題目和附圖</div>
@@ -261,25 +263,34 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
     }
     const told=x.doc.told||'';
     const different=conflicts(x.doc,result.answer);
-    const note=held?'已標記為有疑問。存入後會先放到「待修理」，不排入練習。':
+    const note=held&&!unsure?'已標記為有疑問。存入後會先放到「待修理」，不排入練習。':
       different?'原卷訂正為 '+told+'，與 AI 答案不同。請對照原圖。':
       result.problem||'答案還無法確認，請檢查題目和附圖。';
-    const title=!done?'AI 初步答案':manual?'答案':checked?'AI 答案':'AI 參考答案';
-    const status=!done?'核對中':manual?'你修改的答案':checked?'已核對':'待確認';
+    const title=!done?'AI 初步答案':manual||mine?'答案':checked?'AI 答案':'AI 參考答案';
+    const status=!done?'核對中':manual?'你修改的答案':checked?'已核對':mine?'你已確認':held?'晚點確認':'待確認';
     const body=done?detail.body:result.explanation;
     const group=AI.partNumbers(x.doc).length>0,wide=group||answer?.length>12;
     const value=answer||'不確定';
     const shown=group?value.split(/　(?=（)/u).map(s=>`<span>${math(s)}</span>`).join('　'):math(value);
     slot.innerHTML=`<div class="ansHeading">${icon(manual?'edit':'spark',18)}<span>${title}${wide?'':` <strong>${shown}</strong>`}</span>
       <small>${status}</small>${wide?`<strong class="wideAnswer">${shown}</strong>`:''}</div>
-      ${done&&!checked&&(!manual||held)?`<p class="ansNote">${esc(note)}</p>`:''}
+      ${done&&!checked&&!mine&&(!manual||held)?`<p class="ansNote">${esc(note)}</p>`:''}
       <div class="ansBody typed"><h3>解析</h3>${rich(body)||'<p>這一題沒有提供解析。</p>'}
         ${supplement}</div>
+      ${unsure?verdict(i,AI.usable(x.doc,answer),mine,held):''}
       ${done?`<div class="scanEdits">
         ${btn('scanNote:'+i,detail.note?'修改我的補充':'加上我的補充','soft',detail.note?'edit':'add')}
         ${btn('editScanSolution:'+i,'修改答案與解析','soft','edit')}
       </div>`:''}
-      ${done&&(result.sure||manual||held)?`<div class="ansFoot">${btn('holdAnswer:'+i,held?'取消標記':'答案有疑問','link',held?'undo':'flag',`aria-pressed="${!!held}"`)}</div>`:''}`;
+      ${done&&(result.sure||manual)?`<div class="ansFoot">${btn('holdAnswer:'+i,held?'取消標記':'答案有疑問','link',held?'undo':'flag',`aria-pressed="${!!held}"`)}</div>`:''}`;
+  }
+  function verdict(i,usable,mine,held){
+    const pick=(a,label,on,symbol)=>btn(a+':'+i,label,on?'picked':'',symbol,`aria-pressed="${!!on}"`);
+    const hint=mine?'存題後會排進練習。':held?'存題後會放在「待修理」。打開那一題，就能按「確認無誤」。':
+      usable?'對照課本或問老師後再選。還沒選也能先存題，會放在「待修理」。':
+      'AI 沒有寫出能用的答案。請按「修改答案與解析」填上，或先存題，晚點再處理。';
+    return `<div class="verdict"><div role="group" aria-label="這題的答案">
+      ${usable?pick('confirmAnswer','確認無誤',mine,'check'):''}${pick('laterAnswer','晚點確認',held,'clock')}</div><p>${hint}</p></div>`;
   }
   const {choiceKeys,conflicts}=AI;
   function duplicateNotice(x,i,match){

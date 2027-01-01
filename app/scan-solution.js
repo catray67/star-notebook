@@ -150,6 +150,12 @@ const ScanSolution=(()=>{
         if(action==='dismiss'){panel.close();return;}
         if(action==='saveScanSolution'){
           await update();if(save.disabled)return;
+          // A rewritten answer settles the question that was waiting for the student.
+          if(x.text!==undefined){
+            delete x.confirmed;
+            if(!raw.sure&&before.answer===raw.answer)delete x.holdAnswer;
+            await keepScan();
+          }
           accepted=true;panel.close();previewSlot(x);return;
         }
         if(action==='resetScanAnswer')find('.answerFields').innerHTML=inputs(originals);

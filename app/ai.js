@@ -566,6 +566,8 @@ ${format}`;
     const values=byPart(answer,fields.map(p=>p.id));
     return !!values&&fields.every(({doc},i)=>!isChoice(doc)||choiceKeys(doc,values[i]).length);
   }
+  // An answer a student can practise against: filled in, and it fits the question.
+  const usable=(q,answer)=>!!answer?.trim()&&answer.trim()!=='不確定'&&validGroupAnswer(q,answer)&&(!isChoice(q)||choiceKeys(q,answer).length>0);
   // Reject unambiguous contradictions even if a response claims "same".
   // Compare decimals as strings so large integers do not lose precision.
   // Unit conversions and equivalent expressions remain a semantic check.
@@ -744,5 +746,5 @@ ${set.map((v,i)=>'第 '+(i+1)+' 題\n'+plain(v)).join('\n\n---\n\n')}`}]});
     if(!conf?.cloud||!member()||!job?.trial)throw problem('請先登入。','stop');
     return ask({...job,role:'check',name:'chapter',effort:'medium',trial:{...job.trial,confirmed:true}});
   }
-  return {classify,lesson,load,ready,member:()=>!!conf?.cloud,resume:()=>{empty='';},setKey,setCap,forget,paused,readPage,readAgain,leans,alike,joinDocs,oneQuestion,unnumbered,overLimit,solve,isChoice,choiceKeys,sameChoice,conflicts,models,partNumbers,groupFields,byPart,validGroupAnswer};
+  return {classify,lesson,load,ready,member:()=>!!conf?.cloud,resume:()=>{empty='';},setKey,setCap,forget,paused,readPage,readAgain,leans,alike,joinDocs,oneQuestion,unnumbered,overLimit,solve,isChoice,choiceKeys,sameChoice,conflicts,models,partNumbers,groupFields,byPart,validGroupAnswer,usable};
 })();

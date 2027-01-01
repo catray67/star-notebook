@@ -343,6 +343,13 @@
 }
 .scanEdits svg{width:16px}
 .scanEdits+.ansFoot{margin-top:4px}
+/* The AI could not settle the answer, so the student does, now or later. */
+.verdict{margin-top:13px;border-top:1px solid var(--answerLine,var(--line));padding-top:13px}
+.verdict>div{display:flex;flex-wrap:wrap;gap:8px}
+.verdict button{flex:1 1 130px;min-height:50px;font-size:17px;font-weight:700;padding:8px 10px}
+.verdict p{font-size:15px;line-height:1.6;margin-top:7px;color:var(--answerInk,var(--muted))}
+.scanAnswer .verdict button{color:var(--answerInk);background:white;border:1.5px solid var(--answerInk);scroll-margin-bottom:165px}
+.scanAnswer .verdict button.picked{color:white;background:var(--answerInk)}
 /* Only the center scrolls. The save and cancel controls stay above the
    keyboard, using the same visual viewport as sign-in and report forms. */
 #panel.scanEditor[open]{
