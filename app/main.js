@@ -874,7 +874,7 @@
       <textarea id="scanInstruction" maxlength="300" rows="2" aria-describedby="scanScope scopeLimit" aria-invalid="${AI.overLimit(scan.instruction)}" placeholder="例如：只收第 10 題">${esc(scan.instruction||'')}</textarea>
       <p id="scanScope">先看說明，再看紅圈或點選的題號。每張最多加讀 10 題。請勿填寫個資。</p>
       <p id="scopeLimit" class="fileWarning" role="status" ${AI.overLimit(scan.instruction)?'':'hidden'}>一次最多指定 10 題，請分次讀題。這次還沒送出，不會扣額度。</p></div>`;
-  const org=createOrganizer({book:()=>s,draft:()=>draft,scan:()=>scan,esc,btn,panel,popup,change,render,day:()=>day,bookName,subjectName,image,showImages,remember,keepScan,msg,current:()=>page,reset:()=>{subject='';batch=0;filter='全部';}});
+  const org=createOrganizer({book:()=>s,draft:()=>draft,scan:()=>scan,esc,btn,panel,popup,change,render,day:()=>day,bookName,subjectName,image,showImages,remember,keepScan,msg,current:()=>page,shown:()=>listed,reset:()=>{subject='';batch=0;filter='全部';}});
   const duplicates=ScanDuplicates.create();
   const scanUI=createScanUI({btn,star,ib,image,esc,typed,math,rich,instructionField,picker:org.picker,duplicates,partsOf:x=>x.amended||x.text!==undefined||x.explanation!==undefined?0:joined.get(x)?.length||0});
   // A failed photo stays in the existing draft. Device-only explanations are not part of a question or backup.
@@ -1605,6 +1605,8 @@
   const worksheet=createWorksheet({btn,esc,rich,math,chip,name,starMark,md,render,showImages,typed,pictures,solution,
     get:()=>s,today,change,msg});
   const bookStatus=q=>q.issue==='AI 解題中'?'解題中':C.status(q);
+  // Every question that matches, also those behind 顯示更多.
+  let listed=[];
   function bookResults(){
     const scope=s.qs.filter(org.search(bookQuery)),chapterBar=Chapters.bar(scope);
     const pool=chapterBar?Chapters.filtered(scope):scope;
@@ -1620,11 +1622,12 @@
     const options=['全部',starred,'還沒做過','做錯過','待修理','正在練','排隊','解題中','已練會','會考倉庫','不再出題']
       .filter(k=>counts.has(k)||k===filter);
     const list=pool.filter(q=>inStatus(q,stats)).reverse(),limited=bookLimited()||pool!==scope;
-    const empty=limited&&!list.length;
-    return chapterBar+`<div class="filter" role="group" aria-label="依進度篩選">${options.map(x=>btn('filter:'+x,x+' '+(counts.get(x)||0),
+    const empty=limited&&!list.length,plain=!bookQuery.trim()&&filter==='全部'&&pool===scope;
+    listed=list.map(q=>q.id);
+    return chapterBar+org.levels(bookQuery)+`<div class="filter" role="group" aria-label="依進度篩選">${options.map(x=>btn('filter:'+x,x+' '+(counts.get(x)||0),
         filter===x?'chosen':'','','aria-pressed="'+(filter===x)+'"')).join('')}</div>
-      ${limited?`<div class="searchCount"><span role="status">符合 ${list.length} 題</span>${btn('clearBook','清除篩選','link','close')}</div>`:''}
-      ${empty?`<div class="card blank noMatches">${icon('search',30)}<h2>沒有符合的題目</h2><p>換個關鍵字，或清除篩選再找一次。</p></div>`:rows(list.slice(0,batch+20),stats)}
+      ${limited&&!(plain&&org.only())?`<div class="searchCount"><span role="status">符合 ${list.length} 題</span>${btn('clearBook','清除篩選','link','close')}</div>`:''}
+      ${empty?plain&&org.blank()||`<div class="card blank noMatches">${icon('search',30)}<h2>沒有符合的題目</h2><p>換個關鍵字，或清除篩選再找一次。</p></div>`:rows(list.slice(0,batch+20),stats)}
       ${list.length>batch+20?btn('more','顯示更多','soft centered'):''}`;
   }
   const practiceFilter=row=>!row?'還沒做過':row.wrong?'做錯過':'';
@@ -1813,7 +1816,7 @@
       due:m.on?m.date:'',interval:m.interval,step:m.on&&m.interval===old?.interval?old.step:0,last:old?.last||''};
     await change(t=>{
       // A draft from before the folders existed has no choice in it.
-      const at=m.folder===undefined?C.binder.place(t,old):m.folder==='+'?C.binder.ensure(t,m.folderName):m.folder;
+      const at=m.folder===undefined?C.binder.place(t,old):m.folder==='+'?C.binder.ensure(t,m.folderName||''):m.folder;
       if(old){n.folder=old.folder;n.rank=old.rank;}
       C.binder.put(t,n,at);
       (t.materials||={})[id]=n;
@@ -2573,7 +2576,7 @@
       case 'filter':org.unselect();filter=x;batch=0;updateResults(true);break;
       case 'more':batch+=20;updateResults();break;
       case 'building':cityPage+=Number(x);render('city');break;
-      case 'detail':backPage=page;activeId=Number(x);picked=[];render('detail');break;
+      case 'detail':if(org.tap(Number(x)))break;backPage=page;activeId=Number(x);picked=[];render('detail');break;
       case 'star':case 'starItem':{
         const item=a==='starItem'?scan.items?.[x]:C.byId(s,activeId);if(!item)break;
         const on=!item.star;
@@ -2939,6 +2942,8 @@
           next.materials=s.materials||{};
           if(s.settings.libraryFolders)next.settings.libraryFolders=C.copy(s.settings.libraryFolders);
           else delete next.settings.libraryFolders;
+          if(s.settings.libraryTree)next.settings.libraryTree=C.copy(s.settings.libraryTree);
+          else delete next.settings.libraryTree;
           for(const n of C.materials(s))for(const id of n.imgs){
             if(source.images.has(id))throw Error('照片編號重複，原本的資料已保留。');
             const pic=await Vault.photo(id);
@@ -3010,9 +3015,11 @@
       if(el.dataset.chapter)return safe(()=>Chapters.change(el));
       if(el.id==='pages')safe(()=>takePages([...el.files],el.dataset.replace,el.hasAttribute('capture')));
       if(el.id==='orgTag'||el.dataset.multi)org.toggle(el);
+      if(el.dataset.libPick)study.count();
       if(el.id==='files')safe(()=>receive([...el.files],side,replaceAt,el.hasAttribute('capture')));
       if(el.id==='restoreFile')safe(()=>restore(el.files[0]));
     };
+    FolderDrag.listen((id,to)=>{if(!panel.open)safe(()=>page==='book'?org.drop(Number(id),to):page==='library'?study.drop(id,to):null);});
     document.addEventListener('dragover',e=>{
       e.preventDefault();
       const box=e.target.closest('.drop');

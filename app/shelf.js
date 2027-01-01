@@ -19,7 +19,10 @@ const Shelf=(()=>{
   const fail=msg=>{throw Error(msg);};
   const own=(obj,k)=>Object.hasOwn(obj,k);
   const empty=()=>({nodes:[],rules:[]});
-  const find=(s,key)=>s.shelf?.nodes.find(n=>n.id===key);
+  // A deleted subject keeps its row: an older version takes it for a merged folder, this one for a missing folder.
+  const gone=n=>!!n.gone&&n.into!==undefined;
+  const find=(s,key)=>s.shelf?.nodes.find(n=>n.id===key&&!gone(n));
+  const put=(s,n)=>{const i=s.shelf.nodes.findIndex(x=>x.id===n.id);if(i<0)s.shelf.nodes.push(n);else s.shelf.nodes[i]=n;};
   const direct=(s,up='')=>(s.shelf?.nodes||[]).filter(n=>!n.into&&n.up===up).sort((a,b)=>a.rank-b.rank||a.id.localeCompare(b.id));
   function resolve(s,k){
     const seen=new Set();
@@ -48,6 +51,8 @@ const Shelf=(()=>{
     for(const n of direct(s,up))if(show||!n.archived){result.push(n);walk(s,show,n.id,result);}
     return result;
   };
+  // Every folder below this one, also the archived ones.
+  const inside=(s,k)=>walk(s,true,k);
   const byName=(s,up,name,except)=>direct(s,up).find(n=>n.id!==except&&norm(n.name)===norm(name));
   function nameOK(s,up,name,except){
     const t=tidy(name);
@@ -63,7 +68,7 @@ const Shelf=(()=>{
     const title=nameOK(s,up,name);
     // The nine usual subjects keep their own key however they are made. The shared bank and older devices know that key.
     const n={id:forced||(!up&&legacy.includes(title)&&!find(s,title)?title:id()),name:title,up,rank:(direct(s,up).at(-1)?.rank||0)+1};
-    list.push(n);return n.id;
+    put(s,n);return n.id;
   }
   function addPath(s,up,parts){
     for(const name of parts){
@@ -87,11 +92,11 @@ const Shelf=(()=>{
   }
   function refresh(s){
     if(!s.shelf)return;
-    const st=s.settings,old=st.subjectMap,seen=new Set(s.qs.map(q=>q.sub));
+    const st=s.settings,old=st.subjectMap,seen=new Set(s.qs.map(q=>location(s,q)));
     for(const k of legacy)if(seen.has(k)&&!find(s,k)){
       const existing=byName(s,'',k);
-      if(existing)s.shelf.nodes.push({id:k,name:k,rank:0,up:'',into:existing.id});
-      else s.shelf.nodes.push({id:k,name:k,rank:direct(s).length+1,up:''});
+      if(existing)put(s,{id:k,name:k,rank:0,up:'',into:existing.id});
+      else put(s,{id:k,name:k,rank:(direct(s).at(-1)?.rank||0)+1,up:''});
     }
     for(const q of s.qs){
       const dest=location(s,q),sub=root(s,dest);
@@ -106,6 +111,7 @@ const Shelf=(()=>{
       const prior=new Set(prev.map(k=>root(s,k)));
       const selected=all.filter(k=>prior.has(k)||(!st.exam.start&&(!old||!own(old,k))));
       if(selected.length||!st.exam.start)st.exam.subs=selected;
+      else if(prev.some(k=>!legacy.includes(k)&&k!==inbox&&!find(s,k)))st.exam.subs=[inbox];
       if(st.weights)for(const k of all)st.weights[k]??=1;
     }
   }
@@ -126,6 +132,23 @@ const Shelf=(()=>{
     }
     a.into=to;a.up='';
   }
+  // Questions are never deleted with their folder. They go one level up, and to the inbox when it was a subject.
+  function remove(s,k){
+    const n=find(s,k),all=[n,...inside(s,k)],ids=new Set(all.map(x=>x.id));
+    if(n.up){
+      const up=resolve(s,n.up);
+      for(const x of all){x.into=up;x.up='';}
+      return;
+    }
+    const other=direct(s).filter(x=>x!==n).sort((a,b)=>!!a.archived-!!b.archived)[0],exam=s.settings.exam;
+    if(!other)fail('至少要留一個科目。可以直接改名，或先新增另一個科目再刪除。');
+    const moved=s.qs.filter(q=>ids.has(location(s,q)));
+    for(const q of moved){q.folder=inbox;q.sub=inbox;}
+    for(const x of all){x.into=other.id;x.gone=true;}
+    s.shelf.rules=s.shelf.rules.filter(r=>!ids.has(r.at));
+    if(exam.subs.includes(k))exam.subs=[...new Set([...exam.subs.filter(x=>x!==k),...(moved.length?[inbox]:[])])];
+    if(!exam.subs.length&&exam.start)exam.subs=[inbox];
+  }
   function edit(s,k,op,value){
     const n=find(s,k);
     if(!n||n.into)fail('位置已變動，請重新選擇。');
@@ -133,6 +156,7 @@ const Shelf=(()=>{
     if(op==='archive')n.archived=!n.archived;
     if(op==='move')move(s,n,value);
     if(op==='merge')combine(s,k,value);
+    if(op==='remove')remove(s,k);
     if(op==='up'||op==='down'){
       const list=direct(s,n.up),i=list.indexOf(n),j=i+(op==='up'?-1:1);
       if(list[j])[list[i],list[j]]=[list[j],list[i]];
@@ -189,7 +213,7 @@ const Shelf=(()=>{
     if(!Array.isArray(nodes)||nodes.length>500||!Array.isArray(rules)||rules.length>1000)fail('分類資料不完整。');
     const lookup=new Map(nodes.map(n=>[n.id,n]));
     if(lookup.size!==nodes.length||!nodes.every(n=>validKey(n.id)&&n.id!==inbox&&n.name!==inbox&&good(n.name)&&Number.isSafeInteger(n.rank)&&
-      (n.up===''||lookup.has(n.up))&&(n.into===undefined||lookup.has(n.into))&&[true,false,undefined].includes(n.archived)))fail('資料夾有誤。');
+      (n.up===''||lookup.has(n.up))&&(n.into===undefined||lookup.has(n.into))&&[true,undefined].includes(n.gone)&&[true,false,undefined].includes(n.archived)))fail('資料夾有誤。');
     for(const n of nodes){
       const seen=new Set();let p=n;
       while(p){if(seen.has(p))fail('資料夾不可循環。');seen.add(p);p=lookup.get(p.into||p.up);}
@@ -218,10 +242,13 @@ const Shelf=(()=>{
     for(const n of nodes){
       const seen=new Set();let p=n;
       while(p){
-        if(seen.has(p)){p.up='';delete p.into;break;}
+        if(seen.has(p)){p.up='';delete p.into;delete p.gone;break;}
         seen.add(p);p=lookup.get(p.into||p.up);
       }
     }
+    // Another device filed something new below a subject that was deleted here. Bring that subject back.
+    for(const n of nodes)if(n.into===undefined)for(let p=lookup.get(n.up);p;p=lookup.get(p.into||p.up))
+      if(gone(p)){delete p.into;delete p.gone;}
     const by=new Map();
     for(const n of nodes.slice().sort((x,y)=>path(s,x.id).length-path(s,y.id).length||x.id.localeCompare(y.id))){
       if(n.into)continue;
@@ -231,6 +258,6 @@ const Shelf=(()=>{
     }
     return s.shelf;
   }
-  return {legacy,inbox,templates,groups,norm,tidy,good,validKey,empty,find,direct,resolve,path,root,location,label,full,keys,hidden,walk,byName,add,addPath,template,init,refresh,edit,tags,tagsOf,match,learn,classify,validate,merge};
+  return {legacy,inbox,templates,groups,norm,tidy,good,validKey,empty,find,direct,resolve,path,root,location,label,full,keys,hidden,walk,inside,byName,add,addPath,template,init,refresh,edit,tags,tagsOf,match,learn,classify,validate,merge};
 })();
 if(typeof module!=='undefined')module.exports=Shelf;

@@ -237,3 +237,48 @@
 .answerHere .primary:disabled{background:#e5e8f3;color:#5e6782;opacity:1;box-shadow:none}
 .answerHere p{font-size:15px;margin-top:7px}
 .bookQuestion button.option.on:after{content:"";flex:none;width:11px;height:6px;border:solid #5347c6;border-width:0 0 2.5px 2.5px;transform:rotate(-45deg);margin-right:4px}
+
+/* Folders work like a file manager: open, pick, move, and a menu on every folder. */
+.orgTileBox{display:flex;min-width:0;border:1px solid #e5e7f5;border-radius:12px;background:#f6f7fd}
+.orgTileBox:hover{border-color:#a7a4e0}
+.orgTileBox .orgTile{flex:1;min-width:0;border:0;background:none}
+.orgTileBox .orgTileMenu{flex:none;width:44px;min-height:44px;padding:0;color:var(--accent);font-size:20px;border-radius:12px}
+.orgTileMenu:hover{background:#e6e5fb}
+.orgRow{grid-template-rows:none;grid-template-columns:44px minmax(0,1fr);align-items:stretch}
+.orgRow .orgCheck{display:grid;place-items:center;padding:0;cursor:pointer}
+.orgRow .orgCheck input{width:24px;height:24px}
+.orgBatch{display:grid;gap:4px;padding:6px 0 8px}
+.orgBatch>div{display:flex;align-items:center;gap:6px}
+.orgBatch>div:first-child strong{margin-right:auto;font-size:16px}
+.orgBatch .primary{min-width:0;overflow-wrap:anywhere}
+.orgLevels{display:flex;gap:4px;padding:4px;margin:9px 0 0;border-radius:13px;background:#e7e9f4}
+.orgLevels button{flex:1;min-width:0;min-height:44px;padding:6px 8px;font-size:15px;color:var(--muted);background:none;border-radius:10px}
+.orgLevels [aria-pressed=true]{background:#fff;color:var(--accent);box-shadow:var(--shadow)}
+.folderPicker{display:grid;gap:2px;max-height:46dvh;overflow-y:auto;border:1px solid var(--line);border-radius:13px;padding:5px}
+.orgForm .folderPicker label:not(.check):not(.orgLabel){display:flex;align-items:center;gap:10px;min-height:46px;padding:7px 10px 7px calc(10px + var(--depth)*22px);border-radius:9px;cursor:pointer;font-weight:600}
+.folderPicker label:has(:checked){background:#e9e7ff;color:#40369f}
+.folderPicker label:has(:disabled){color:var(--muted);cursor:default;font-weight:500}
+.folderPicker input[type=radio]{flex:none;width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:var(--accent)}
+.folderPicker svg{flex:none}
+.folderPicker span{min-width:0;overflow-wrap:anywhere}
+.folderPicker small{margin-left:8px;white-space:nowrap}
+.folderFresh summary,.orgMoreWays summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--accent);font-weight:650}
+:is(.folderFresh,.orgMoreWays) summary::after{content:"";width:7px;height:7px;margin-left:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+:is(.folderFresh,.orgMoreWays)[open] summary::after{transform:translateY(2px) rotate(225deg)}
+.folderFresh .fine{margin:6px 0 0}
+.studyPicks .check>span:last-child{min-width:0}
+.studyPicks small{display:block}
+label.studyRow{grid-template-columns:auto auto minmax(0,1fr);cursor:pointer}
+label.studyRow>input{width:24px;height:24px;margin:0;accent-color:var(--accent)}
+label.studyRow:has(:checked){background:#ebe9ff;border-color:#746bd0}
+label.studyRow>span:first-of-type{width:66px;height:66px;display:grid;place-items:center;border-radius:14px;overflow:hidden;background:#edf3fc;color:#504fad}
+.studyFolders .orgTrail{margin-bottom:10px}
+.dragRow{display:grid;min-width:0}
+.dragRow,.dragRow *{cursor:pointer}
+.dragging [data-drop]{outline:2px dashed #b6b1ee;outline-offset:-2px}
+.dragging [data-drop].dropHere{outline:3px solid var(--accent);background:#dfdcff}
+@media(max-width:640px){
+  .orgTileBox .orgTileMenu{width:36px}
+  .orgRow{grid-template-columns:38px minmax(0,1fr)}
+  label.studyRow>span:first-of-type{width:52px;height:52px}
+}
