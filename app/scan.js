@@ -305,6 +305,7 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
       <div class="itemhead"><strong class="check">${number}</strong>
         ${btn('zoom:scan'+x.page,origin,'link','zoom',`aria-label="對照${number}的原圖"`)}</div>
       ${duplicateNotice(x,i,match)}
+      ${parts?`<div class="joinedNote"><span>由 ${parts} 題合成一題</span>${btn('splitItem:'+i,`拆開成 ${parts} 題`,'link','undo')}</div>`:''}
       ${x.complete||x.amended||!x.preview?'':`<p class="partialText">${icon('bulb',18)}題目可能沒拍完整。請對照原圖，補好文字或附圖，也可以先略過。</p>`}
       ${typed(x.doc,x.figs.map((_,k)=>'fig'+i+'-'+k))}
       ${x.on?`<div data-scan-answer="${i}" role="status" aria-live="polite" aria-atomic="true"></div>`:''}
@@ -312,7 +313,6 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
         ${btn('fixText:'+i,'改文字','plain','edit')}
         ${btn('addFigure:'+i,x.figs.length?'重新選圖':'加上圖','plain','crop')}
         ${x.figs.length?btn('noFigure:'+i,'拿掉圖','plain','trash'):''}
-        ${parts?btn('splitItem:'+i,`拆開成 ${parts} 題`,'plain','undo'):''}
         ${x.on?btn('toggleItem:'+i,'略過這題','plain'):''}
       </div>
       ${x.on?picker(x,String(i))+`

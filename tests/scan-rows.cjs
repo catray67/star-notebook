@@ -19,7 +19,7 @@ const rows=[
   ['牠很喜歡睡覺。','It likes to ＿＿＿.','']
 ];
 const rowY=i=>300+i*52;
-function draw({rows,rings,H,W,inside}){
+function draw({rows,rings,H,W,inside,apart}){
   const c=document.createElement('canvas');c.width=W;c.height=H;
   const g=c.getContext('2d');g.fillStyle='#e9e7e2';g.fillRect(0,0,W,H);
   const print=(s,x,y,f=24)=>{g.fillStyle='#172034';g.font=f+'px sans-serif';g.fillText(s,x,y);};
@@ -27,6 +27,7 @@ function draw({rows,rings,H,W,inside}){
   rows.forEach(([zh,en],i)=>{const y=300+i*52;g.strokeRect(90,y-26,1400,52);print(zh,104,y+8);print(en.replace(/＿+/g,'________'),760,y+8);});
   g.strokeStyle='#a8242c';g.lineWidth=4;
   for(const i of rings){g.beginPath();g.ellipse(66,300+i*52,13,13,0,0,Math.PI*2);g.stroke();}
+  for(const [x,y,no,s] of apart||[]){print(no,x-14,y+10,28);print(s,x+50,y+10);g.beginPath();g.ellipse(x,y,30,28,0,0,Math.PI*2);g.stroke();}
   if(inside){print('8.',100,700,30);print('What is a cat?',180,700);g.beginPath();g.ellipse(112,690,30,28,0,0,Math.PI*2);g.stroke();}
   return c.toDataURL('image/png').split(',')[1];
 }
@@ -40,9 +41,17 @@ async function mock(rows){
     const coords=[...text.matchAll(/^(r\d+) = \((\d+), (\d+)\)$/gm)].map(([,slot,x,y])=>[slot,+x,+y]);
     asked.push({name,text,coords});
     let data={};
+    // As seen on 2027-01-01: a reader that sees such a note merges the marks itself.
+    const merge=/列為同一/.test(text);
     if(name==='circled_questions'){
       for(const slot of Object.keys(schema.properties))data[slot]=null;
-      for(const [slot,,y] of coords){
+      for(const [slot,x,y] of coords){
+        const found=window.sheet?.find(q=>Math.abs(q[0]-x*1.6)<20&&Math.abs(q[1]-y*1.2)<20);
+        if(window.sheet){
+          if(found&&(!merge||slot==='r1'))data[slot]={main_no:found[2].replace('.',''),sub_no:'',parent_circle:'',stem:merge?sheet.map((q,i)=>'（'+(i+1)+'）'+q[3]).join('\n'):found[3],
+            figures:[],passage:'',options:[],subject:'生物',topic:'細胞',keywords:[],confident:true,kind:'blank',corrected_answer:'',complete:true};
+          continue;
+        }
         const i=Math.round((y*1.2-300)/52),row=rows[i]||(Math.abs(y*1.2-690)<20?['','What is a cat?','8']:null);
         if(row)data[slot]={main_no:row[2],sub_no:'',parent_circle:'',stem:[row[0],row[1]].filter(Boolean).join('\n'),figures:[],passage:rows[i]?'閱讀填空':'',options:[],
           subject:'英文',topic:'填空',keywords:[],confident:true,kind:'blank',corrected_answer:i===3?'a':'',complete:true};
@@ -88,12 +97,13 @@ async function mock(rows){
     const drop=async()=>{await button('dropScan').tap();await button('dropScanYes').tap();await button('pickPage').waitFor();};
 
     // 1. How a note asks for one question, and what is left to select with.
-    const notes=await p.evaluate(list=>list.map(n=>{const r=AI.oneQuestion(n);return [r.one,r.rest];}),[
+    const notes=await p.evaluate(list=>list.map(n=>{const r=AI.oneQuestion(n);return [r.one,r.rest,r.only];}),[
       '全部把它列為同一個題目','全部列為同一題','請幫我合併成一題','這些都算一題，謝謝','把第3題和第5題合成一題','這些都是微小的錯誤，全部列為同一題。',
       '只收第 10 題','第一題','算第 1 題','只收同一題組','不要合成一題','每一個都列為一題','第 11 題','最下面那題']);
     assert.deepEqual(notes.map(n=>n[0]),[true,true,true,true,true,true,false,false,false,false,false,false,false,false],JSON.stringify(notes));
     assert.deepEqual(notes.slice(0,6).map(n=>n[1]),['','','','','第3題和第5題','']);
     assert.equal(notes[6][1],'只收第 10 題');
+    assert.deepEqual(notes.slice(0,7).map(n=>n[2]),[true,true,true,true,false,false,false]);
     console.log('PASS notes that ask for one question');
 
     // 2. Blank rings are named to the reader. Every row becomes one question.
@@ -117,7 +127,7 @@ async function mock(rows){
     // 3. The note joins them before anything is solved, and the result can be saved.
     await read([1,2,3],'全部把它列為同一個題目');await solved(1);
     assert.deepEqual(await titles(),['第 2～7 題']);assert.equal(await answers(),1,'one solving job');
-    const noted=await first();assert.match(noted.text,/由網站在讀完後處理/);assert.match(noted.text,/選取旁邊同一橫列的題目/);
+    const noted=await first();assert.doesNotMatch(noted.text,/補充說明|列為同一/,'the site joins them, the reader is not asked to');assert.match(noted.text,/選取旁邊同一橫列的題目/);
     assert.equal(noted.coords.length,3);await shot('r3-note');
     await button('splitItem:0').tap();await solved(3);await button('joinItems').tap();await solved(1);
     await button('keep').tap();await p.waitForFunction(()=>document.querySelector('main').className==='cityPage');
@@ -153,6 +163,36 @@ async function mock(rows){
     const manual=await p.evaluate(()=>asked.filter(a=>a.name==='circled_questions').at(-1));
     assert.match(manual.text,/點在題目旁邊的空白處或手寫記號上/);assert.doesNotMatch(manual.text,/點在空白處填 null|紅圈|圈住|圈選|未圈/);
     console.log('PASS three sizes, close taps, taps in the margin read rows');
+    // 5. A used note goes away with its photo. Three unrelated questions in two
+    // columns stay three. Before, the note of the last sheet made them one.
+    const apart=[[200,300,'21.','右圖的敘述哪一項錯誤？'],[950,200,'2.','正確順序為何？'],[950,900,'5.','會使用到哪些構造？']],rule='全部把它列為同一個題目';
+    const file=async a=>({name:'t.png',mimeType:'image/png',buffer:Buffer.from(await p.evaluate(draw,{rows:a?[]:rows,rings:a?[]:[1],H,W,apart:a}),'base64')});
+    const note=()=>el('#scanInstruction').inputValue(),cleared=/上一張的補充說明已清掉/;
+    const unread=async()=>{await p.evaluate(()=>{window.fail=true;});await button('read').tap();await el('.scanNotice').first().waitFor();};
+    await drop();await load([1],rule);await unread();assert.equal(await note(),rule,'kept for a retry');
+    await button('dropPage:0').tap();await el('.scanShot').waitFor({state:'detached'});
+    assert.equal(await note(),'');assert.match(await el('#toast').textContent(),cleared);
+    await p.evaluate(a=>{window.sheet=a;asked.length=0;},apart);
+    await el('#pages').setInputFiles(await file(apart));await el('.scanShot img').first().waitFor();
+    await button('read').tap();await el('.checkScan').waitFor();await solved(3);
+    assert.deepEqual(await titles(),['第 2 題','第 21 題','第 5 題']);assert.equal(await answers(),3);assert.equal(await el('.joinedNote').count(),0);
+    await shot('r5-three');await drop();
+    // Asked for on this very sheet: one question, labelled, and still separable.
+    await el('#scanInstruction').fill(rule);await el('#pages').setInputFiles(await file(apart));await el('.scanShot img').first().waitFor();
+    assert.equal(await note(),rule,'a note typed before the photo stays');
+    await button('read').tap();await el('.checkScan').waitFor();await solved(1);
+    assert.match(await el('.joinedNote').textContent(),/由 3 題合成一題/);assert.deepEqual(await titles(),['第 2、21、5 題']);await shot('r6-labelled');
+    await button('splitItem:0').tap();await solved(3);assert.deepEqual(await titles(),['第 2 題','第 21 題','第 5 題']);await drop();
+    // Another photo clears a used note. A retake or an edited note does not.
+    await load([1],rule);await unread();
+    const swap=async capture=>{
+      const src=await el('.scanShot img').getAttribute('src'),f=await file(apart);
+      await p.evaluate(c=>{const i=document.querySelector('#pages');i.dataset.replace='0';c?i.setAttribute('capture','environment'):i.removeAttribute('capture');},capture);
+      await el('#pages').setInputFiles(f);await p.waitForFunction(s=>document.querySelector('.scanShot img')?.src!==s,src);
+    };
+    await swap(true);assert.equal(await note(),rule);await swap(false);assert.equal(await note(),'');
+    await el('#scanInstruction').fill('只收第 5 題');await swap(false);assert.equal(await note(),'只收第 5 題');
+    console.log('PASS a used note leaves with its photo, unrelated questions stay apart, joined ones are labelled');
     assert.deepEqual(errors,[]);console.log('PASS no page errors or external requests');
   }catch(e){console.error('Page errors',errors);throw e;}
   finally{await c.close();await browser?.close();}

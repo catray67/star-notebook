@@ -138,12 +138,12 @@ const AI=(()=>{
   const oneRule=/(?:(?:列|算|合|併|當|歸|視|變)(?:併|成|為|作|做|在|到|入|是)*同?|(?:存|放|整理|做|弄|寫)(?:成|為|在|到|入)+同?|同)[一1](?:個|道|大|整)*題(?![組型號])目?/;
   function oneQuestion(note){
     const s=(note||'').normalize('NFKC').replace(/\s+/g,''),m=oneRule.exec(s);
-    if(!m||/(?:不|別|每|各|分別|分開)[^,、。;!]{0,8}$/.test(s.slice(0,m.index)))return {one:false,rest:note||''};
+    if(!m||/(?:不|別|每|各|分別|分開)[^,、。;!]{0,8}$/.test(s.slice(0,m.index)))return {one:false,only:false,rest:note||''};
     const before=s.slice(0,m.index).replace(/(?:請|麻煩|幫我|幫忙|直接|把|將|它們?|他們?|這些|那些|以下|所有|全部|全|通通|都|一起|題目|圈起來的?|有?圈的|紅圈的?|圈選的?|的|錯題|小題|就|要|可以)+$/,'')
       .replace(/^(?:請|麻煩|幫我|幫忙|把|將)+/,'');
-    const after=s.slice(m.index+m[0].length).replace(/^(?:就好|就可以了?|即可|謝謝|喔|哦|了|吧)+/,'');
+    const after=s.slice(m.index+m[0].length).replace(/^(?:就好|就可以了?|即可|謝謝|喔|哦|了|吧|[,、。;!])+/,'');
     const rest=[before,after].map(t=>t.replace(/^[,、。;!]+|[,、。;!]+$/g,'')).filter(Boolean).join(',');
-    return {one:true,rest:/[\d第題圈筆最頁]/.test(rest)?rest:''};
+    return {one:true,only:!rest,rest:/[\d第題圈筆最頁]/.test(rest)?rest:''};
   }
   // Narrow common unambiguous requests locally as well as in the prompt.
   // Never use this parser to decide whether a non-empty note is sent.
@@ -285,9 +285,10 @@ const AI=(()=>{
       return {id:plainNumbers?p.no:String(i+1),text:(plainNumbers||shown?'':'〔原卷 '+p.no+'〕')+p.text,told:p.told};
     });
     const printed=docs.flatMap(d=>d.no.startsWith(unnumbered)?[]:d.no.replace(/（.*$/u,'').match(/\d+/g)||[]);
-    const from=printed[0],to=printed.at(-1);
+    const from=printed[0],to=printed.at(-1),all=[...new Set(printed)].join('、');
+    const rising=printed.every((n,i)=>!i||+n>=+printed[i-1]);
     return {kind:'work',passage:passages.join('\n\n'),options:[],
-      no:!printed.length?docs[0].no:from===to?from:from+'～'+to,
+      no:!printed.length?docs[0].no:from===to&&rising?from:rising?from+'～'+to:all.length>12?from+' 等':all,
       stem:rows.map(p=>'（'+p.id+'）'+p.text).join('\n'),
       told:rows.filter(p=>p.told).map(p=>'（'+p.id+'）'+p.told).join('　')};
   }
@@ -317,7 +318,7 @@ ${oneQuestion(note).one?'說明裡「合成一題」的要求由網站在讀完�
 main_no 為大題號，sub_no 為小題號，均只填號碼。獨立題的 sub_no 和 parent_circle 留空字串。選到小題時題幹只抄指定小題，保留原大題號與共用說明。大題也有標記時大題代號填 null，parent_circle 填該代號，否則留空字串。只有選到大題而沒選小題時才把整組當一題。`;
   }
   async function readPage(blob,progress,instruction='',pageIndex=0,pageCount=1,points){
-    const note=instruction.trim().slice(0,300),scope=note?noteScope(note):null;
+    let note=instruction.trim().slice(0,300),scope=note?noteScope(note):null;
     // The number of explicitly requested questions is known locally. A
     // description like "the blue ones" still needs the post-read check.
     if(scope?.want?.length>extraLimit)return {questions:[],circles:0,issue:'extraLimit'};
@@ -327,6 +328,9 @@ main_no 為大題號，sub_no 為小題號，均只填號碼。獨立題的 sub_
     const manual=taps.length>0;
     const circles=manual?taps.map(({x,y},i)=>({id:i+1,x,y})):await Photo.redCircles(blob);
     if(!note&&!circles.length)return {questions:[],circles:0};
+    // A note that only asks for one question is done by the site. The reader
+    // never sees it, or it would merge the marks itself and lose the parts.
+    if(circles.length&&oneQuestion(note).only){note='';scope=null;}
     const extra=Array.from({length:scope?.extra||0},(_,i)=>'r'+(circles.length+i+1));
     const slots=circles.map(c=>'r'+c.id).concat(extra);
     if(!slots.length)slots.push('r1'); // Empty formatting-only request still goes to AI.

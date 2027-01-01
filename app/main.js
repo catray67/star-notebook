@@ -874,7 +874,7 @@
       <p id="scopeLimit" class="fileWarning" role="status" ${AI.overLimit(scan.instruction)?'':'hidden'}>一次最多指定 10 題，請分次讀題。這次還沒送出，不會扣額度。</p></div>`;
   const org=createOrganizer({book:()=>s,draft:()=>draft,scan:()=>scan,esc,btn,panel,popup,change,render,day:()=>day,bookName,subjectName,image,showImages,remember,keepScan,msg,current:()=>page,reset:()=>{subject='';batch=0;filter='全部';}});
   const duplicates=ScanDuplicates.create();
-  const scanUI=createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker:org.picker,duplicates,partsOf:x=>joined.get(x)?.length||0});
+  const scanUI=createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker:org.picker,duplicates,partsOf:x=>x.amended||x.text!==undefined||x.explanation!==undefined?0:joined.get(x)?.length||0});
   // A failed photo stays in the existing draft. Device-only explanations are not part of a question or backup.
   // Keep taps off the photo and out of the saved draft. Replacing, rotating or
   // cropping creates a new page and can never inherit the old coordinates.
@@ -899,6 +899,14 @@
           <span>${icon('edit',24)}</span><span><strong>自己存題，不用 AI</strong><small>拍下題目，自己填答案和解析</small></span>${icon('right',18)}
         </button>`+study.entry();
   }
+  // A note belongs to the photos it was sent with. Left behind for the next
+  // sheet, "put them all in one question" would merge unrelated questions.
+  function forgetNote(){
+    if(!scan.noteFor?.length||scan.pages.some(p=>scan.noteFor.includes(p.id)))return;
+    scan.instruction='';delete scan.noteFor;
+    msg('換了考卷，上一張的補充說明已清掉。',true);
+  }
+  const samePhoto=(old,p)=>{if(scan.noteFor?.includes(old.id))scan.noteFor.push(p.id);};
   async function takePages(files,replacement,camera=false){
     if(!files.length||reading)return;
     scanHint='';
@@ -907,8 +915,12 @@
         const p=await Photo.add(f);
         keepCapture(p,f,camera);
         // Replace only after decoding succeeds, so cancelling or a bad image never removes the original.
-        if(replacement!==undefined)scan.pages[Number(replacement)]=p;
-        else scan.pages.push(p);
+        if(replacement===undefined)scan.pages.push(p);
+        else{
+          const old=scan.pages[Number(replacement)];
+          scan.pages[Number(replacement)]=p;
+          if(camera)samePhoto(old,p);else forgetNote();
+        }
       }catch{
         scanHint='有照片打不開。請換成 JPG、PNG 或螢幕截圖再試。';
       }
@@ -975,6 +987,7 @@
     const stop=new Promise(resolve=>{job.stop=resolve;});
     const {update,started}=follow(job);
     scanHint='';reading=job;
+    if(note){scan.noteFor=[...new Set([...(scan.noteFor||[]),...ids.map(i=>scan.pages[i].id)])];keepScan();}
     try{
       render('scan');
       const tasks=ids.map(async i=>{
@@ -1757,7 +1770,7 @@
     dirty=false;draft=null;
     if(rest){
       scan=rest.pages.length?rest:{pages:[],items:null};
-      scanHint='';
+      scanHint='';forgetNote();
     }
     if(fresh){
       shine=q.id;cityPage=Math.floor((s.qs.length-1)/24);
@@ -2469,7 +2482,7 @@
         if(a==='snapPage')f.setAttribute('capture','environment');else f.removeAttribute('capture');
         f.click();break;
       }
-      case 'cropPage':await Photo.edit(scan.pages[x].blob,p=>{scanHint='';scan.pages[x]=p;keepScan();render('scan',true);},'crop');break;
+      case 'cropPage':await Photo.edit(scan.pages[x].blob,p=>{scanHint='';samePhoto(scan.pages[x],p);scan.pages[x]=p;keepScan();render('scan',true);},'crop');break;
       case 'pickNumbers':{
         const photo=scan.pages[x],pick=scanPoints.get(photo);
         if(reading||!pick)break;
@@ -2488,7 +2501,7 @@
         const n=joinPages();
         if(!n)break;
         duplicates.refresh(s.qs,scan.items);
-        await keepScan();render('scan');msg(`${n} 題合起來了。想改回來，按那題下面的「拆開」。`,true);break;
+        await keepScan();render('scan');msg(`${n} 題合起來了。想改回來，按「拆開」。`,true);break;
       }
       case 'splitItem':{
         const list=joined.get(scan.items?.[x]);
@@ -2511,7 +2524,8 @@
       case 'dropPage':
         if(repairing||reading)break;
         scanHint='';scan.pages.splice(Number(x),1);
-        if(!scan.pages.length)scan={pages:[],items:null,instruction:scan.instruction||''};
+        if(!scan.pages.length)scan={pages:[],items:null,instruction:scan.instruction||'',...(scan.noteFor&&{noteFor:scan.noteFor})};
+        forgetNote();
         await keepScan();render('scan',true);break;
       case 'read':if(!reading)readPages().catch(error);break;
       case 'stopReading':reading?.stop?.();break;
@@ -2805,7 +2819,7 @@
       if(page==='mine')touched=true;
       if(e.target.dataset.scopeKey&&page==='mine')Chapters.rangeInput(e.target);
       if(e.target.id==='scanInstruction'){
-        scan.instruction=e.target.value;scanUI.noteChanged(e.target);keepScan();
+        scan.instruction=e.target.value;delete scan.noteFor;scanUI.noteChanged(e.target);keepScan();
       }
       if(page==='add'&&draft?.material&&e.target.id.startsWith('mat')){
         const el=e.target,n=draft.material;

@@ -252,6 +252,8 @@
 .checkScan .omitted .soft{padding:8px;gap:5px;font-size:15px;flex:none}
 .reviewLinks{display:flex;flex-wrap:wrap;column-gap:16px;margin:2px 0 -6px -4px}
 .reviewNote .link{padding:8px 4px;min-height:44px;gap:5px;color:#4038a4;font-size:16px;font-weight:700}
+.joinedNote{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:12px;margin-bottom:12px;padding:2px 12px;border-radius:12px;background:#eeedff;color:#3a3478;font-size:16px}
+.joinedNote .link{min-height:44px;padding:8px 0;gap:5px;color:#4038a4;font-weight:700}
 .scanFlow .item{scroll-margin-top:84px}
 .scanFlow .missedCard{margin-top:14px;padding:var(--edge);border:1px dashed #a9a3e6;background:#f8f8ff;box-shadow:none}
 .missedCard h2{font-size:18px;color:#15274b}
