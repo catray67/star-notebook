@@ -86,6 +86,10 @@ async function mock(talk){
       await button('read').tap();await el('.checkScan').waitFor();
     };
     const drop=async()=>{await button('dropScan').tap();await button('dropScanYes').tap();await el('.checkScan').waitFor({state:'detached'});await button('pickPage').waitFor();};
+    const seen=(s,i=0)=>p.evaluate(([s,i])=>{
+      const r=document.querySelectorAll(s)[i].getBoundingClientRect(),bar=document.querySelector('.savebar').getBoundingClientRect();
+      return r.top>=0&&(r.bottom<=bar.top||r.top<innerHeight/3);
+    },[s,i]);
     const say=async note=>{
       await p.evaluate(()=>{document.querySelector('#toast').textContent='';});
       await el('#fixNote').fill(note);await button('askAgain').tap();
@@ -104,14 +108,23 @@ async function mock(talk){
     assert.deepEqual(await el('.item').nth(1).locator('[data-a^="zoom:scan"]').allTextContents(),['第 2 張原圖','第 1 張原圖']);
     console.log('PASS a text on another photo is found, its questions become one');
 
+    // The note comes after the last question and its answer.
+    assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('.checkScan>section')].map(e=>e.className.split(' ').find(c=>/^(item|fixCard|missedCard)$/.test(c)))),['item','item','fixCard','missedCard']);
+    for(const [width,height] of [[320,568],[390,844]]){
+      await p.setViewportSize({width,height});await p.evaluate(()=>scrollTo(0,0));await el('#fixNote').tap();
+      assert.ok(await seen('#fixNote'),'the note is not behind the save bar at '+width);
+      await el('#fixNote').blur();
+    }
+    await shot('g4-note-last');
+
     // 2. The student's words: take out, no change, add, apart, and back again.
     await say('第 5 題不是我圈的');assert.deepEqual(await titles(),['第 1、3 題']);assert.match(await toast(),/拿掉了：第 5 題/);
     assert.equal(await count('answer'),2,'an unchanged question keeps its answer');assert.equal(await el('#fixNote').inputValue(),'');
     assert.match(await p.evaluate(()=>asked.findLast(a=>a.again).text),/學生看過讀題結果後說（JSON 字串）：\n"第 5 題不是我圈的"/);
     await button('undoAgain').tap();await items(2);assert.deepEqual(await titles(),['第 5 題','第 1、3 題']);await solved(2);assert.equal(await count('answer'),2);
-    await say('再看一次');assert.match(await toast(),/題目沒有改變/);assert.equal(await el('[data-a="undoAgain"]').count(),0);
+    await say('再看一次');assert.match(await toast(),/題目沒有改變/);assert.ok(await seen('#fixNote'),'back at the note');assert.equal(await el('[data-a="undoAgain"]').count(),0);
     await say('漏掉第 7 題');assert.deepEqual((await titles()).sort(),['第 1、3 題','第 5 題','第 7 題'].sort());await solved(3);
-    await say('第 1 題和第 3 題要分開');assert.ok((await titles()).includes('第 3 題')&&(await titles()).includes('第 1 題'));
+    await say('第 1 題和第 3 題要分開');assert.ok(await seen('.item'),'the first changed question is in view');assert.doesNotMatch(await toast(),/拿掉了/);assert.ok((await titles()).includes('第 3 題')&&(await titles()).includes('第 1 題'));
     await drop();console.log('PASS the student can correct the reader and go back');
 
     // 3. Failure and stop keep the list as it was.
@@ -123,6 +136,16 @@ async function mock(talk){
     await el('.longRead summary').tap();await button('stopReading').tap();await el('.checkScan').waitFor();assert.equal((await titles()).length,3);
     await p.evaluate(()=>{window.hold=false;window.release();});await p.waitForTimeout(200);assert.equal((await titles()).length,3,'a late reply changes nothing');
     await shot('g2-hint');
+    // Safari has no scroll anchoring. An answer that arrives above may not move the note.
+    await p.evaluate(()=>{document.documentElement.style.overflowAnchor='none';const was=CSS.supports.bind(CSS);CSS.supports=(k,v)=>k==='overflow-anchor'?false:was(k,v);window.hold2=AI.solve;
+      AI.solve=(...a)=>new Promise(ok=>window.go=()=>ok(hold2(...a)));});
+    await button('fixText:2').tap();await el('#panel[open]').waitFor();await el('#panel textarea').first().fill('What is the weather like today?');
+    await el('#panel .primary').tap();await el('#panel[open]').waitFor({state:'detached'}).catch(()=>{});
+    await p.waitForFunction(()=>window.go);await el('#fixNote').tap();
+    const y=()=>el('#fixNote').evaluate(e=>[e.getBoundingClientRect().top,document.documentElement.scrollHeight]),from=await y();
+    await p.evaluate(()=>window.go());await solved(2);const to=await y();
+    assert.ok(to[1]-from[1]>30&&Math.abs(to[0]-from[0])<2,'the note stays in place '+from+' '+to);
+    await p.evaluate(()=>{AI.solve=window.hold2;});
 
     // 4. Without AI: tick them, on any photo.
     await button('joinItems').tap();assert.equal(await el('#joinPicked').isDisabled(),true);

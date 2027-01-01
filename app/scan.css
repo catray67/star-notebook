@@ -250,7 +250,7 @@
 .joinedNote{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:12px;margin-bottom:12px;padding:2px 12px;border-radius:12px;background:#eeedff;color:#3a3478;font-size:16px}
 .joinedNote .link{min-height:44px;padding:8px 0;gap:5px;color:#4038a4;font-weight:700}
 .scanFlow .item{scroll-margin-top:84px}
-.scanFlow .fixCard{margin:0 0 13px;padding:13px 16px}
+.scanFlow .fixCard{margin:14px 0 0;padding:13px 16px;border-color:#a9a3e6}
 .fixCard label{display:block;font-size:17px;font-weight:700;color:#15274b}
 .fixCard textarea{width:100%;margin-top:7px;font-size:16px;line-height:1.5}
 .fixActions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
@@ -258,7 +258,7 @@
 .fixCard .link{min-height:44px;margin-bottom:-8px;padding:8px 0;gap:5px;color:#4038a4;font-size:16px;font-weight:700}
 .fixHint{display:flex;gap:7px;margin-bottom:10px;padding:9px 11px;border-radius:12px;background:#fff3dc;color:#70420d;font-size:16px;line-height:1.55}
 .fixHint svg{flex:none;margin-top:4px}
-.joinRows{display:grid;gap:6px;max-height:52vh;overflow:auto;margin-block:4px 12px}
+.joinRows{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;max-height:52vh;overflow:auto;margin-block:4px 12px}
 .joinRows label{display:flex;align-items:flex-start;gap:11px;min-height:48px;padding:9px 11px;border:1px solid #d6daec;border-radius:13px}
 .joinRows label:has(:checked){border-color:#675cce;background:#f1f0ff}
 .joinRows input{flex:none;width:22px;height:22px;margin-top:2px;accent-color:#5341cf}
