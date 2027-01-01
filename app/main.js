@@ -1628,8 +1628,8 @@
     listed=list.map(q=>q.id);
     return chapterBar+org.levels(bookQuery)+`<div class="filter" role="group" aria-label="依進度篩選">${options.map(x=>btn('filter:'+x,x+' '+(counts.get(x)||0),
         filter===x?'chosen':'','','aria-pressed="'+(filter===x)+'"')).join('')}</div>
-      ${named||list.length?`<div class="searchCount"><span role="status">${named?'符合':'共'} ${list.length} 題</span>${list.length?org.wipeButton():''}${named?btn('clearBook','清除篩選','link','close'):''}</div>`:''}
-      ${empty?plain&&org.blank()||`<div class="card blank noMatches">${icon('search',30)}<h2>沒有符合的題目</h2><p>換個關鍵字，或清除篩選再找一次。</p></div>`:rows(list.slice(0,batch+20),stats)}
+      ${named||list.length?`<div class="searchCount"><span role="status">${named?'符合':'共'} ${list.length} 題</span>${list.length?org.wipeButton():''}</div>`:''}
+      ${empty?plain&&org.blank()||`<div class="card blank noMatches">${icon('search',30)}<h2>沒有符合的題目</h2><p>可以換個關鍵字，或點「全部」看看。</p></div>`:rows(list.slice(0,batch+20),stats)}
       ${list.length>batch+20?btn('more','顯示更多','soft centered'):''}`;
   }
   const practiceFilter=row=>!row?'還沒做過':row.wrong?'做錯過':'';
@@ -2576,7 +2576,6 @@
       case 'cancel':leave(editFrom);break;
       case 'back':render(backPage);break;
       case 'fixes':org.clear();Chapters.clear();bookQuery='';filter='待修理';subject='';batch=0;render('book');break;
-      case 'clearBook':go('book');break;
       case 'clearQuery':{
         const field=$('#bookSearch');
         field.value='';searchBook('');field.focus();break;

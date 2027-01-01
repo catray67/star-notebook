@@ -1,6 +1,6 @@
 # 星域創世紀 · 開發與驗收交接
 
-2027-01-02 更新。**4.13.5.16-trial** 從 `29c7bca`（4.13.5.15-trial）開始，首頁改成直式大圖加每日一句，不再出現催促練習的文字。
+2027-01-02 更新。**4.13.5.16-trial** 從 `29c7bca`（4.13.5.15-trial）開始，首頁改成直式大圖加每日一句，不再出現催促練習的文字，錯題本拿掉「清除篩選」。
 
 [正式網站](https://catray67.github.io/star-notebook/) · [GitHub 主線](https://github.com/catray67/star-notebook)
 
@@ -19,7 +19,8 @@ RAY 2027-01-02 04:04 提出，04:05 補充「不用逼迫學習」。
 - **每日一句**：不再寫「每日一句」四個字，原本下面的卡片也拿掉。第一次來的訪客仍在頁面下方看到句子。換行只在標點後面（`phrases`），字級依最長的一段調整（`--n`）。
 - **圖片**：手機直式用 `landed-tall.webp`、`valley-tall.webp`（1080×1290），電腦、平板和橫式用原本的圖。直式圖是用提交 `5aa3787` 的 `src/genesis` 3D 場景重新產生，鏡頭是 fov 54、位置 (-39.5, 15, 76)、看向 (-39, 6.3, 18)，不是把舊圖放大。
 - **自己的海灣**：`bayPreview` 多存一張直式圖 `tall`（860×1027），從天空開始取景，建築放在上面三分之二。舊的 `bayPreview` 沒有 `tall` 時，先用原本的橫式圖，下次進海灣就會補上。這個紀錄只在本機，不同步。
-- 執行 `node tests/home-quote.cjs [截圖資料夾]`，再跑 `tests/bay-ui.cjs`、`tests/originals.cjs`、`tests/save-flow.cjs`、`tests/wake.cjs`。沒有改資料庫、雲端函式或 AI 指令。
+- **錯題本**：拿掉「清除篩選」按鈕（RAY 04:16：「點回全部，它就清除了」）。分類按「全部」、搜尋按輸入框的叉叉、資料夾和標籤按「全部科目」、章節按「清除」，都能回到完整清單。
+- 執行 `node tests/home-quote.cjs [截圖資料夾]`，再跑 `tests/bay-ui.cjs`、`tests/originals.cjs`、`tests/save-flow.cjs`、`tests/wake.cjs`、`tests/notebook-flow.cjs`、`tests/filter-delete.cjs`。沒有改資料庫、雲端函式或 AI 指令。
 
 ## 4.13.5.15-trial　分類順序、每個分類都能批量刪除
 

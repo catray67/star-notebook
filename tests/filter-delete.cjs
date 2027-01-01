@@ -29,7 +29,7 @@ require('./paper-browser.cjs')({數學:28,英文:4},async({p,el,tap,button,shot,
   assert.deepEqual(await names(),['全部 32','還沒做過 31','學習曲線複習 8','做錯過 1','星號標記 2','不再出題 24']);
   assert.equal(await line(),'共 32 題');await fit('all');await shot('1-all');
   for(const k of ['全部','還沒做過','學習曲線複習','做錯過','星號標記','不再出題']){
-    await tap('filter:'+k);assert.equal(await button('org:wipe').innerText(),'批量刪除',k);
+    await tap('filter:'+k);assert.deepEqual(await el('.searchCount button').allInnerTexts(),['批量刪除'],k);
   }
   await fit('retired');await shot('2-retired');
 
@@ -62,5 +62,8 @@ require('./paper-browser.cjs')({數學:28,英文:4},async({p,el,tap,button,shot,
   assert.deepEqual((await book()).qs.map(q=>q.id),[24,25,26,27,28]);
   await p.reload();await tap('go:book');assert.equal(await line(),'共 5 題');
   await tap('filter:做錯過');assert.equal(await button('org:wipe').count(),0,'an empty filter has nothing to delete');
+  // 全部 is the only way back that a filter needs.
+  assert.doesNotMatch(await el('main').innerText(),/清除篩選/);assert.match(await el('.noMatches').innerText(),/點「全部」/);
+  await tap('filter:全部');assert.equal(await line(),'共 5 題');
   console.log('PASS warning for questions in review, moving is unchanged, subject scope, empty filter and reload');
 }).catch(e=>{console.error(e);process.exitCode=1;});

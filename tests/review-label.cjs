@@ -36,7 +36,7 @@ require('./paper-browser.cjs')({數學:42,英文:3},async({p,el,tap,button,shot,
   await tap('detail:'+waiting[0]);assert.match(await el('.questionStatus').innerText(),/^學習曲線複習 · 還沒訂正/);
   await size(320);await size(390);await shot('3-waiting');await tap('back');
   await tap('filter:星號標記');assert.equal(await el('#bookResults .row').count(),1);
-  await tap('clearBook');await tap('filter:不再出題');await tap('detail:1');await tap('recover');
+  await tap('filter:全部');assert.equal(await el('#bookResults .row').count(),20);await tap('filter:不再出題');await tap('detail:1');await tap('recover');
   await el('#toast').filter({hasText:'已移回學習曲線複習'}).waitFor();
   assert.match(await el('.questionStatus').innerText(),/^學習曲線複習/);
   await tap('back');assert.ok((await chips()).includes('學習曲線複習 43')&&(await chips()).includes('不再出題 1'));
