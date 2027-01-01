@@ -136,8 +136,8 @@ async function mock(spot){
 
     // 2. Part (1) is missed. Circling it joins it to part (2) as one question.
     await read(['12','12.2','13']);assert.deepEqual(await titles(),['第 12（2） 題','第 13 題']);await solved(2);
-    await button('itemWhy:0:看錯').tap();await el('[data-a="itemWhy:0:看錯"].chosen').waitFor();
-    const before=await draft();assert.equal(before[0].why,'看錯');await el('.missedCard').scrollIntoViewIfNeeded();await shot('01-review');
+    assert.doesNotMatch(await el('.checkScan').innerText(),/為什麼錯|看錯|猜對|沒背熟/);
+    const before=await draft();assert.equal(before[0].why,'不會');await el('.missedCard').scrollIntoViewIfNeeded();await shot('01-review');
     await p.evaluate(()=>scrollTo(0,0));await shot('02-top');
     await open();assert.equal(await el('.readMark').count(),3);assert.equal(await el('.pointMarks i').count(),3);
     assert.equal(await el('#applyPoints').isDisabled(),true);assert.equal(await el('#applyPoints').innerText(),'先圈漏掉的題號');

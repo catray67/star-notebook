@@ -936,11 +936,16 @@
     const items=[],cuts=new Map();
     // Questions that share a picture also share one stored photo.
     const cut=b=>{if(!cuts.has(b))cuts.set(b,Photo.cut(p.blob,b));return cuts.get(b);};
-    for(const q of result.questions){
+    const item=async q=>{
       const figs=(await Promise.all(q.figures.slice(0,10).map(cut))).filter(Boolean);
       const complete=q.complete&&figs.length===q.figures.length;
-      items.push({on:true,complete,...Shelf.classify(s,{...q,complete}),why:'不會',page:i,figs,mark:{subs:q.subs,at:q.at,head:q.head},
-        doc:{ai:true,no:q.no.trim().slice(0,12),kind:q.kind,passage:q.passage.trim(),stem:q.stem.trim(),options:q.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()})),told:q.corrected_answer.trim(),page:''}});
+      return {on:true,complete,...Shelf.classify(s,{...q,complete}),why:C.usual,page:i,figs,mark:{subs:q.subs,at:q.at,head:q.head},
+        doc:{ai:true,no:q.no.trim().slice(0,12),kind:q.kind,passage:q.passage.trim(),stem:q.stem.trim(),options:q.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()})),told:q.corrected_answer.trim(),page:''}};
+    };
+    for(const q of result.questions){
+      const x=await item(q);
+      if(q.parts)joined.set(x,await Promise.all(q.parts.map(item)));
+      items.push(x);
     }
     if(items.length>1&&AI.oneQuestion(note).one)return {items:[joinItems(items)],issue:result.issue};
     return {items,issue:result.issue};
@@ -1072,6 +1077,7 @@
     if(list.some(o=>same(o)&&AI.alike(o.doc.stem,x.doc.stem)))return '';
     // Names of unnumbered rows must stay unique within a photo.
     for(let n=1;blank&&list.some(o=>o.page===x.page&&o.doc.no===x.doc.no);n++)x.doc.no=AI.unnumbered+n;
+    if(list.some(same)&&!blank)x.doc.no=x.doc.no.slice(0,7)+'（另一題）';
     const y=x.mark.at[0]?.y;
     const next=list.findIndex(o=>o.page>x.page||o.page===x.page&&o.mark?.at[0]?.y>y);
     list.splice(next<0?list.length:next,0,x);
@@ -1482,7 +1488,7 @@
     if(!qs.length)return `<div class="card blank">${icon('book',34)}<p>這裡還沒有題目</p><div class="actions">${btn('go:add','存新題','soft','add')}${s.qs.length?'':btn('demo','先試 3 題','plain','book')}</div></div>`;
     return `<div class="rows">${qs.map(q=>org.row(q,page,btn('detail:'+q.id,`${q.doc?'':`<span class="thumb">${image(q.imgs[0],'題目縮圖',false)}</span>`}
         <span class="topic"><strong>${chip(q)}${bookName(q)}</strong>${q.doc?`<em>${snippet(q)}</em>`:''}
-          <span class="rowMeta"><small>${q.demo?'體驗題':esc(q.why)} · ${md(q.created)} 存</small>
+          <span class="rowMeta"><small>${q.demo?'體驗題 · ':''}${md(q.created)} 存</small>
             <span class="state ${q.issue?'warn':q.track==='live'&&q.due<=day?'dueNow':''}">${q.lit?icon('bulb',16):''}${esc(nextLabel(q))}</span></span>
           ${stats?practiceLine(stats.get(q.id)):''}
           ${paperDays.has(q.id)?`<small class="paperDate">紙本練過${stats?.get(q.id)?.last===paperDays.get(q.id)?'':' '+md(paperDays.get(q.id))}</small>`:''}${page==='book'?Chapters.badge(q)+org.info(q):''}
@@ -1599,7 +1605,7 @@
         </div>
       </section>
       <section class="card questionInfo">
-        <h2>題目資料</h2><p class="meta">${esc(q.why)} · ${md(q.created)} 存 · ${q.exam?'下次段考':'不在下次段考範圍'}</p>
+        <h2>題目資料</h2><p class="meta">${md(q.created)} 存 · ${q.exam?'下次段考':'不在下次段考範圍'}</p>
         ${paperDay?`<p class="paperDate">紙本練過 · ${paperDay}</p>`:''}
         ${Chapters.picker(q)}
         ${org.picker(q,'q'+q.id)}
@@ -1665,7 +1671,7 @@
   const manualSources=new WeakMap();
   function beginAdd(q,firstPhoto){
     draft=q?{...C.copy(q),imgs:q.imgs.map(id=>({id})),answers:q.answers.map(id=>({id}))}:
-      {imgs:[],answers:[],text:'',sub:'',why:'',exam:true};
+      {imgs:[],answers:[],text:'',sub:'',why:C.usual,exam:true};
     dirty=false;side=q?.issue==='缺少答案'?'answers':'imgs';editFrom=page;
     if(firstPhoto){manualSources.set(draft,firstPhoto);draft.imgs.push(firstPhoto);remember(true);}
     render('add');
@@ -1709,7 +1715,6 @@
       <small class="paste">可多選、拖到這裡，或點此區按 Ctrl + V 貼上</small></div>
       ${!question?`<textarea id="typed" rows="2" placeholder="也可以直接打字輸入答案" aria-label="文字答案">${esc(draft.text)}</textarea>`:''}</section>`;
   }
-  const choices=(field,options)=>`<div class="choices">${options.map(x=>btn('choose:'+field+':'+x,x,x===draft[field]?'chosen':'','',`aria-pressed="${x===draft[field]}"`)).join('')}</div>`;
   function add(){
     const alert=detachedDrafts.has(draft)?'<p class="fileWarning" role="alert">原本的資料已刪除或換過照片。草稿中的文字和可用照片都還在，請核對後另存新的一份。</p>':'';
     if(draft.material)return alert+study.editor(draft);
@@ -1718,7 +1723,6 @@
      `<input hidden id="files" type="file" accept="image/*" multiple><div class="two">${photosUI('imgs')}${photosUI('answers')}</div>
       <section class="card choosecard">
       <div><h2><b class="num">3</b>科目與標籤<small>可以稍後整理</small></h2>${org.picker(draft,'draft')}</div>
-      <div><h2><b class="num">4</b>錯的原因</h2>${choices('why',C.reasons)}</div>
       <label class="check"><input type="checkbox" id="scope" ${draft.exam?'checked':''}>列入下一次段考</label></section>
       <div class="savebar"><span id="pending"></span>${btn('save',q?q.issue?'修好了':'儲存修改':'存起來','primary','check')}</div>`;
   }
@@ -1727,7 +1731,7 @@
     if(el&&draft.material){
       el.textContent=!draft.imgs.length&&!draft.text.trim()?'加照片或寫筆記':draft.material.on?'已開啟複習提醒':'只收藏 · 不用 AI';return;
     }
-    if(el)el.textContent=!draft.imgs.length?'先選一張題目照片':!draft.why?'選一下錯的原因':C.hasAnswer(draft)?'題目與答案分開保存':'還沒有答案，會先放進「待修理」';
+    if(el)el.textContent=!draft.imgs.length?'先選一張題目照片':C.hasAnswer(draft)?'題目與答案分開保存':'還沒有答案，會先放進「待修理」';
   }
   function target(which){
     side=which;
@@ -1761,11 +1765,12 @@
   }
   async function save(){
     if(draft.material)return saveMaterial();
-    if(!draft.imgs.length||!draft.why){msg($('#pending').textContent);return;}
+    if(!draft.imgs.length){msg($('#pending').textContent);return;}
     const protect=Vault.persist();
     const fresh=!draft.id, blobs=new Map();
     const ids=photos=>photos.map(p=>{if(p.blob)blobs.set(p.id,p.blob);return p.id;});
-    const {id,sub,why,exam,text}=draft;
+    // A draft from an older version can still be without a reason.
+    const {id,sub,exam,text}=draft,why=draft.why||C.usual;
     const fields={sub:sub||Shelf.inbox,folder:draft.folder||sub||Shelf.inbox,labels:draft.labels,aiClass:draft.aiClass,why,exam,text:text.trim(),imgs:ids(draft.imgs),answers:ids(draft.answers)};
     const source=manualSources.get(draft);
     const usedScan=fresh&&!scan.items?scan.pages.findIndex(p=>p===source||fields.imgs.includes(p.id)):-1;
@@ -2102,7 +2107,7 @@
     }
     if(x.kind==='photo'){
       if(await Vault.readDraft())throw Error('還有未完成的草稿。請先完成後再收這張照片。');
-      const item={imgs:[x.file],answers:[],text:'',sub:'',why:'',exam:true};
+      const item={imgs:[x.file],answers:[],text:'',sub:'',why:C.usual,exam:true};
       await Vault.writeDraft(item,true);
       return ()=>{draft=item;dirty=true;side='imgs';editFrom='mine';render('add');};
     }
@@ -2546,7 +2551,6 @@
       case 'dropScanYes':repairing=false;scanHint='';scan={pages:[],items:null};await Vault.note('scan',null);render('scan');break;
       case 'seeMatch':seeMatch(scan.items[x]);break;
       case 'toggleItem':duplicates.choose(scan.items[x],!scan.items[x].on);await keepScan();render('scan',true);break;
-      case 'itemWhy':scan.items[x].why=y;await keepScan();render('scan',true);break;
       case 'confirmQuestion':{
         const item=scan.items?.[x];
         if(item?.on&&duplicates.needsReview(item)){
@@ -2615,10 +2619,6 @@
       }
       case 'earlier':draft[x].splice(Number(y)-1,0,draft[x].splice(Number(y),1)[0]);remember(true);render('add',true);break;
       case 'remove':draft[x].splice(Number(y),1);remember(true);render('add',true);break;
-      case 'choose':
-        draft[x]=y;remember();
-        b.parentElement.querySelectorAll('button').forEach(t=>{t.classList.toggle('chosen',t===b);t.setAttribute('aria-pressed',t===b);});
-        pending();break;
       case 'save':await save();break;
       case 'tip':
         if(!s.run||phase==='show'||!deskState().canHint)break;

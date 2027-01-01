@@ -241,13 +241,8 @@
 }
 .checkScan .actions.small .plain:last-child{margin-left:auto;background:white;border-color:#d6ddea;color:#515d78}
 .checkScan .actions.small svg{width:17px}
-.checkScan .item .why{display:grid;grid-template-columns:1fr auto;align-items:center;padding-top:10px}
 .scanSubject{grid-area:1 / 2;display:flex;align-items:center;gap:7px;font-size:15px;color:#465679}
 .scanSubject select{background:#f7f9ff;color:var(--navy);font-size:16px;padding:7px}
-.checkScan .why>span{grid-area:1 / 1;font-weight:700;font-size:16px}
-.checkScan .choices{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:10px}
-.checkScan .choices button{min-width:0;font-size:16px;padding:8px 2px;font-weight:600}
-.checkScan .choices .chosen{background:#ecebff;border-color:#675cce;color:#4136a2;box-shadow:0 0 0 1px #675cce inset}
 .checkScan .omitted{display:flex;align-items:center;gap:10px;justify-content:space-between;padding-block:11px;font-size:15px;color:#495975}
 .checkScan .omitted .soft{padding:8px;gap:5px;font-size:15px;flex:none}
 .reviewLinks{display:flex;flex-wrap:wrap;column-gap:16px;margin:2px 0 -6px -4px}
@@ -265,7 +260,6 @@
   .scanFlow .reviewNote{padding:11px 14px}
   .checkScan .actions.small .plain{font-size:14px;padding-inline:8px;gap:4px}
   .checkScan .reviewNote p{font-size:14px}
-  .checkScan .choices button{font-size:15px}
   .scanSubject select{max-width:112px}
   .checkScan .itemhead{margin-bottom:4px}
   .scanFlow .retryStrip{padding:10px}
@@ -279,8 +273,6 @@
   .checkScan .item .actions.small{gap:4px}
   .checkScan .actions.small .plain{padding-inline:6px;font-size:14px}
   .checkScan .actions.small .plain:last-child{padding-inline:4px}
-  .checkScan .choices{gap:5px}
-  .checkScan .choices button{font-size:14px}
   .checkScan .omitted .soft{font-size:14px}
 }
 @media(max-height:680px) and (orientation:portrait){

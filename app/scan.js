@@ -315,11 +315,7 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
         ${x.figs.length?btn('noFigure:'+i,'拿掉圖','plain','trash'):''}
         ${x.on?btn('toggleItem:'+i,'略過這題','plain'):''}
       </div>
-      ${x.on?picker(x,String(i))+`
-      <div class="why">
-        <span>為什麼錯？</span>
-        <div class="choices" role="group" aria-label="為什麼錯">${Core.reasons.map(r=>btn('itemWhy:'+i+':'+r,r,x.why===r?'chosen':'','',`aria-pressed="${x.why===r}"`)).join('')}</div>
-      </div>`:''}
+      ${x.on?picker(x,String(i)):''}
     </section>`;
   }
   function review(scan,issues,dropPage=false){

@@ -1,6 +1,6 @@
 'use strict';
 // node tests/question-groups.cjs [optional evidence directory]. Playwright + Chrome.
-// Several circled parts of one question become one question with one picture.
+// Circled questions stay apart. A part that needs an earlier part joins it, with one picture.
 // The page is drawn below. Only Cloud.ai is replaced. APP_DIR tests another copy.
 const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
 const {chromium,webkit}=require('playwright');
@@ -60,7 +60,7 @@ const second=(more={})=>q('12','2','丙班比（1）的答案多幾公斤？',{p
   if(output)fs.mkdirSync(output,{recursive:true});
   const browser=process.env.WEBKIT==='1'?null:await chromium.launch({channel:'chrome',headless:true}),errors=[];
   const results=[];
-  async function run(name,on,reply,test,note='',overrides={}){
+  async function run(name,on,reply,test,note='',overrides={},act){
     const options={hasTouch:true,isMobile:true,viewport:{width:390,height:844},deviceScaleFactor:2,serviceWorkers:'block',reducedMotion:'reduce'};
     // Windows WebKit needs a disposable disk-backed profile for IndexedDB blobs.
     const c=browser?await browser.newContext(options):await webkit.launchPersistentContext('',{...options,headless:true});
@@ -81,6 +81,7 @@ const second=(more={})=>q('12','2','丙班比（1）的答案多幾公斤？',{p
       await p.locator('#pages').setInputFiles({name:'page.png',mimeType:'image/png',buffer:Buffer.from(await p.evaluate(draw,on.map(i=>rings[i])),'base64')});
       await p.locator('.scanShot img').first().waitFor();await p.locator('[data-a="read"]:visible').first().tap();
       await p.locator('.checkScan').waitFor();
+      if(act)await act(p);
       const titles=await p.locator('.itemhead strong').allTextContents();
       await p.locator('.answerReady,.answerAlert').nth(titles.length-1).waitFor();
       const view={titles,answers:await p.locator('.scanAnswer .ansHeading strong').allTextContents(),
@@ -186,6 +187,41 @@ const second=(more={})=>q('12','2','丙班比（1）的答案多幾公斤？',{p
       assert.equal(s.qs.length,1);assert.equal(s.qs[0].imgs.length,1);assert.equal(s.photos,2);
       assert.equal(s.qs[0].issue,'答案要確認');
     });
+    // Parts that can be solved alone are kept apart, each with the shared text and picture.
+    const third=(more={})=>q('12','3','三班一共回收幾公斤？',{passage:shared,figures:[chart],...more});
+    await run('22-independent-parts',[1,2],[first(),third()],(v,s)=>{
+      assert.deepEqual(v.titles,['第 12（1） 題','第 12（3） 題']);assert.deepEqual(s.qs.map(x=>x.doc.passage),[shared,shared]);
+      assert.deepEqual(s.qs[0].imgs,s.qs[1].imgs);assert.equal(s.photos,2);assert.equal(v.asked.filter(a=>a.name==='answer').length,2);
+    });
+    await run('23-only-the-linked-parts-join',[1,2,3],[first(),second(),third()],(v,s)=>{
+      assert.deepEqual(v.titles,['第 12（1）（2） 題','第 12（3） 題']);assert.equal(s.qs[0].doc.stem,'（1）甲班比乙班多幾公斤？\n（2）丙班比（1）的答案多幾公斤？');
+    });
+    // As on the sheet of 2027-01-01: the reader took the heading 二 as the question number.
+    const grammar=['I need it to ____ my report.','____ lots of rain here?','They ____ a lot of rain.'],word=q('一','2','The ground is still w____t.');
+    await run('24-section-headings',[0,1,2,3],[word,...['3','6','7'].map((n,i)=>q('二',n,grammar[i]))],(v,s)=>{
+      assert.deepEqual(v.titles,['第 2 題','第 3 題','第 6 題','第 7 題']);assert.deepEqual(s.qs.map(x=>x.doc.kind),Array(4).fill('blank'));
+      const text=v.asked[0].text;assert.match(text,/「一、」「二、文法測驗」「A 部分」是段落標題，不是題號/);assert.match(text,/earlier_circle：/);
+    });
+    await run('25-same-number-in-two-sections',[0,1,2,3],[q('2','','The ground is still w____t.',{section_no:'一'}),q('2','',grammar[0],{section_no:'二、文法測驗'}),
+      q('2','',grammar[0],{section_no:'二'}),q('7','',grammar[2],{section_no:'二'})],v=>{
+      assert.deepEqual(v.titles,['第 一・2 題','第 二・2 題','第 7 題'],'a second reading of one question is dropped, another question 2 is not');
+    });
+    await run('26-same-number-no-section',[0,1],[q('2','','The ground is still w____t.'),q('2','',grammar[0])],v=>{
+      assert.deepEqual(v.titles,['第 2 題','第 2（另一題） 題']);
+    });
+    // The reader may name the earlier mark. Only a part, or the next number, is believed.
+    await run('27-next-number-continues',[0,1,3],[q('3','','先算出甲班的重量。',{section_no:'二'}),q('4','','承上題，甲班占全部的幾分之幾？',{section_no:'二'}),
+      q('6','','哪一班最多？',{section_no:'二',earlier_circle:'r1'})],(v,s)=>{
+      assert.deepEqual(v.titles,['第 3～4 題','第 6 題']);assert.equal(s.qs[0].doc.stem,'（3）先算出甲班的重量。\n（4）承上題，甲班占全部的幾分之幾？');
+    });
+    const split=async p=>{await p.locator('.joinedNote').getByText('由 2 題合成一題').waitFor();
+      await p.locator('[data-a="splitItem:0"]').tap();await p.locator('.item').nth(1).waitFor();};
+    const two=(v,s)=>{
+      assert.deepEqual(v.titles,['第 12（1） 題','第 12（2） 題']);assert.equal(s.qs[0].doc.passage,shared);assert.equal(s.photos,2);
+      assert.equal(s.qs[1].doc.passage,shared+'\n前面的小題：（1）甲班比乙班多幾公斤？');assert.equal(s.qs[1].doc.stem,'丙班比（1）的答案多幾公斤？');
+    };
+    await run('28-split-keeps-what-it-needs',[1,2],[first(),second({stem:'丙班比（1）的答案多幾公斤？',earlier_circle:'r1'})],two,'',{},split);
+    await run('29-note-keeps-apart',[1,2],[first(),second()],two,'每題分開');
     assert.deepEqual(errors,[]);
     if(!process.env.REPORT)console.log('PASS all '+results.length+' cases, no page errors or external requests');
   }finally{await browser?.close();}
