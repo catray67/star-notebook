@@ -25,7 +25,7 @@ require('./paper-browser.cjs')({數學:42,英文:3},async({p,el,tap,button,shot,
   await p.reload();await tap('go:book');await el('#bookSearch').waitFor();
   const s=await book(),waiting=s.qs.filter(q=>q.track==='wait').map(q=>q.id);
   assert.deepEqual([s.qs.filter(q=>q.track==='live').length,waiting.length],[40,2]);
-  assert.deepEqual(await chips(),['全部 45','星號標記 1','學習曲線複習 42','還沒做過 45','做錯過 0','已練會 1','不再出題 2']);
+  assert.deepEqual(await chips(),['全部 45','還沒做過 45','學習曲線複習 42','做錯過 0','星號標記 1','不再出題 2','已練會 1']);
   assert.equal(await row(45),'學習曲線複習 · 今天');assert.equal(await row(30),'學習曲線複習 · 1 月 11 日');
   for(const w of [320,360,390,768,1120,390])await size(w);
   await shot('1-book');await size(320);await shot('1-book-320');await size(390);
