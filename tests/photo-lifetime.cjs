@@ -77,7 +77,7 @@ require('./paper-browser.cjs')({'數學':4},async({p,tap,button,book,day,el})=>{
     AI.solve=async(doc,figures)=>{calls.push([doc.no,figures.length]);return {sure:true,answer:'7',explanation:'測試',problem:''};};
     AI.lesson=async()=>({concept:'',other:'',hints:[],vs:[]});
   });
-  await tap('solveNow');await button('manual').waitFor();
+  await tap('solveNow');await button('check').waitFor();
   assert.deepEqual(await p.evaluate(()=>calls),[['2',2]]);
   assert.equal((await book()).qs[0].issue,'');
   console.log('PASS manual retry supplies both figures exactly once after they arrive');

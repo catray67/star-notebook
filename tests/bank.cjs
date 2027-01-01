@@ -134,8 +134,8 @@ const got=await until(async()=>{const b=await c.book();return b.qs.every(q=>q.mo
 const mine=got.qs.filter(q=>q.more.vs.some(v=>v.bank));assert.ok(mine.length>=1,'from the shared bank');assert.ok(mine[0].more.hints.length===3&&mine[0].more.vs.length>=3);
 assert.equal((await sql('select share from public.members where name=$1',['遠航']))[0].share,null);const writes=world.calls.slice(friendCalls).filter(x=>x.name==='review').length;assert.ok(writes<=2-mine.length,'no new questions are paid for when the bank has enough');
 // 5. The next days: a bank question, and a report about it.
-await c.go('home');await c.go('book');await c.click(`[data-a="detail:${mine[0].id}"]`);await c.click('[data-a=manual]');await c.see('.pageLine [data-a^="zoom:"]');await c.fits();await c.shot('36-練習-對照原卷');
-await c.click('.option:nth-child(2)');await c.click('[data-a=check]');await c.see('[data-a="finish:solo"]');await c.click('[data-a="finish:solo"]');await c.see('.finished,.arrival');await c.synced();
+await c.go('home');await c.go('book');await c.click(`[data-a="detail:${mine[0].id}"]`);
+await c.click('.option:nth-child(2)');await c.click('[data-a=check]');await c.see('.pageLine [data-a^="zoom:"]');await c.fits();await c.shot('36-練習-對照原卷');await c.see('[data-a="finish:solo"]');await c.click('[data-a="finish:solo"]');await c.see('.finished,.arrival');await c.synced();
 now='2026-12-28';const c2=c.p;await c2.addInitScript(d=>{window.__WQ_TEST__.day=d;},now);await c.open();await c.see('.hero');await c.go('book');await c.click(`[data-a="detail:${mine[0].id}"]`);await c.click('[data-a=manual]');await c.see('.practiceHead');
 assert.match(await c.l('#question').innerText(),/小安有/);assert.equal(await c.l('.pageLine').count(),0,'a new question has no page photo');
 const flagged=(await c2.evaluate(async([d,id])=>{const s=await Vault.open(d);return Core.face(s.qs.find(q=>q.id===id),d).bank;},[now,mine[0].id]));

@@ -316,7 +316,7 @@ const Vault=(()=>{
         !date(q.created)||!opt(q.last)||!opt(q.lit)||!(q.track==='done'?q.due==='':date(q.due))||
         !Number.isInteger(q.step)||q.step<0||q.step>Core.ladder(q).length||
         !Number.isInteger(q.misses)||q.misses<0||!['live','wait','archive','done','retired'].includes(q.track)||
-        typeof q.text!=='string'||q.explanation!==undefined&&(typeof q.explanation!=='string'||q.explanation.length>30000)||typeof q.exam!=='boolean'||q.confirmed!==undefined&&q.confirmed!==true||!['','缺少答案','照片不清楚','答案不對','其他','AI 解題中','答案要確認'].includes(q.issue)||
+        typeof q.text!=='string'||q.explanation!==undefined&&(typeof q.explanation!=='string'||q.explanation.length>30000)||typeof q.exam!=='boolean'||['confirmed','star'].some(k=>q[k]!==undefined&&q[k]!==true)||!['','缺少答案','照片不清楚','答案不對','其他','AI 解題中','答案要確認'].includes(q.issue)||
         !list(q.imgs,imageID)||(q.doc?!goodDoc(q.doc)||!goodMore(q.more)||!goodCard(q.card):!q.imgs.length)||!list(q.answers,imageID)||(!q.issue&&!Core.hasAnswer(q)))throw Error(invalid);
       ids.add(q.id);
     }

@@ -57,7 +57,7 @@ if(!['localhost','127.0.0.1'].includes(site.hostname))throw Error('Local SITE re
   await p.getByRole('button',{name:'問題回報',exact:true}).click();
   await p.locator('#reportBox').getByRole('heading',{name:'問題回報'}).waitFor();
   await shot('report');await p.locator('[data-report=close]').first().click();assert.deepEqual(await record(),before);
-  await action('manual');await p.locator('.practiceBar').waitFor();await screen('practice');
+  await action('check');await p.locator('.practiceBar').waitFor();await screen('practice');
   assert.deepEqual(errors,[]);
   console.log('PASS full action labels, 48px controls, home/login/detail/practice headers, cancel delete and close report preserve question and history');
  }finally{await b.close()}

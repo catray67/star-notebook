@@ -192,7 +192,7 @@ async function mock(){
     assert.match(await el('.answerDetails').innerText(),/幾盒/);
     assert.equal(await el('.answerDetails .katex').count(),1);
     assert.ok(await p.evaluate(()=>lessons.every(s=>!s.includes('每盒')&&!s.includes('你修改的答案'))));
-    await tap('manual');await tap('pickOption:2');await tap('check');
+    await tap('pickOption:2');await tap('check');
     await button('finish:retire').waitFor();
     await tap('finish:retire');await button('go:book').waitFor();
     console.log('PASS existing options only, live preview, independent restores, reload while typing, same saved schema, correct practice key');

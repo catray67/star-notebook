@@ -221,3 +221,19 @@
   .bookLayout .orgTop .link{font-size:13px;padding-inline:4px}
   .bookQuestion .questionActions button{font-size:14px}
 }
+
+/* The student's star, and answering from the question page itself. */
+.starBtn{flex:none;min-width:44px;min-height:44px;padding:8px;color:#8089a3;background:none}
+.starBtn svg{width:25px;height:25px}
+.starBtn.on,.starMark{color:#d58a00}
+.starBtn.on svg,.starMark svg{fill:currentColor}
+.starMark{display:inline-flex;flex:none;align-items:center}
+.checkScan .itemhead .starBtn{margin-right:auto}
+.questionMarks{display:flex;align-items:center;gap:6px;flex:none;margin:-6px 0 -6px auto}
+.answerHere{margin:16px 0 6px}
+.answerHere .duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.answerHere .duo>:only-child{grid-column:1/-1}
+.answerHere .duo button{min-height:50px;padding:8px;gap:6px;line-height:1.45}
+.answerHere .primary:disabled{background:#e5e8f3;color:#5e6782;opacity:1;box-shadow:none}
+.answerHere p{font-size:15px;margin-top:7px}
+.bookQuestion button.option.on:after{content:"";flex:none;width:11px;height:6px;border:solid #5347c6;border-width:0 0 2.5px 2.5px;transform:rotate(-45deg);margin-right:4px}

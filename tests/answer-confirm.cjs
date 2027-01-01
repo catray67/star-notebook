@@ -114,6 +114,7 @@ function paper(q){
     assert.deepEqual([await pressed('confirmAnswer:0'),await pressed('laterAnswer:0')],['false','false']);
     assert.ok(await el('.verdict').evaluate(v=>v.compareDocumentPosition(document.querySelector('.ansBody'))&Node.DOCUMENT_POSITION_PRECEDING),'after the explanation');
     await fit();await shot('1-undecided',el('.verdict'));
+    await tap('starItem:0');assert.equal(await pressed('starItem:0'),'true');await shot('0-star',el('.itemhead'));
     await tap('laterAnswer:0');assert.equal(await status(),'晚點確認');await shot('2-later',el('.verdict'));
     await tap('confirmAnswer:0');assert.equal(await status(),'你已確認');await shot('3-confirmed',el('.verdict'));
     assert.deepEqual([await pressed('confirmAnswer:0'),await pressed('laterAnswer:0')],['true','false']);
@@ -122,9 +123,9 @@ function paper(q){
     await tap('confirmAnswer:0');assert.equal(await status(),'待確認','a second tap takes it back');
     await tap('confirmAnswer:0');
     await p.waitForFunction(async()=>(await Vault.note('scan')).items[0].confirmed===true);
-    await enter();assert.equal(await status(),'你已確認','kept after closing the page');
+    await enter();assert.equal(await status(),'你已確認','kept after closing the page');assert.equal(await pressed('starItem:0'),'true');
     let q=await save();
-    assert.deepEqual([q.issue,q.confirmed,q.text.split('\n')[0]],['',true,'答案：18 棵']);
+    assert.deepEqual([q.issue,q.confirmed,q.text.split('\n')[0],q.star],['',true,'答案：18 棵',true]);
     await open(q.id);assert.equal(await el('.verdict').count(),0);
     await el('.answerDetails summary').tap();assert.match(await el('.solution').innerText(),/這題的答案由你確認過/);
     assert.doesNotMatch(await el('.solution').innerText(),/另一個 AI 核對過/);
@@ -133,7 +134,7 @@ function paper(q){
     for(const later of [false,true]){
       await enter();await scan({...base,main_no:later?'11':'10',stem:base.stem.replace('240',later?'300':'270')},'20 棵','22 棵');
       if(later)await tap('laterAnswer:0');
-      q=await save();assert.deepEqual([q.issue,q.confirmed],['答案要確認',undefined]);
+      q=await save();assert.deepEqual([q.issue,q.confirmed,q.star],['答案要確認',undefined,undefined]);
     }
     await open(q.id);
     assert.ok(await el('.answerDetails').evaluate(d=>d.open),'the answer is in view');

@@ -224,6 +224,10 @@ const Core = (() => {
     q.issue='';q.confirmed=true;s.undo=null;
     refresh(s,day);
   }
+  // The student's own mark for an important question. It never changes the reviews.
+  function star(s,id,on) {
+    for(const q of [byId(s,id),s.undo?.q?.id===id&&s.undo.q])if(q){if(on)q.star=true;else delete q.star;}
+  }
   // Take away the photo of the whole page and keep the question. One page can hold several questions.
   function dropPage(s,page) {
     const list=s.qs.filter(q=>q.doc?.page&&(!page||q.doc.page===page));
@@ -586,6 +590,6 @@ const Core = (() => {
   // A row without any printed number still needs a name on the page.
   const numbered=no=>/^無題號/.test(no)?no:'第 '+no+' 題';
   return {numbered,assisted,resetAttempt,resumeAttempt,papers,practiceStats,materials,dueMaterials,readMaterial,binder,explanation,explained,catalog,subjects,rules,reasons,usual,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,setExamFilter,inScope,examTime,isRest,
-    ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,status,fill,refresh,save,answered,confirmAnswer,remove,removeMany,dropPage,plan,start,flag,early,mark,undo};
+    ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,status,fill,refresh,save,answered,confirmAnswer,star,remove,removeMany,dropPage,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;

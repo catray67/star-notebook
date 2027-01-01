@@ -55,7 +55,7 @@ testSchedule();
  p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(5500);
  await c.route(/^https?:/,r=>{if(process.env.SITE&&r.request().url().startsWith(new URL('.',process.env.SITE).href))return r.continue();errors.push('unexpected network request');return r.abort()});
  const click=a=>p.locator('[data-a="'+a+'"]:visible').first().click(),wait=a=>p.locator('[data-a="'+a+'"]:visible').first().waitFor();
- const manual=async id=>{await click('go:book');await click('detail:'+id);await click('manual');};
+ const manual=async id=>{await click('go:book');await click('detail:'+id);};
  const snapshot=async name=>{if(process.argv.includes('--screenshots'))await p.screenshot({path:path.resolve('驗收截圖',name+'.png'),animations:'disabled'});};
  const checkButtons=async()=>{
   for(const [width,height] of [[320,568],[844,390],[1220,800],[390,844]]){
@@ -97,9 +97,9 @@ testSchedule();
    return [back.s.qs.map(q=>q.track),back.images.size,back.s.history.map(h=>h.rate),Core.plan(back.s,Core.plus(d,40))];
   },d);
   assert.deepEqual(result,[['retired','retired','retired'],1,['自己會','翻書或問人才會','自己會'],[]]);
-  await click('detail:2');await click('recover');await wait('manual');
+  await click('detail:2');await click('recover');await wait('check');
   assert.deepEqual(await p.evaluate(async d=>Core.plan(await Vault.open(d),Core.plus(d,1)),d),[2]);
-  await click('manual');await click('pickOption:3');await click('check');await wait('finish:retire');await checkButtons();await snapshot('23-選擇題-已會不再出題');
+  await click('pickOption:3');await click('check');await wait('finish:retire');await checkButtons();await snapshot('23-選擇題-已會不再出題');
   assert.deepEqual(errors,[]);console.log('PASS photo, choice retry, written, phone and desktop buttons, reload, backup and re-enable');
  }catch(e){console.log((await p.locator('body').innerText()).slice(0,450));throw e}
  finally{await b.close()}

@@ -74,13 +74,13 @@ require('./paper-browser.cjs')({數學:23,國文:3,英文:1},async({p,el,tap,but
   assert.deepEqual((await book()).qs,before.qs);assert.deepEqual((await book()).history,before.history);
   console.log('PASS narrow screens, IME, printed number vs notebook ID, search, tags, clear, filtered paper, back, no record changes');
 
-  await search('#27',[27]);await tap('detail:27');await tap('manual');
+  await search('#27',[27]);await tap('detail:27');
   await tap('pickOption:0');await tap('check');await el('.option.bad').waitFor();
   assert.equal(await el('.option.good').count(),0);await tap('again');
   await tap('pickOption:1');await tap('check');await el('.option.good').waitFor();
   assert.equal(await el('.option.good b').innerText(),'2');
   assert.equal(await button('finish:solo').count(),0);
-  await tap('finish:help');await tap('go:book');await tap('detail:23');await tap('manual');
+  await tap('finish:help');await tap('go:book');await tap('detail:23');
   await tap('pickOption:2');await tap('pickOption:0');await tap('check');
   await el('.option.good').nth(1).waitFor();
   assert.deepEqual(await el('.option.good b').allInnerTexts(),['Ａ','Ｃ']);
@@ -89,10 +89,9 @@ require('./paper-browser.cjs')({數學:23,國文:3,英文:1},async({p,el,tap,but
   await tap('pickOption:0');await tap('pickOption:2');await tap('check');
   await el('.option.good').nth(1).waitFor();
   assert.equal(await button('finish:solo').count(),0);
-  await tap('stop');await tap('go:book');await tap('detail:22');await tap('manual');
-  await tap('manualYes');
-  await el('.practicePage .alert').waitFor();
-  assert.equal(await button('check').count(),0);await tap('stop');
+  await tap('stop');await tap('go:book');await tap('detail:22');
+  await el('.bookQuestion .alert').waitFor();
+  assert.equal(await button('check').count(),0);assert.equal(await el('.bookQuestion button.option').count(),0);
   await tap('go:book');await tap('detail:27');await tap('edit');
   const originalStem=await el('#fStem').inputValue();
   await el('#fStem').fill('字'.repeat(20000));await tap('saveText');
