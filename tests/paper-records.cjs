@@ -41,9 +41,19 @@ function settled(b,a,z){
   assert.equal(s.qs[1].due,tomorrow);assert.equal(s.qs[1].misses,1);assert.deepEqual(s.qs[2],before.qs[2]);
   assert.deepEqual([...P.dates(s)],[[1,day],[2,day]]);
   assert.equal(s.world.bay.first,false);assert.equal(C.harbor.earned(s.world.bay),0);
-  const applied=C.copy(s);P.finish(s,code,tomorrow);grade(s,['no','ok','ok'],tomorrow);
+  const applied=C.copy(s);P.finish(s,code,tomorrow);grade(s,['stop','ok','ok'],tomorrow);
   assert.deepEqual(s.history,applied.history);assert.deepEqual(s.world,applied.world);assert.deepEqual(s.qs,applied.qs);
-  assert.deepEqual(s.papers[code].marks,['no','ok','ok']);check(s);
+  assert.deepEqual(s.papers[code].marks,['stop','ok','ok']);check(s);
+  // A correction can bring back what the sheet stopped, or stop another question. Nothing else moves.
+  const back=grade(s,['no','ok','stop'],tomorrow);
+  assert.deepEqual([back.revised,back.stopped,back.resumed,back.mat],[true,1,1,0]);
+  assert.deepEqual(s.history,applied.history);assert.deepEqual(s.world,applied.world);
+  assert.deepEqual(s.qs,applied.qs.map((q,i)=>i===1?q:{...q,track:i?'retired':'live'}));check(s);
+  assert.deepEqual([C.status(s.qs[0]),C.status(s.qs[1]),C.status(s.qs[2])],['學習曲線複習','學習曲線複習','不再出題']);
+  // A question that is already mastered stays mastered.
+  s.qs[1].track='done';s.qs[1].due='';const kept=grade(s,['no','stop','stop'],tomorrow);
+  assert.equal(kept.stopped,0);assert.equal(s.qs[1].track,'done');
+  const again=grade(s,['no','ok','stop'],tomorrow);assert.equal(again.resumed,0);assert.equal(s.qs[1].track,'done');
   console.log('PASS draft, all marks, retirement, unchanged skipped question, repeat and correction');
 }
 {
@@ -85,6 +95,20 @@ function settled(b,a,z){
     assert.deepEqual(r.qs,y.qs);assert.equal(r.world.mat,y.world.mat);assert.equal(r.world.bay.first,false);
   }
   console.log('PASS 32 concurrent completion cases including contradictory grades and different dates');
+}
+{
+  // Corrections that stop or bring back a question still settle on every device.
+  for(const was of ['ok','no','stop'])for(const a of ['ok','no','stop'])for(const z of ['','ok','no','stop']){
+    const b=sheet(2);grade(b,[was,'ok']);
+    const x=C.copy(b),y=C.copy(b);
+    grade(x,[a,'ok']);if(z)grade(y,[z,'ok']);
+    const r=settled(b,x,y),back=settled(b,y,x);
+    assert.deepEqual(r.history,b.history);assert.equal(r.world.mat,b.world.mat);
+    if(!z||a===z)for(const t of [r,back]){
+      assert.equal(t.papers[code].marks[0],a);assert.equal(t.qs[0].track,a==='stop'?'retired':'live');
+    }
+  }
+  console.log('PASS 36 corrections that stop or resume a question, with and without a second device');
 }
 {
   const base=sheet(2),a=C.copy(base),z=C.copy(base);

@@ -66,19 +66,29 @@ require('./paper-browser.cjs')({數學:3,國文:1},async({p,el,tap,button,shot,e
   await tap('paperOpen:'+code);await button('paperFinish').waitFor();assert.ok(await button('paperFinish').isDisabled());
   await el('#key-'+pos+' summary').click();
   assert.match(await el('#key-'+pos).innerText(),/（2）10/);
+  assert.deepEqual(await el('.gradeChoices').first().locator('button').allInnerTexts(),['對','錯','不再出題']);
+  assert.doesNotMatch(await el('main').innerText(),/沒寫|我確定會了/);
   await tap('paperGrade:'+pos+':ok');await wait(s=>s.papers[code].marks[pos]==='ok');
   await tap('paperGrade:'+pos+':stop');await wait(s=>s.papers[code].marks[pos]==='stop');
   await tap('paperGrade:'+second+':no');await wait(s=>s.papers[code].marks[second]==='no');
   assert.deepEqual((await book()).qs,original.qs);assert.equal((await book()).history.length,0);
   const half=await backup();assert.equal(half.count,0);assert.deepEqual(half.s.papers,(await book()).papers);
   await p.reload();await enter();await tap('paperFiles');assert.match(await el('main').innerText(),/批改中/);
-  await tap('paperOpen:'+code);assert.equal(await el('.gradeStop').getAttribute('aria-checked'),'true');
+  await tap('paperOpen:'+code);
+  assert.equal(await button('paperGrade:'+pos+':stop').getAttribute('aria-pressed'),'true');
+  assert.equal(await button('paperGrade:'+pos+':ok').getAttribute('aria-pressed'),'false');
   await p.evaluate(async d=>{
     const s=await Vault.open(d);Core.remove(s,3,d);await Vault.commit(s);
   },day);
   await p.reload();await enter();await tap('paperFiles');await tap('paperOpen:'+code);
   await el('.gradeItem.gone').waitFor();assert.match(await el('.gradeItem').nth(removed).innerText(),/題目已刪除/);
-  await tap('paperGrade:'+blank+':skip');await wait(s=>s.papers[code].marks[blank]==='skip');
+  // A sheet from an older version can still hold 沒寫. It stays readable and can be finished.
+  await p.evaluate(async({day,code,blank})=>{
+    const s=await Vault.open(day);Core.papers.mark(s,code,blank,'skip');await Vault.commit(s);
+  },{day,code,blank});
+  await p.reload();await enter();await tap('paperFiles');await tap('paperOpen:'+code);
+  assert.equal(await el('.gradeItem').nth(blank).locator('.mark-skip').innerText(),'沒寫');
+  assert.equal(await el('.gradeItem').nth(blank).locator('[aria-pressed=true]').count(),0);
   await size(320);await size(390);await top();await shot('05-grading');
   await el('#key-'+pos+' summary').click();await el('.gradeItem').nth(pos).evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
   await shot('06-answer');
@@ -90,11 +100,22 @@ require('./paper-browser.cjs')({數學:3,國文:1},async({p,el,tap,button,shot,e
   assert.equal(finish.world.bay.first,false);
   await p.evaluate(()=>document.querySelector('#toast')?.classList.remove('visible'));
   await top();await shot('07-result');
+  assert.match(await el('.gradeResult').innerText(),/答對 0　答錯 1　不再出題 1　沒寫 1/);
+  assert.equal(await el('.gradeItem').nth(pos).locator('.mark-stop').innerText(),'不再出題');
   await tap('paperCorrect');await tap('paperGrade:-1:ok');
   await wait(s=>s.papers[code].draft?.[blank]==='ok');
   await tap('paperFinish');await button('paperCorrect').waitFor();
   const after=await book();assert.equal(after.world.mat,finish.world.mat);
   assert.deepEqual(after.history,finish.history);assert.deepEqual(after.qs,finish.qs);
+  // Changing 不再出題 to 對 brings the question back, and the other way round stops it again.
+  await tap('paperCorrect');await tap('paperGrade:'+pos+':ok');await wait(s=>s.papers[code].draft?.[pos]==='ok');
+  await tap('paperFinish');await button('paperCorrect').waitFor();
+  assert.match(await el('#toast').innerText(),/1 題移回學習曲線複習/);
+  assert.equal((await book()).qs[0].track,'live');
+  await tap('paperCorrect');await tap('paperGrade:'+pos+':stop');await wait(s=>s.papers[code].draft?.[pos]==='stop');
+  await tap('paperFinish');await button('paperCorrect').waitFor();
+  assert.match(await el('#toast').innerText(),/1 題不再出題/);
+  assert.deepEqual((await book()).qs,finish.qs);assert.deepEqual((await book()).world,finish.world);
   const restored=await backup();assert.deepEqual(restored.s.papers,after.papers);
   await print();await tap('paperRedo');await button('paperPrint').waitFor();
   assert.ok((await el('.folioTop span').first().innerText()).includes(code));

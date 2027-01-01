@@ -152,7 +152,10 @@ const Core = (() => {
   const examTime = (s,d) => !!s.settings.exam.start && d>=plus(s.settings.exam.start,-14) && d<=s.settings.exam.end;
   const isRest = (s,d) => s.restAfter===d || s.settings.off.includes(dow(d)) || s.settings.dates.includes(d);
   const hasAnswer = q => q.answers.length || q.text.trim().length;
-  const status = q => q.issue ? '待修理' : ({live:'正在練',wait:'排隊',done:'已練會',archive:'會考倉庫',retired:'不再出題'})[q.track];
+  // At most 40 questions have a live review date, the rest wait for a free place.
+  // Students see one name for both. The stored tracks stay as they are.
+  const reviewing='學習曲線複習';
+  const status = q => q.issue ? '待修理' : ({live:reviewing,wait:reviewing,done:'已練會',archive:'會考倉庫',retired:'不再出題'})[q.track];
   const reviewOrder=(a,b)=>a.due.localeCompare(b.due)||b.misses-a.misses;
   function fill(s,day) {
     const slots=40-s.qs.filter(q=>q.track==='live').length;
@@ -364,6 +367,7 @@ const Core = (() => {
   // Printed sheets reference original questions by position. No answers,
   // photos, or rendered documents are duplicated in the shared book.
   const paperCode=k=>typeof k==='string'&&/^[A-F0-9]{12}$/.test(k);
+  // "stop" is right and retires the question. Only older sheets hold "skip" (沒寫).
   const paperMarks=['','ok','stop','no','skip'];
   const paperRight=m=>m==='ok'||m==='stop';
   const paperAttempted=m=>paperRight(m)||m==='no';
@@ -432,7 +436,7 @@ const Core = (() => {
       if(recorded.get(key(id,day))===code)count(id,day,right);
       else extra.push({id,day,right});
     });
-    // A correction from "沒寫" can introduce a result with no history row.
+    // A correction from an old "沒寫" mark can introduce a result with no history row.
     for(const {id,day,right} of extra)count(id,day,right);
     return stats;
   }
@@ -454,12 +458,21 @@ const Core = (() => {
   }
   function finishPaper(s,code,d){
     const p=s.papers?.[code],marks=p?.draft||p?.marks;
-    if(!p||p.ids.some((id,i)=>id&&!marks[i]))throw Error('請為每一題選「對」「錯」或「沒寫」。');
+    if(!p||p.ids.some((id,i)=>id&&!marks[i]))throw Error('請為每一題選「對」「錯」或「不再出題」。');
     // Corrections are saved separately until confirmed. Only the first
-    // completion can affect the learning queue or grant materials.
+    // completion can change review dates or grant materials. A correction
+    // can still stop a question, or bring back one that this sheet stopped.
     if(p.done){
+      let stopped=0,resumed=0;
+      p.ids.forEach((id,i)=>{
+        const q=id&&byId(s,id),was=p.marks[i]==='stop',now=marks[i]==='stop';
+        if(!q||was===now)return;
+        if(now&&q.track!=='retired'&&q.track!=='done'){stopQuestion(q);stopped++;}
+        else if(was&&q.track==='retired'){q.track='wait';resumed++;}
+      });
       p.marks=marks;delete p.draft;
-      return {count:0,mat:0,revised:true};
+      if(stopped||resumed){s.undo=null;refresh(s,d);}
+      return {count:0,mat:0,revised:true,stopped,resumed};
     }
     p.done=d;
     const seen=new Set(s.history.filter(h=>h.day===d).map(h=>h.id));
@@ -618,6 +631,6 @@ const Core = (() => {
   // A row without any printed number still needs a name on the page.
   const numbered=no=>/^無題號/.test(no)?no:'第 '+no+' 題';
   return {numbered,assisted,resetAttempt,resumeAttempt,papers,practiceStats,materials,dueMaterials,readMaterial,binder,explanation,explained,catalog,subjects,rules,reasons,usual,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,setExamFilter,inScope,examTime,isRest,
-    ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,status,fill,refresh,save,answered,confirmAnswer,star,remove,removeMany,dropPage,plan,start,flag,early,mark,undo};
+    ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,reviewing,status,fill,refresh,save,answered,confirmAnswer,star,remove,removeMany,dropPage,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;

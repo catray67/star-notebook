@@ -786,7 +786,7 @@
   function nextLabel(q){
     if(q.issue)return q.issue;
     if(q.track!=='live')return C.status(q);
-    return q.due<=day?'可以練習':md(q.due)+' 再練';
+    return C.reviewing+' · '+(q.due<=day?'今天':md(q.due));
   }
   // ---- Typed questions made by the AI ----
   function math(t){
@@ -1611,15 +1611,15 @@
     const scope=s.qs.filter(org.search(bookQuery)),chapterBar=Chapters.bar(scope);
     const pool=chapterBar?Chapters.filtered(scope):scope;
     const stats=C.practiceStats(s);
-    const counts=new Map([['全部',pool.length],['還沒做過',0],['做錯過',0]]);
+    const counts=new Map([['全部',pool.length],[starred,0],[C.reviewing,0],['還沒做過',0],['做錯過',0]]);
     for(const q of pool){
-      if(q.star)counts.set(starred,(counts.get(starred)||0)+1);
+      if(q.star)counts.set(starred,counts.get(starred)+1);
       const key=bookStatus(q);
       counts.set(key,(counts.get(key)||0)+1);
       const attempt=practiceFilter(stats.get(q.id));
       if(attempt)counts.set(attempt,counts.get(attempt)+1);
     }
-    const options=['全部',starred,'還沒做過','做錯過','待修理','正在練','排隊','解題中','已練會','會考倉庫','不再出題']
+    const options=['全部',starred,C.reviewing,'還沒做過','做錯過','待修理','解題中','已練會','會考倉庫','不再出題']
       .filter(k=>counts.has(k)||k===filter);
     const list=pool.filter(q=>inStatus(q,stats)).reverse(),limited=bookLimited()||pool!==scope;
     const empty=limited&&!list.length,plain=!bookQuery.trim()&&filter==='全部'&&pool===scope;
@@ -1631,7 +1631,7 @@
       ${list.length>batch+20?btn('more','顯示更多','soft centered'):''}`;
   }
   const practiceFilter=row=>!row?'還沒做過':row.wrong?'做錯過':'';
-  const starred='星號',inStatus=(q,stats)=>filter==='全部'||filter===starred&&q.star||bookStatus(q)===filter||practiceFilter(stats.get(q.id))===filter;
+  const starred='星號標記',inStatus=(q,stats)=>filter==='全部'||filter===starred&&q.star||bookStatus(q)===filter||practiceFilter(stats.get(q.id))===filter;
   const bookLimited=()=>!!(org.filtered()||bookQuery.trim()||filter!=='全部');
   function searchBook(value){
     if(page!=='book'||value===bookQuery)return;
@@ -2760,7 +2760,7 @@
       case 'deleteYes':await change(t=>C.remove(t,activeId,day));render(backPage);msg('已刪除這一題');break;
       case 'recover':
         await change(t=>{const q=C.byId(t,activeId);if(q.track==='archive')q.exam=true;q.track='wait';t.undo=null;C.fill(t,day);});
-        render('detail');msg(C.byId(s,activeId).track==='wait'?'已移回排隊區':'已移回練習');solveAll();break;
+        render('detail');msg('已移回'+C.reviewing);solveAll();break;
       case 'pick':select(x);break;
       case 'snap':select(x,true);break;
       case 'replace':select(x,!!apple,Number(y));break;
