@@ -47,6 +47,18 @@ require('./paper-browser.cjs')({國文:5,數學:10},async({p,el,tap,button,shot,
   await tap('paperProof');await button('paperPrint').waitFor();
   assert.match(await el('.paperStack').innerText(),/（2）將/);
   await tap('paperEdit');await count.fill('0');assert.ok(await button('paperProof').isDisabled());
+  // The arrows change the number by one and keep it between 1 and the questions on offer.
+  const up=button('paperStep:up'),down=button('paperStep:down'),value=()=>count.inputValue();
+  assert.ok(await down.isDisabled());await up.click();assert.equal(await value(),'1');await expect([1]);
+  assert.ok(await down.isDisabled());assert.ok(await button('paperProof').isEnabled());
+  for(let i=0;i<4;i++)await up.click();
+  assert.equal(await value(),'5');await expect([5]);await down.click();assert.equal(await value(),'4');await expect([4]);
+  await count.fill('');assert.ok(await down.isDisabled());await up.click();assert.equal(await value(),'1');
+  await count.fill('2.5');await down.click();assert.equal(await value(),'2');
+  await count.fill('99');assert.ok(await up.isDisabled());await down.click();assert.equal(await value(),'10');assert.ok(await up.isDisabled());
+  await tap('paperRatio:equal');assert.equal(await value(),'10','the number stays after another option');await tap('paperRatio:ratio');
+  for(const b of [up,down]){const r=await b.boundingBox();assert.ok(r.width>=44&&r.height>=44,JSON.stringify(r));}
+  await el('.paperCount').scrollIntoViewIfNeeded();await shot('03-arrows');
   await p.setViewportSize({width:320,height:700});await count.fill('5');
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.equal((await book()).history.length,0);

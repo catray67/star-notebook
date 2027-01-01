@@ -228,7 +228,10 @@ function createWorksheet({btn,esc,rich,math,chip,name,starMark,md,render,showIma
         <div class="subjectChecks">${subjects.map(k=>`<button type="button" data-a="paperSubject:${k}" aria-pressed="${chosen.has(k)}">${chosen.has(k)?icon('check',16):''}${esc(names[k]||k)}</button>`).join('')}</div>
         ${rangeOptions()}
         ${markOptions(s)}
-        ${picking?'':`<label class="paperCount">想抽幾題？ <input type="number" inputmode="numeric" id="paperCount" min="1" step="1" value="${amount}" aria-describedby="drawNote"> 題</label>
+        ${picking?'':`<div class="paperCount"><label for="paperCount">想抽幾題？</label>
+            <span class="countStep">${btn('paperStep:down','','','down','aria-label="少一題" title="少一題"')}
+              <input type="number" inputmode="numeric" id="paperCount" min="1" step="1" value="${amount}" aria-describedby="drawNote">
+              ${btn('paperStep:up','','','up','aria-label="多一題" title="多一題"')}</span> 題</div>
           <div class="paperTabs drawMode" role="group" aria-label="各科題數">
             ${btn('paperRatio:ratio','依錯題比例','','','aria-pressed="'+!equal+'"')}
             ${btn('paperRatio:equal','各科平均','','','aria-pressed="'+equal+'"')}
@@ -252,6 +255,8 @@ function createWorksheet({btn,esc,rich,math,chip,name,starMark,md,render,showIma
     const list=eligible(),n=number(list);
     const available=document.getElementById('availableCount');
     if(available)available.textContent=list.length;
+    for(const b of document.querySelectorAll('[data-a^="paperStep:"]'))
+      b.disabled=!list.length||(b.dataset.a==='paperStep:up'?amount>=list.length:!(amount>1));
     const preview=document.getElementById('paperDistribution');
     if(preview)preview.innerHTML=n?`<strong>預計抽 ${n} 題</strong>`+
       plan(list).map(g=>`<span>${esc(names[g.sub]||g.sub)} <b>${g.count}</b> 題</span>`).join(''):'';
@@ -296,6 +301,13 @@ function createWorksheet({btn,esc,rich,math,chip,name,starMark,md,render,showIma
     rememberOpen();
     switch(a){
       case 'paperBack':return render('book');
+      case 'paperStep':{
+        // A typed number may be empty, too large or not whole. One tap brings it back into range.
+        const n=amount>0?amount:0;
+        amount=Math.max(1,Math.min(eligible().length,x==='up'?Math.floor(n)+1:Math.ceil(n)-1));
+        document.getElementById('paperCount').value=amount;
+        return refresh();
+      }
       case 'paperNew':return begin(get(),sourceSubject,sourceFilter);
       case 'paperFiles':
         screen='list';active='';return render('worksheet');
