@@ -497,7 +497,9 @@ const Core = (() => {
     s.finished=u.finished;
     s.undo=null;
   }
-  return {assisted,resetAttempt,resumeAttempt,papers,practiceStats,materials,dueMaterials,readMaterial,explanation,explained,catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,setExamFilter,inScope,examTime,isRest,
+  // A row without any printed number still needs a name on the page.
+  const numbered=no=>/^無題號/.test(no)?no:'第 '+no+' 題';
+  return {numbered,assisted,resetAttempt,resumeAttempt,papers,practiceStats,materials,dueMaterials,readMaterial,explanation,explained,catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,setExamFilter,inScope,examTime,isRest,
     ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,status,fill,refresh,save,answered,remove,removeMany,dropPage,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;

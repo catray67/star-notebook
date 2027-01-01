@@ -81,7 +81,7 @@ function createReturnUI({btn,md,esc,name,expedition,subjectName=q=>q.sub}){
   function trail(q,v,day){
     if(!v)return '';
     const pos=q.step,steps=C.ladder(q).map((_,i,a)=>!i?'訂正':i===a.length-1?'兩週回想':i===1?'新題':'再挑戰');
-    const origin=q.doc.no&&!q.demo?'原卷第 '+esc(q.doc.no)+' 題':name(q);
+    const origin=q.doc.no&&!q.demo?'原卷'+esc(Core.numbered(q.doc.no)):name(q);
     return `<div class="recallPath"><div class="pathLegend">${icon('book',16)}${origin}${q.last&&q.last<day?'　·　上次練習 '+md(q.last):''}</div>
       <ol aria-label="這一題的複習進度">${steps.map((label,i)=>`<li ${i===pos?'aria-current="step"':i<pos?'class="passed"':''}><i>${i<pos?icon('check',13):i+1}</i>${label}</li>`).join('')}</ol></div>`;
   }

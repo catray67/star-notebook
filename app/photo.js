@@ -96,12 +96,24 @@ const Photo=(()=>{
       return list[Math.floor(list.length*.7)]||1;
     });
     const gg=Math.min(2.5,Math.max(1,tone[0]/tone[1])),gb=Math.min(2.5,Math.max(1,tone[0]/tone[2]));
-    for(let i=0,j=0;i<mask.length;i++,j+=4){
+    const red=j=>{
       const r=data[j],g=data[j+1]*gg,b=data[j+2]*gb;
-      if(r>=32 && r-g>=Math.max(16,r*.21) && r-b>=Math.max(12,r*.14)){
-        mask[i]=1;count++;
+      return r>=32 && r-g>=Math.max(16,r*.21) && r-b>=Math.max(12,r*.14);
+    };
+    for(let i=0;i<mask.length;i++)if(red(i*4)){mask[i]=1;count++;}
+    // A ring drawn in the margin marks the row beside it. Nothing is printed
+    // inside, so the reader must be told to look along the row instead.
+    const blank=(cx,cy,rx,ry)=>{
+      const light=[];
+      for(let y=Math.ceil(cy-ry);y<=cy+ry;y++)for(let x=Math.ceil(cx-rx);x<=cx+rx;x++){
+        if(((x-cx)/rx)**2+((y-cy)/ry)**2>1)continue;
+        const j=(y*w+x)*4;
+        if(!red(j))light.push((data[j]+data[j+1]+data[j+2])/3);
       }
-    }
+      light.sort((a,b)=>a-b);
+      const paper=light[Math.floor(light.length*.8)];
+      return light.length>20&&light.findIndex(v=>v>=paper*.66)<light.length*.015;
+    };
     const size=Math.max(w,h),min=Math.max(9,size/135),gap=size>=1300?3:2;
     const queue=new Int32Array(count),rings=[],holes=[];
     for(let start=0;start<mask.length;start++){
@@ -136,13 +148,13 @@ const Photo=(()=>{
       }
       if(inner>n*.12||sectors.reduce((a,b)=>a+b,0)<20){holes.push(...inside);continue;}
       if(rings.some(r=>Math.abs(cx-r.cx)<dx*.32&&Math.abs(cy-r.cy)<dy*.32))continue;
-      rings.push({cx,cy});
+      rings.push({cx,cy,empty:blank(cx,cy,dx*.3,dy*.3)});
     }
     for(const o of holes){
       if(!rings.some(r=>Math.hypot(o.cx-r.cx,o.cy-r.cy)<size*.02))rings.push(o);
     }
-    return rings.sort((a,b)=>a.cy-b.cy||a.cx-b.cx).map(({cx,cy},i)=>({
-      id:i+1,x:Math.round(cx*1000/w),y:Math.round(cy*1000/h)
+    return rings.sort((a,b)=>a.cy-b.cy||a.cx-b.cx).map(({cx,cy,empty},i)=>({
+      id:i+1,x:Math.round(cx*1000/w),y:Math.round(cy*1000/h),...(empty?{empty}:{})
     }));
   }
   // Cut a figure out of a page. The box is given in thousandths of the page.

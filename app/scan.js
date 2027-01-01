@@ -1,6 +1,6 @@
 'use strict';
 // These views present the existing scan draft. Only the notebook writes to storage.
-function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,duplicates}){
+function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,duplicates,partsOf}){
   const {icon}=Art;
   const steps=['照片','讀題','確認'];
   function top(step,title){
@@ -125,7 +125,7 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
     panel.className='numberPicker';
     panel.innerHTML=`<div class="dialogtop"><h2>${read?'圈選漏掉的題目':'點選題號'} <small>第 ${page} 張</small></h2>
         <button class="link" id="cancelPoints">取消</button></div>
-      <p>${read?`${read.length?'綠色是已經讀到的。':''}點一下漏掉的題號，就會圈起來。再點一次可取消。`:'點一下印刷的題號，可選多題。再點一次可取消。'}</p>
+      <p>${read?`${read.length?'綠色是已經讀到的。':''}點一下漏掉的題號，就會圈起來。再點一次可取消。`:'點一下印刷的題號，可選多題。再點一次可取消。'}沒有題號時，點那一列旁邊。</p>
       <div class="pointTools"><strong role="status"></strong>
         <button class="plain" id="pointZoom" aria-pressed="false">${icon('zoom',18)}<span>放大</span></button>
         <button class="plain" id="undoPoint">${icon('undo',18)}復原</button></div>
@@ -140,6 +140,7 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
     const el=s=>panel.querySelector(s),sheet=el('.pointSheet'),img=el('img'),done=el('#applyPoints');
     const undo=el('#undoPoint'),clear=el('#clearPoints'),zoom=el('#pointZoom');
     const history=[];
+    let level=1;
     function draw(){
       el('[role=status]').textContent=`${read?'已圈':'已選'} ${points.length} 題`;
       const dot=(p,name='')=>`<i${name} style="left:${p.x/10}%;top:${p.y/10}%"></i>`;
@@ -149,7 +150,7 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
       done.textContent=read?points.length?`補讀這 ${points.length} 題`:'先圈漏掉的題號':!points.length&&!noMarks?'改回自動找紅圈':points.length||!initial.length?'選好了':'取消全部選取';
     }
     function toggle(x,y,r){
-      const i=points.findIndex(p=>Math.hypot((x-p.x)*r.width/1000,(y-p.y)*r.height/1000)<=14);
+      const i=points.findIndex(p=>Math.hypot((x-p.x)*r.width/1000,(y-p.y)*r.height/1000)<=(level>1?10:8));
       history.push(points.slice());
       if(i<0)points.push({x,y});else points.splice(i,1);
       draw();
@@ -170,11 +171,18 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
       cursor.style.left=aim.x/10+'%';cursor.style.top=aim.y/10+'%';
       cursor.scrollIntoView({block:'nearest',inline:'nearest'});
     };
-    zoom.onclick=()=>{
-      const big=sheet.classList.toggle('big');
-      zoom.setAttribute('aria-pressed',String(big));
-      zoom.querySelector('span').textContent=big?'縮小':'放大';
-    };
+    // Numbers can sit a few pixels apart on a phone. Three sizes, and the last
+    // circled number stays in view. Without one, keep the margin where numbers are.
+    const stage=el('.pointStage');
+    function size(to){
+      const y=(stage.scrollTop+stage.clientHeight/2)/Math.max(1,sheet.offsetHeight),last=points.at(-1);
+      level=to;sheet.dataset.zoom=level;
+      zoom.setAttribute('aria-pressed',String(level>1));
+      zoom.querySelector('span').textContent=['放大','再放大','縮回'][level-1];
+      stage.scrollLeft=(last?last.x/1000:0)*sheet.offsetWidth-stage.clientWidth/2;
+      stage.scrollTop=(last?last.y/1000:y)*sheet.offsetHeight-stage.clientHeight/2;
+    }
+    zoom.onclick=()=>size(level%3+1);
     clear.onclick=()=>{history.push(points.splice(0));draw();};
     undo.onclick=()=>{points.splice(0,points.length,...history.pop());draw();};
     // Only confirmation commits the edited copy. Cancel and Esc preserve prior taps.
@@ -183,6 +191,8 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
       panel.close();
       apply(points.sort((a,b)=>a.y-b.y||a.x-b.x));
     };
+    // A landscape page is only a few lines tall on a phone. Open it enlarged.
+    img.onload=()=>{if(img.naturalWidth>img.naturalHeight&&stage.clientWidth<560){size(2);stage.scrollTop=0;}};
     img.src=url;draw();panel.showModal();
   }
   function progress(job){
@@ -276,7 +286,7 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
     if(match.similar)return '<span class="maybeSaved">可能存過</span>';
     const q=match.saved;
     const title=q?`這題 ${Number(q.created.slice(5,7))}月${Number(q.created.slice(8))}日存過了`:
-      `${match.skip?'':'文字'}和第 ${match.item.page+1} 張照片的第 ${esc(match.item.doc.no)} 題相同`;
+      `${match.skip?'':'文字'}和第 ${match.item.page+1} 張照片的${esc(Core.numbered(match.item.doc.no))}相同`;
     const note=!x.on?'已略過，不會解題或儲存。':match.skip?'已選擇再存一次。':
       duplicates.needsReview(x)||match.item&&duplicates.needsReview(match.item)?'內容可能不完整，已保留這題。':'附圖可能不同，已保留這題。';
     return `<div class="duplicateNotice">
@@ -286,7 +296,7 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
     </div>`;
   }
   function item(x,i,multi){
-    const number=`第 ${esc(x.doc.no)} 題`;
+    const number=esc(Core.numbered(x.doc.no)),parts=partsOf(x);
     const origin=multi?`第 ${x.page+1} 張原圖`:'看原圖';
     const match=duplicates.get(x);
     if(!x.on&&!match?.skip)return `<section class="card item omitted"><span>已略過${number}</span>
@@ -302,6 +312,7 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
         ${btn('fixText:'+i,'改文字','plain','edit')}
         ${btn('addFigure:'+i,x.figs.length?'重新選圖':'加上圖','plain','crop')}
         ${x.figs.length?btn('noFigure:'+i,'拿掉圖','plain','trash'):''}
+        ${parts?btn('splitItem:'+i,`拆開成 ${parts} 題`,'plain','undo'):''}
         ${x.on?btn('toggleItem:'+i,'略過這題','plain'):''}
       </div>
       ${x.on?picker(x,String(i))+`
@@ -330,7 +341,8 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
       ${pending?`<p>有 ${pending} 題要先核對文字或附圖，還沒送去解題。</p>`:
         skipped?'':`<p>${n?'綠勾是 AI 核對的選項，請再對照原卷。':'按「放回這題」就能重新選取。'}</p>`}
       ${dropPage?'<p class="partialText">你選擇不留原卷。存題後只保留題目內容和附圖，請先對照原圖。</p>':''}
-      ${pages.length?btn('addMissed'+(one?':'+pages[0]:''),'少了題目？自己圈選','link','edit'):''}
+      <div class="reviewLinks">${pages.length?btn('addMissed'+(one?':'+pages[0]:''),'少了題目？自己圈選','link','edit'):''}
+        ${chosen.some((x,i)=>chosen.some((y,j)=>j>i&&x.page===y.page))?btn('joinItems','太零碎？'+(one?'':'每張')+'合成一題','link','book'):''}</div>
       </div>
       ${scan.pages.map((p,i)=>{
         const issue=issues.get(p);

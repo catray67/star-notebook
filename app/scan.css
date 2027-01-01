@@ -104,14 +104,16 @@
   cursor:crosshair;user-select:none;-webkit-touch-callout:none;overflow:hidden
 }
 .numberPicker .pointSheet:active:not(:disabled){transform:none}
-.pointSheet.big{width:200%}
+.pointSheet[data-zoom="2"]{width:200%}
+.pointSheet[data-zoom="3"]{width:300%}
 .pointSheet img{width:100%;height:auto;pointer-events:none}
 .pointMarks i,.pointAim{
-  position:absolute;pointer-events:none;transform:translate(-50%,-50%);width:29px;height:29px;
-  border:3px solid #5534df;border-radius:50%;box-shadow:0 0 0 2px white,0 1px 5px 2px #1e145b36;background:#5341ed16
+  position:absolute;pointer-events:none;transform:translate(-50%,-50%);width:18px;height:18px;
+  border:2px solid #5534df;border-radius:50%;box-shadow:0 0 0 1px white;background:#5341ed1c
 }
-/* Already read. Kept lighter and smaller than the numbers being circled now. */
-.pointMarks .readMark{width:23px;height:23px;border:2px solid #14875f;background:#14875f1f;box-shadow:0 0 0 1px #ffffffb8}
+.pointSheet:is([data-zoom="2"],[data-zoom="3"]) .pointMarks i{width:24px;height:24px}
+/* Already read. The numbers being circled now stay purple. */
+.pointMarks .readMark{border:2px solid #14875f;background:#14875f1f;box-shadow:0 0 0 1px #ffffffb8}
 .pointSheet:focus-visible{outline-offset:-3px}
 .pointAim{display:none;left:50%;top:50%;width:17px;height:17px;border:2px dashed #183677;background:transparent}
 .pointSheet:focus-visible .pointAim{display:block}
@@ -248,7 +250,8 @@
 .checkScan .choices .chosen{background:#ecebff;border-color:#675cce;color:#4136a2;box-shadow:0 0 0 1px #675cce inset}
 .checkScan .omitted{display:flex;align-items:center;gap:10px;justify-content:space-between;padding-block:11px;font-size:15px;color:#495975}
 .checkScan .omitted .soft{padding:8px;gap:5px;font-size:15px;flex:none}
-.reviewNote .link{margin:2px 0 -6px -4px;padding:8px 4px;min-height:44px;gap:5px;color:#4038a4;font-size:16px;font-weight:700}
+.reviewLinks{display:flex;flex-wrap:wrap;column-gap:16px;margin:2px 0 -6px -4px}
+.reviewNote .link{padding:8px 4px;min-height:44px;gap:5px;color:#4038a4;font-size:16px;font-weight:700}
 .scanFlow .item{scroll-margin-top:84px}
 .scanFlow .missedCard{margin-top:14px;padding:var(--edge);border:1px dashed #a9a3e6;background:#f8f8ff;box-shadow:none}
 .missedCard h2{font-size:18px;color:#15274b}

@@ -3,7 +3,7 @@
 function createCorrectionUI({btn,esc,rich,md,chip,name,retireOption}){
   const {icon}=Art;
   const beacon=(lit=false)=>`<span class="beacon${lit?' glowing':''}" aria-hidden="true"><i></i></span>`;
-  const original=q=>q.doc?.no&&!q.demo?'原卷第 '+esc(q.doc.no)+' 題':name(q);
+  const original=q=>q.doc?.no&&!q.demo?'原卷'+esc(Core.numbered(q.doc.no)):name(q);
   const nova='<span class="guideNOVA" aria-hidden="true"></span>';
 
   function receipt({batch,next,recent,materials,action,first,paused,offline,lost,trouble,solving,day,rest}){

@@ -780,7 +780,7 @@
   const chip=q=>`<span class="subject s${Math.max(0,C.subjects.indexOf(q.sub))}">${esc(subjectName(q))}</span>`;
   const name=q=>q.demo?`體驗第 ${q.demo} 題`:`第 ${q.id} 題`;
   const bookName=q=>q.demo?name(q):q.doc?.no?
-    `原卷第 ${esc(q.doc.no)} 題 <small class="bookId">本內 #${q.id}</small>`:'本內 #'+q.id;
+    `原卷${esc(C.numbered(q.doc.no))} <small class="bookId">本內 #${q.id}</small>`:'本內 #'+q.id;
   function nextLabel(q){
     if(q.issue)return q.issue;
     if(q.track!=='live')return C.status(q);
@@ -874,7 +874,7 @@
       <p id="scopeLimit" class="fileWarning" role="status" ${AI.overLimit(scan.instruction)?'':'hidden'}>一次最多指定 10 題，請分次讀題。這次還沒送出，不會扣額度。</p></div>`;
   const org=createOrganizer({book:()=>s,draft:()=>draft,scan:()=>scan,esc,btn,panel,popup,change,render,day:()=>day,bookName,subjectName,image,showImages,remember,keepScan,msg,current:()=>page,reset:()=>{subject='';batch=0;filter='全部';}});
   const duplicates=ScanDuplicates.create();
-  const scanUI=createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker:org.picker,duplicates});
+  const scanUI=createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker:org.picker,duplicates,partsOf:x=>joined.get(x)?.length||0});
   // A failed photo stays in the existing draft. Device-only explanations are not part of a question or backup.
   // Keep taps off the photo and out of the saved draft. Replacing, rotating or
   // cropping creates a new page and can never inherit the old coordinates.
@@ -930,7 +930,32 @@
       items.push({on:true,complete,...Shelf.classify(s,{...q,complete}),why:'不會',page:i,figs,mark:{subs:q.subs,at:q.at,head:q.head},
         doc:{ai:true,no:q.no.trim().slice(0,12),kind:q.kind,passage:q.passage.trim(),stem:q.stem.trim(),options:q.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()})),told:q.corrected_answer.trim(),page:''}});
     }
+    if(items.length>1&&AI.oneQuestion(note).one)return {items:[joinItems(items)],issue:result.issue};
     return {items,issue:result.issue};
+  }
+  // Many small slips on one page can be kept as one question. The separate
+  // questions stay in memory until the page closes, so this can be undone.
+  const joined=new WeakMap();
+  function joinItems(list){
+    const best=list.find(x=>x.filed)||list.find(x=>x.aiClass?.sure)||list[0];
+    const figs=new Map(list.flatMap(x=>x.figs).map(f=>[f.id,f]));
+    const x={...best,on:true,complete:!list.some(duplicates.needsReview),why:list[0].why,page:list[0].page,figs:[...figs.values()],
+      mark:{subs:[],at:list.flatMap(o=>o.mark?.at||[]),head:list.flatMap(o=>o.mark?.head||[])},
+      doc:{ai:true,...AI.joinDocs(list.map(o=>o.doc)),page:''}};
+    for(const k of ['amended','preview','text','explanation','holdAnswer'])delete x[k];
+    joined.set(x,list);
+    return x;
+  }
+  function joinPages(){
+    let count=0;
+    for(const page of new Set(scan.items.map(x=>x.page))){
+      const list=scan.items.filter(x=>x.page===page&&x.on);
+      if(list.length<2)continue;
+      scan.items[scan.items.indexOf(list[0])]=joinItems(list);
+      scan.items=scan.items.filter(x=>!list.includes(x));
+      count+=list.length;
+    }
+    return count;
   }
   function follow(job){
     const update=()=>{
@@ -1028,13 +1053,16 @@
       x.why=was.why;
       if(was.filed)Object.assign(x,{sub:was.sub,folder:was.folder,labels:was.labels,filed:true});
       list[old]=x;
-      return `第 ${x.doc.no} 題補上漏掉的小題了`;
+      return `${C.numbered(x.doc.no)}補上漏掉的小題了`;
     }
-    if(list.some(o=>o.page===x.page&&o.doc.no===x.doc.no&&AI.alike(o.doc.stem,x.doc.stem)))return '';
+    const blank=x.doc.no.startsWith(AI.unnumbered),same=o=>o.page===x.page&&(blank?o.doc.no.startsWith(AI.unnumbered):o.doc.no===x.doc.no);
+    if(list.some(o=>same(o)&&AI.alike(o.doc.stem,x.doc.stem)))return '';
+    // Names of unnumbered rows must stay unique within a photo.
+    for(let n=1;blank&&list.some(o=>o.page===x.page&&o.doc.no===x.doc.no);n++)x.doc.no=AI.unnumbered+n;
     const y=x.mark.at[0]?.y;
     const next=list.findIndex(o=>o.page>x.page||o.page===x.page&&o.mark?.at[0]?.y>y);
     list.splice(next<0?list.length:next,0,x);
-    return `加了第 ${x.doc.no} 題`;
+    return `加了${C.numbered(x.doc.no)}`;
   }
   async function addMissed(i,taps){
     if(reading||repairing||!hasReview()||!taps.length)return;
@@ -1107,7 +1135,7 @@
     const imgs=q?q.imgs:match.item.figs.map((_,k)=>'fig'+match.index+'-'+k);
     const where=q?md(q.created)+' 存入':'第 '+(match.item.page+1)+' 張照片';
     popup(q?'已存的題目':'同批的題目',
-      `<p class="meta">${where}${d.no?'　·　第 '+esc(d.no)+' 題':''}</p>${typed(d,imgs)}`+
+      `<p class="meta">${where}${d.no?'　·　'+esc(C.numbered(d.no)):''}</p>${typed(d,imgs)}`+
       (q&&(C.hasAnswer(q)||q.explanation)?`<details class="answerDetails"><summary>查看答案</summary>${solution(q)}</details>`:''),
       btn('dismiss','回到確認頁','primary'));
     showImages(panel);
@@ -2454,6 +2482,20 @@
           render('scan',true);
         });
         break;
+      }
+      case 'joinItems':{
+        if(reading||repairing||!hasReview())break;
+        const n=joinPages();
+        if(!n)break;
+        duplicates.refresh(s.qs,scan.items);
+        await keepScan();render('scan');msg(`${n} 題合起來了。想改回來，按那題下面的「拆開」。`,true);break;
+      }
+      case 'splitItem':{
+        const list=joined.get(scan.items?.[x]);
+        if(reading||!list)break;
+        scan.items.splice(Number(x),1,...list);
+        duplicates.refresh(s.qs,scan.items);
+        await keepScan();render('scan',true);break;
       }
       case 'addMissed':{
         if(reading||repairing||!hasReview())break;
