@@ -33,6 +33,12 @@ const Merge=(()=>{
   const equal=(a,b)=>{const d=diff(a,b);return !d.head&&!d.items.length;};
   const pictures=q=>[...(q.imgs||[]),...(q.answers||[]),...(q.doc?.page?[q.doc.page]:[])];
   const allPictures=b=>new Set([...b.items.values()].flatMap(pictures).concat(C.materials(b.head||{}).flatMap(n=>n.imgs)));
+  // One device can change the order while another adds or removes a photo.
+  function album(old,x,y){
+    if(!old||same(x.imgs,y.imgs)||same(x.imgs,old.imgs)||same(y.imgs,old.imgs))return three(old,x,y,'imgs');
+    const was=new Set(old.imgs),mine=new Set(x.imgs),theirs=new Set(y.imgs);
+    return x.imgs.filter(id=>theirs.has(id)||!was.has(id)).concat(y.imgs.filter(id=>!mine.has(id)&&!was.has(id)));
+  }
   // An older version saves an edited material without its folder and order. Missing is never a choice.
   function place(n,old,x,y){
     const keys=['folder','rank'],filed=z=>!!z&&(z.folder!==undefined||z.rank!==undefined);
@@ -62,7 +68,10 @@ const Merge=(()=>{
       if(!x&&!y)continue;
       if(!x||!y){out[id]=x||y;continue;}
       const n={...y};
-      for(const k of ['title','text','imgs'])n[k]=three(old,x,y,k);
+      for(const k of ['title','text'])n[k]=three(old,x,y,k);
+      n.imgs=album(old,x,y);
+      // A material without a photo or a word is refused everywhere and would stop the sync.
+      if(!n.imgs.length&&!n.text.trim()){n.imgs=y.imgs;n.text=y.text;}
       const keys=['due','interval','last','step'], values=z=>keys.map(k=>z?.[k]);
       if(same(values(y),values(old))||!same(values(x),values(old))&&
         (!x.due||y.due&&(x.last>y.last||x.last===y.last&&x.due>y.due)))take(n,x,keys);

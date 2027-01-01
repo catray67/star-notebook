@@ -75,6 +75,11 @@ const Core = (() => {
       if(!swap(rows,rows.indexOf(n),op))return false;
       rows.forEach((x,i)=>{x.folder=at;x.rank=i+1;});return true;
     }
+    // The photos inside one material. The first one is also its thumbnail.
+    function photo(s,id,pic,op){
+      const n=s.materials?.[id];
+      return !!n&&!n.deleted&&swap(n.imgs,n.imgs.indexOf(pic),op);
+    }
     // Write '' and 0 in full. A missing value means that an older version rebuilt the material.
     function put(s,n,at){
       const to=has(s,at)?at:'';
@@ -92,7 +97,7 @@ const Core = (() => {
       return f===undefined||!!f&&typeof f==='object'&&!Array.isArray(f)&&Object.entries(f).every(([id,x])=>key(id)&&!!x&&
         (x.deleted===true?Object.keys(x).length===1:x.deleted===undefined&&catalog.good(x.name)&&whole(x.rank)));
     }
-    return {loose,has,name,folders,place,list,add,ensure,rename,shift,arrange,put,drop,filed,valid};
+    return {loose,has,name,folders,place,list,add,ensure,rename,shift,arrange,photo,put,drop,filed,valid};
   })();
   function readMaterial(s,id,d,postpone=false){
     const n=s.materials?.[id];

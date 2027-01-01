@@ -1703,7 +1703,7 @@
         ${image(id,label+'照片')}<div class="mini">
         ${btn('paint:'+which+':'+i,'裁切／塗白','soft','crop')}
         ${btn('replace:'+which+':'+i,apple?'重拍':'替換','plain','camera')}
-        ${i?ib('earlier:'+which+':'+i,'往前移','back'):''}${ib('remove:'+which+':'+i,'移除照片','trash')}</div></div>`).join('')}</div>
+        ${draft.material?(i?btn('earlier:'+which+':'+i,'上移','soft','',`aria-label="第 ${i+1} 張上移"`):'')+(i<files.length-1?btn('earlier:'+which+':'+(i+1),'下移','soft','',`aria-label="第 ${i+1} 張下移"`):''):i?ib('earlier:'+which+':'+i,'往前移','back'):''}${ib('remove:'+which+':'+i,'移除照片','trash')}</div></div>`).join('')}</div>
       <div class="dropbox">${btn('pick:'+which,(files.length?'加選':'選擇')+label+'照片','soft','photo')}
       ${apple||navigator.maxTouchPoints?btn('snap:'+which,'拍照','soft','camera'):''}
       <small class="paste">可多選、拖到這裡，或點此區按 Ctrl + V 貼上</small></div>
@@ -2453,7 +2453,7 @@
         $('#myExplanation').oninput=ev=>$('#explanationPreview').innerHTML=rich(ev.target.value);break;
       }
       case 'newMaterial':beginMaterial();break;
-      case 'viewMaterial':materialId=x;render('material');break;
+      case 'viewMaterial':study.still();materialId=x;render('material');break;
       case 'editMaterial':beginMaterial(s.materials[materialId]);break;
       case 'toggleMaterial':
         if(!s.materials[materialId].due){beginMaterial(s.materials[materialId],true);$('#matDue').focus();break;}
