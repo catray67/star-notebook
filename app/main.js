@@ -829,7 +829,7 @@
   function typedAnswer(q){
     const [head,...rest]=C.explained(q).split('\n');
     return `<div class="solution typed"><h3>${math(head)}</h3>${rich(rest.join('\n'))}
-      ${ScanSolution.personal(head)?tip('答案由你修改，未重新送 AI 核對。','edit'):q.explanation!==undefined?tip('這份解析由你編輯。','edit'):q.demo?tip('這是體驗題，答案是事先準備好的。','book'):q.doc.bank?tip('這是公用題庫的題目，AI 出題，也由另一個 AI 檢查過。覺得不對，按「這題怪怪的」。','spark'):q.doc.ai&&q.text?tip(q.issue?'答案還需要確認，請先對照原卷或請教老師。':'解析是 AI 寫的，已由另一個 AI 核對過。覺得不對，按「這題怪怪的」。','spark'):''}</div>`;
+      ${ScanSolution.personal(head)?tip('答案由你修改，未重新送 AI 核對。','edit'):q.explanation!==undefined?tip('這份解析由你編輯。','edit'):q.demo?tip('這是體驗題，答案是事先準備好的。','book'):q.confirmed&&!q.issue?tip('這題的答案由你確認過。','check'):q.doc.bank?tip('這是公用題庫的題目，AI 出題，也由另一個 AI 檢查過。覺得不對，按「這題怪怪的」。','spark'):q.doc.ai&&q.text?tip(q.issue?'答案還需要確認，請先對照原卷或請教老師。':'解析是 AI 寫的，已由另一個 AI 核對過。覺得不對，按「這題怪怪的」。','spark'):''}</div>`;
   }
 
   // Keep the existing draft mode for notes, detected rings and manual taps.
@@ -968,7 +968,7 @@
     const x={...best,on:true,complete:!list.some(duplicates.needsReview),why:list[0].why,page:list[0].page,figs:[...figs.values()],
       mark:{subs:[],at:marks('at'),head:marks('head')},
       doc:{ai:true,...AI.joinDocs(list.map(o=>o.doc)),page:''}};
-    for(const k of ['amended','preview','text','explanation','holdAnswer','away'])delete x[k];
+    for(const k of ['amended','preview','text','explanation','holdAnswer','confirmed','away'])delete x[k];
     if(list.some(o=>o.away&&duplicates.needsReview(o)))x.away=true;
     joined.set(x,list);
     return x;
@@ -1139,7 +1139,7 @@
   // already listed keeps its answer, notes and choices. An untouched part next
   // to the tap goes along once more, so parts of one question still end up
   // together with one shared figure.
-  const handled=x=>x.amended||x.holdAnswer||x.text!==undefined||x.explanation!==undefined;
+  const handled=x=>x.amended||x.holdAnswer||x.confirmed||x.text!==undefined||x.explanation!==undefined;
   const sameSpot=(a,b)=>!!a.mark?.at.some(p=>b.mark?.at.some(q=>p.x===q.x&&p.y===q.y&&(p.page??a.page)===(q.page??b.page)));
   function partsNear(i,taps){
     const parts=new Set();
@@ -1230,7 +1230,7 @@
   }
   function resetPreview(x){
     ScanSolution.reset(x);
-    previews.delete(x);delete x.preview;delete x.holdAnswer;
+    previews.delete(x);delete x.preview;delete x.holdAnswer;delete x.confirmed;
   }
   function warnNewSolution(action,label='重新解題'){
     popup('重新解題會換掉你改的解析',
@@ -1310,6 +1310,7 @@
     const valid=!!value?.trim()&&AI.validGroupAnswer(q.doc,value)&&(!AI.isChoice(q.doc)||AI.choiceKeys(q.doc,value).length>0);
     const sure=manual||r.sure&&!r.problem&&!AI.conflicts(q.doc,value);
     C.answered(t,q.id,day,text,valid&&sure&&!item?.holdAnswer);
+    if(item?.confirmed&&!manual&&AI.usable(q.doc,value))C.confirmAnswer(t,q.id,day);
     if(r.card)q.card={...r.card,sent:q.card?.sent||r.card.sent};
   }
   async function keepItems(){
@@ -1677,7 +1678,7 @@
   function detail(){
     const q=C.byId(s,activeId);
     const paperDay=C.papers.dates(s).get(q.id);
-    const waiting=q.issue==='AI 解題中';
+    const waiting=q.issue==='AI 解題中',toConfirm=!!q.doc&&q.issue==='答案要確認',usable=toConfirm&&AI.usable(q.doc,answerLine(q.text));
     const go=waiting?btn('solveNow',solving?'AI 正在寫解析…':'請 AI 現在寫','primary','spark',solving?'disabled':''):q.issue?btn('edit','修理這一題','primary','fix'):btn('manual','練這一題','primary','book');
     const progress=q.track==='retired'?'只在你自己挑選時練習':q.doc?
       ['還沒訂正','已訂正，等新題','換新題也會了','兩次換題都會','長期記得'][q.step>=C.ladder(q).length?4:q.step]:
@@ -1691,7 +1692,9 @@
         <p class="questionStatus ${q.issue?'warn':''}">${status}${q.more?.concept&&q.step>1?' · '+esc(q.more.concept):''}</p>
         ${practiceLine(C.practiceStats(s).get(q.id))}
         ${q.doc?typed(q.doc,q.imgs):pictures(q)}
-        ${C.hasAnswer(q)||q.explanation?`<details class="answerDetails"><summary>查看答案與解析</summary>${solution(q)}</details>`:''}
+        ${C.hasAnswer(q)||q.explanation?`<details class="answerDetails" ${toConfirm?'open':''}><summary>查看答案與解析</summary>${solution(q)}</details>`:''}
+        ${toConfirm?`<div class="verdict">${usable?`<div role="group" aria-label="這題的答案">${btn('confirmSaved','確認無誤','primary','check')}${btn('back','晚點確認','soft','clock')}</div>`:''}
+          <p>${usable?'對照課本或問老師後，答案正確就按「確認無誤」，這題會排進練習。':'AI 沒有寫出能用的答案。'}${usable?'不對的話，按':'請按'}上面的「修理這一題」${usable?'修改':'填上正確答案'}。</p></div>`:''}
         <div class="actions questionActions">
           ${!q.issue?btn('edit',q.doc?'修改題目':'修改或重拍','soft','edit'):''}
           ${!waiting?btn('editExplanation:'+q.id,'編輯解析','soft editSolution','edit'):''}
@@ -2675,6 +2678,18 @@
         }
         break;
       }
+      case 'confirmAnswer':case 'laterAnswer':{
+        const item=scan.items?.[x],key=a==='laterAnswer'?'holdAnswer':'confirmed';
+        if(!item?.on||!item.preview||item.preview.sure||item.text!==undefined||key==='confirmed'&&!AI.usable(item.doc,item.preview.answer))break;
+        const on=!item[key];
+        delete item.holdAnswer;delete item.confirmed;if(on)item[key]=true;
+        previewSlot(item);$(`[data-a="${a}:${x}"]`)?.focus({preventScroll:true});await keepScan();
+        break;
+      }
+      case 'confirmSaved':
+        if(!AI.usable(C.byId(s,activeId)?.doc,answerLine(C.byId(s,activeId)?.text||'')))break;
+        await change(t=>C.confirmAnswer(t,activeId,day));
+        render('detail',true);msg('已確認這題的答案');solveAll();break;
       case 'fixText':fixing={item:Number(x),doc:scan.items[x].doc};textForm(fixing.doc);break;
       case 'noFigure':case 'addFigure':{
         const item=scan.items[x];
