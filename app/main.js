@@ -915,8 +915,7 @@
     }
     await keepScan();render('scan');
   }
-  async function readOne(p,i,note,signal){
-    const points=scanPoints.get(p)?.points;
+  async function readOne(p,i,note,signal,points=scanPoints.get(p)?.points){
     const result=await AI.readPage(p.blob,signal,note,i,scan.pages.length,points);
     if(!result.questions.length)return {
       issue:result.issue||(!result.circles?'ring':points?.length?'pointNumber':'number'),
@@ -928,10 +927,20 @@
     for(const q of result.questions){
       const figs=(await Promise.all(q.figures.slice(0,10).map(cut))).filter(Boolean);
       const complete=q.complete&&figs.length===q.figures.length;
-      items.push({on:true,complete,...Shelf.classify(s,{...q,complete}),why:'不會',page:i,figs,
+      items.push({on:true,complete,...Shelf.classify(s,{...q,complete}),why:'不會',page:i,figs,mark:{subs:q.subs,at:q.at,head:q.head},
         doc:{ai:true,no:q.no.trim().slice(0,12),kind:q.kind,passage:q.passage.trim(),stem:q.stem.trim(),options:q.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()})),told:q.corrected_answer.trim(),page:''}});
     }
     return {items,issue:result.issue};
+  }
+  function follow(job){
+    const update=()=>{
+      if(reading!==job)return;
+      const el=$('#readCount');
+      if(el)el.textContent=scanUI.progress(job);
+    };
+    return {update,started:n=>{
+      if(n&&!job.started){job.started=true;update();}
+    }};
   }
   async function readPages(){
     const ids=scanIndices();
@@ -939,14 +948,7 @@
     const note=scan.instruction?.trim()||'',results=new Map();
     const job={total:ids.length,done:0,started:false,note:!!note,manual:ids.some(i=>scanPoints.get(scan.pages[i])?.points.length)};
     const stop=new Promise(resolve=>{job.stop=resolve;});
-    const update=()=>{
-      if(reading!==job)return;
-      const el=$('#readCount');
-      if(el)el.textContent=scanUI.progress(job);
-    };
-    const started=n=>{
-      if(n&&!job.started){job.started=true;update();}
-    };
+    const {update,started}=follow(job);
     scanHint='';reading=job;
     try{
       render('scan');
@@ -998,6 +1000,81 @@
         if(page==='home'&&!panel.open)render('home',true);
         msg(hasReview()&&!repairing?'題目讀好了，到「存題」確認。':'有照片沒讀到，請到「存題」查看。',true);
       }
+    }
+  }
+  // Numbers tapped on the review page are read on their own. Every question
+  // already listed keeps its answer, notes and choices. An untouched part next
+  // to the tap goes along once more, so parts of one question still end up
+  // together with one shared figure.
+  const handled=x=>x.amended||x.holdAnswer||x.text!==undefined||x.explanation!==undefined;
+  const sameSpot=(a,b)=>a.mark?.at.some(p=>b.mark.at.some(q=>p.x===q.x&&p.y===q.y));
+  function partsNear(i,taps){
+    const parts=new Set();
+    for(const t of taps)for(const way of [-1,1]){
+      let best=null;
+      for(const x of scan.items)if(x.page===i)for(const p of x.mark?.at||[]){
+        const far=(p.y-t.y)*way;
+        if(far>=0&&Math.abs(p.x-t.x)<250&&(!best||far<best.far))best={far,x};
+      }
+      if(best?.x.mark.subs.length&&!handled(best.x))parts.add(best.x);
+    }
+    return [...parts];
+  }
+  function addItem(x){
+    const list=scan.items,old=list.findIndex(o=>o.page===x.page&&sameSpot(o,x));
+    if(old>=0){
+      const was=list[old],{subs}=was.mark;
+      if(x.mark.subs.length<=subs.length||!subs.every(k=>x.mark.subs.includes(k)))return '';
+      x.why=was.why;
+      if(was.filed)Object.assign(x,{sub:was.sub,folder:was.folder,labels:was.labels,filed:true});
+      list[old]=x;
+      return `第 ${x.doc.no} 題補上漏掉的小題了`;
+    }
+    if(list.some(o=>o.page===x.page&&o.doc.no===x.doc.no&&AI.alike(o.doc.stem,x.doc.stem)))return '';
+    const y=x.mark.at[0]?.y;
+    const next=list.findIndex(o=>o.page>x.page||o.page===x.page&&o.mark?.at[0]?.y>y);
+    list.splice(next<0?list.length:next,0,x);
+    return `加了第 ${x.doc.no} 題`;
+  }
+  async function addMissed(i,taps){
+    if(reading||repairing||!hasReview()||!taps.length)return;
+    const batch=scan,parts=partsNear(i,taps).flatMap(x=>[...x.mark.head,...x.mark.at]);
+    const points=[...taps];
+    for(const {x,y} of parts)if(!points.some(p=>p.x===x&&p.y===y))points.push({x,y});
+    const job={total:1,done:0,started:false,manual:true};
+    const stop=new Promise(resolve=>{job.stop=()=>resolve({issue:'stopped'});});
+    const added=[];
+    let result,text;
+    reading=job;
+    try{
+      render('scan');
+      result=await Promise.race([stop,
+        readOne(scan.pages[i],i,'',follow(job).started,points).catch(e=>({issue:scanUI.reason(e)}))]);
+      job.stop=null;
+      if(scan!==batch)return;
+      const words=[];
+      for(const x of result.items||[]){
+        const word=addItem(x);
+        if(word){added.push(x);words.push(word);}
+      }
+      const left=taps.filter(t=>!added.some(x=>[...x.mark.at,...x.mark.head].some(p=>p.x===t.x&&p.y===t.y))).length;
+      if(added.length){
+        text=words.join('，')+'。'+(left?`還有 ${left} 個位置沒讀到題號，可以放大再圈一次。`:'');
+        duplicates.refresh(s.qs,scan.items);
+        await quiet(keepScan);
+      }else if(result.items||scanUI.canPick(result.issue))text='圈的位置沒讀到新的題目。請放大照片，圈在漏掉的題號上。';
+      else{
+        text=scanUI.issueTitle(result.issue)+'。已經讀好的題目都還在。';
+        if(result.issue!=='stopped')Report.log('補讀：'+scanUI.issueTitle(result.issue));
+      }
+    }finally{
+      reading=null;
+      if(page==='scan'){
+        render('scan');
+        const at=added.length?scan.items.indexOf(added[0]):-1;
+        root.querySelectorAll('.checkScan .item')[at]?.scrollIntoView({block:'start'});
+      }else if(page==='home'&&!panel.open)render('home',true);
+      if(text)msg(text,true);
     }
   }
   // Answers use the same solver and verification as saved questions. Only a
@@ -2375,6 +2452,17 @@
           else scanIssues.set(photo,pick.autoIssue);
           if(hasReview())repairing=true;
           render('scan',true);
+        });
+        break;
+      }
+      case 'addMissed':{
+        if(reading||repairing||!hasReview())break;
+        // With several photos the student first chooses one in the list below.
+        if(x===undefined){$('.missedCard')?.scrollIntoView({block:'center'});break;}
+        const i=Number(x),batch=scan;
+        const read=scan.items.filter(q=>q.page===i).flatMap(q=>q.mark?[...q.mark.head,...q.mark.at]:[]);
+        scanUI.pickNumbers(panel,await loadImage('scan'+i),i+1,{points:[],noMarks:true,read},taps=>{
+          if(scan===batch)addMissed(i,taps).catch(error);
         });
         break;
       }

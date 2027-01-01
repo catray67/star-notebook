@@ -110,6 +110,8 @@
   position:absolute;pointer-events:none;transform:translate(-50%,-50%);width:29px;height:29px;
   border:3px solid #5534df;border-radius:50%;box-shadow:0 0 0 2px white,0 1px 5px 2px #1e145b36;background:#5341ed16
 }
+/* Already read. Kept lighter and smaller than the numbers being circled now. */
+.pointMarks .readMark{width:23px;height:23px;border:2px solid #14875f;background:#14875f1f;box-shadow:0 0 0 1px #ffffffb8}
 .pointSheet:focus-visible{outline-offset:-3px}
 .pointAim{display:none;left:50%;top:50%;width:17px;height:17px;border:2px dashed #183677;background:transparent}
 .pointSheet:focus-visible .pointAim{display:block}
@@ -246,6 +248,13 @@
 .checkScan .choices .chosen{background:#ecebff;border-color:#675cce;color:#4136a2;box-shadow:0 0 0 1px #675cce inset}
 .checkScan .omitted{display:flex;align-items:center;gap:10px;justify-content:space-between;padding-block:11px;font-size:15px;color:#495975}
 .checkScan .omitted .soft{padding:8px;gap:5px;font-size:15px;flex:none}
+.reviewNote .link{margin:2px 0 -6px -4px;padding:8px 4px;min-height:44px;gap:5px;color:#4038a4;font-size:16px;font-weight:700}
+.scanFlow .item{scroll-margin-top:84px}
+.scanFlow .missedCard{margin-top:14px;padding:var(--edge);border:1px dashed #a9a3e6;background:#f8f8ff;box-shadow:none}
+.missedCard h2{font-size:18px;color:#15274b}
+.missedCard p{margin-top:3px;color:#43516e;font-size:15px;line-height:1.6;text-wrap:pretty}
+.missedPages{display:flex;flex-wrap:wrap;gap:8px;margin-top:11px}
+.missedPages button{flex:1 1 140px;min-height:48px;font-size:16px;gap:5px}
 .discardBatch .link{color:#65718b;font-size:15px}
 @media(max-width:500px){
   .scanFlow .reviewNote{padding:11px 14px}

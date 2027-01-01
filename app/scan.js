@@ -119,12 +119,13 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
   }
   // Marks float above the image. Use its rendered bounds even after zooming,
   // scrolling or rotating the screen. Only the confirmation commits this draft.
-  function pickNumbers(panel,url,page,{points:initial,noMarks},apply){
+  // On the review page `read` holds the numbers that are already listed.
+  function pickNumbers(panel,url,page,{points:initial,noMarks,read},apply){
     const points=initial.slice(),aim={x:500,y:500};
     panel.className='numberPicker';
-    panel.innerHTML=`<div class="dialogtop"><h2>點選題號 <small>第 ${page} 張</small></h2>
+    panel.innerHTML=`<div class="dialogtop"><h2>${read?'圈選漏掉的題目':'點選題號'} <small>第 ${page} 張</small></h2>
         <button class="link" id="cancelPoints">取消</button></div>
-      <p>點一下印刷的題號，可選多題。再點一次可取消。</p>
+      <p>${read?`${read.length?'綠色是已經讀到的。':''}點一下漏掉的題號，就會圈起來。再點一次可取消。`:'點一下印刷的題號，可選多題。再點一次可取消。'}</p>
       <div class="pointTools"><strong role="status"></strong>
         <button class="plain" id="pointZoom" aria-pressed="false">${icon('zoom',18)}<span>放大</span></button>
         <button class="plain" id="undoPoint">${icon('undo',18)}復原</button></div>
@@ -140,11 +141,12 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
     const undo=el('#undoPoint'),clear=el('#clearPoints'),zoom=el('#pointZoom');
     const history=[];
     function draw(){
-      el('[role=status]').textContent=`已選 ${points.length} 題`;
-      el('.pointMarks').innerHTML=points.map(p=>`<i style="left:${p.x/10}%;top:${p.y/10}%"></i>`).join('');
+      el('[role=status]').textContent=`${read?'已圈':'已選'} ${points.length} 題`;
+      const dot=(p,name='')=>`<i${name} style="left:${p.x/10}%;top:${p.y/10}%"></i>`;
+      el('.pointMarks').innerHTML=(read||[]).map(p=>dot(p,' class="readMark"')).join('')+points.map(p=>dot(p)).join('');
       undo.disabled=!history.length;clear.disabled=!points.length;
       done.disabled=!points.length&&!initial.length&&noMarks;
-      done.textContent=!points.length&&!noMarks?'改回自動找紅圈':points.length||!initial.length?'選好了':'取消全部選取';
+      done.textContent=read?points.length?`補讀這 ${points.length} 題`:'先圈漏掉的題號':!points.length&&!noMarks?'改回自動找紅圈':points.length||!initial.length?'選好了':'取消全部選取';
     }
     function toggle(x,y,r){
       const i=points.findIndex(p=>Math.hypot((x-p.x)*r.width/1000,(y-p.y)*r.height/1000)<=14);
@@ -317,6 +319,8 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
     const summary=scan.pages.length===1&&list.length>1&&numbers.length<=26?`　·　第 ${esc(numbers)} 題`:'';
     const failed=scan.skipped||[];
     const which=failed.length<=3?'第 '+failed.join('、')+' 張':'有 '+failed.length+' 張';
+    // A page that read nothing already has its own button above the list.
+    const pages=scan.pages.map((_,i)=>i).filter(i=>!failed.includes(i+1)),one=pages.length===1;
     const pickable=failed.filter(n=>canPick(issues.get(scan.pages[n-1])));
     return `<div class="scanFlow checkScan">
       ${top(2,'確認錯題')}
@@ -326,6 +330,7 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
       ${pending?`<p>有 ${pending} 題要先核對文字或附圖，還沒送去解題。</p>`:
         skipped?'':`<p>${n?'綠勾是 AI 核對的選項，請再對照原卷。':'按「放回這題」就能重新選取。'}</p>`}
       ${dropPage?'<p class="partialText">你選擇不留原卷。存題後只保留題目內容和附圖，請先對照原圖。</p>':''}
+      ${pages.length?btn('addMissed'+(one?':'+pages[0]:''),'少了題目？自己圈選','link','edit'):''}
       </div>
       ${scan.pages.map((p,i)=>{
         const issue=issues.get(p);
@@ -335,6 +340,10 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
         ${btn('retryPhotos','補讀','soft','rotate')}</div>
         ${pickable.map(n=>btn('pickNumbers:'+(n-1),(failed.length>1?'第 '+n+' 張 · ':'')+'我自己點題號','primary retryPick','edit')).join('')}`:''}
       ${list.map((x,i)=>item(x,i,scan.pages.length>1)).join('')}
+      ${pages.length?`<section class="card missedCard"><h2>還有題目沒讀到？</h2>
+        <p>在照片上圈漏掉的題號，只補讀那幾題。上面讀好的題目都會留著。</p>
+        <div class="missedPages">${pages.map(i=>btn('addMissed:'+i,one?'自己圈選題目':`圈第 ${i+1} 張`,'soft','edit')).join('')}</div>
+      </section>`:''}
       <div class="discardBatch">${btn('dropScan','全部不要','link','trash')}</div>
       <div class="savebar scanBar"><span aria-live="polite">已選 <b>${n}</b> / ${list.length} 題</span>
         ${btn('keep','存 '+n+' 題','primary','check',n?'':'disabled')}</div>

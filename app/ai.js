@@ -157,7 +157,8 @@ const AI=(()=>{
   }
   const overLimit=note=>(noteScope(note||'').want?.length||0)>extraLimit;
   const label=t=>typeof t==='string'?t.normalize('NFKC').replace(/^(?:第|\s|\()+|[號題.、)\s]+$/gu,''):'';
-  function selectedQuestions(got,slots,marks,scope){
+  // spots holds the tapped or circled position of each slot, in slot order.
+  function selectedQuestions(got,slots,marks,scope,spots=[]){
     const rows=[],parents=new Set(),groups=new Set(),seen=new Set();
     for(const [i,k] of slots.entries()){
       const q=got?.[k];
@@ -182,7 +183,8 @@ const AI=(()=>{
       const no=main+(sub?'（'+sub+'）':'');
       if(seen.has(no)||!(q.stem.trim()||q.options.length))continue;
       seen.add(no);
-      questions.push({...q,no,main,sub});
+      const spot=key=>{const c=spots[slots.indexOf(key)];return c?[{x:c.x,y:c.y}]:[];};
+      questions.push({...q,no,main,sub,subs:sub?[sub]:[],at:spot(k),head:sub?spot(q.parent_circle):[]});
     }
     return onePicture(joinGroups(questions));
   }
@@ -215,7 +217,7 @@ const AI=(()=>{
       }
       const no=used.has(main)?main+g.map(q=>'（'+q.sub+'）').join(''):main;
       used.add(main);
-      return {...(g.find(q=>q.confident)||g[0]),no,sub:'',kind:'work',options:[],
+      return {...(g.find(q=>q.confident)||g[0]),no,sub:'',subs:g.map(q=>q.sub),at:g.flatMap(q=>q.at),head:g.find(q=>q.head.length)?.head||[],kind:'work',options:[],
         passage:passages.join('\n\n'),
         stem:g.map(q=>['（'+q.sub+'）'+q.stem.trim(),...q.options.map(o=>'('+o.key.replace(/[()（）.．、\s]/g,'')+') '+o.text.trim())].join('\n')).join('\n'),
         figures:g.flatMap(q=>q.figures),keywords:[...new Set(g.flatMap(q=>q.keywords))].slice(0,4),
@@ -326,7 +328,7 @@ ${format}`;
       const extraCount=scope.want?.filter(no=>!marked.has(no)).length||0;
       if(got?.r1==='too_many'||extraCount>extraLimit)return {questions:[],circles:marks,issue:'extraLimit'};
     }
-    const questions=selectedQuestions(got,slots,marks,scope);
+    const questions=selectedQuestions(got,slots,marks,scope,circles);
     const missing=scope?.want?.find(no=>!questions.some(q=>q.no===no||q.no.startsWith(no+'（')));
     const issue=missing?'missing:'+missing+(scope.sub?'（'+scope.sub+'）':''):
       note&&!questions.length?(marks?'note':'needNumber'):'';
@@ -561,5 +563,5 @@ ${set.map((v,i)=>'第 '+(i+1)+' 題\n'+plain(v)).join('\n\n---\n\n')}`}]});
     if(!conf?.cloud||!member()||!job?.trial)throw problem('請先登入。','stop');
     return ask({...job,role:'check',name:'chapter',effort:'medium',trial:{...job.trial,confirmed:true}});
   }
-  return {classify,lesson,load,ready,member:()=>!!conf?.cloud,resume:()=>{empty='';},setKey,setCap,forget,paused,readPage,overLimit,solve,isChoice,choiceKeys,sameChoice,conflicts,models,partNumbers,groupFields,byPart,validGroupAnswer};
+  return {classify,lesson,load,ready,member:()=>!!conf?.cloud,resume:()=>{empty='';},setKey,setCap,forget,paused,readPage,alike,overLimit,solve,isChoice,choiceKeys,sameChoice,conflicts,models,partNumbers,groupFields,byPart,validGroupAnswer};
 })();
