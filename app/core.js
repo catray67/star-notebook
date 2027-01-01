@@ -6,6 +6,8 @@ const Core = (() => {
   const validWeights=w=>!!w&&typeof w==='object'&&!Array.isArray(w)&&Object.keys(w).every(k=>catalog.validKey(k)&&[1,2,3,4].includes(w[k]));
   const rules = {'看錯':[3], '猜對':[3], '沒背熟':[1,3,7], '不會':[1,7,30]};
   const reasons = Object.keys(rules);
+  // Nobody is asked for the reason any more. Older questions keep theirs, because it sets their review days.
+  const usual = '不會';
   // Typed questions climb: correct it today, then new questions on later days, then one after two weeks.
   const ladder = q => !q.doc ? rules[q.why] : q.why==='看錯'||q.why==='猜對' ? [0,3,14] : [0,1,3,14];
   const unseen = q => (q.more?.vs||[]).filter(v=>!v.seen);
@@ -574,7 +576,7 @@ const Core = (() => {
   }
   // A row without any printed number still needs a name on the page.
   const numbered=no=>/^無題號/.test(no)?no:'第 '+no+' 題';
-  return {numbered,assisted,resetAttempt,resumeAttempt,papers,practiceStats,materials,dueMaterials,readMaterial,binder,explanation,explained,catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,setExamFilter,inScope,examTime,isRest,
+  return {numbered,assisted,resetAttempt,resumeAttempt,papers,practiceStats,materials,dueMaterials,readMaterial,binder,explanation,explained,catalog,subjects,rules,reasons,usual,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,setExamFilter,inScope,examTime,isRest,
     ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,status,fill,refresh,save,answered,remove,removeMany,dropPage,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;

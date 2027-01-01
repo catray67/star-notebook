@@ -113,10 +113,12 @@ const key='1'.repeat(32);
      const photo=await p.evaluate(()=>{const cv=document.createElement('canvas');cv.width=1100;cv.height=1300;const ctx=cv.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,1100,1300);ctx.fillStyle='black';ctx.font='28px sans-serif';ctx.fillText('1. DNA ?',20,70);return cv.toDataURL('image/jpeg').split(',')[1];});
      const file={name:'example.jpg',mimeType:'image/jpeg',buffer:Buffer.from(photo,'base64')};
      await el('#files').setInputFiles(file);await el('.drop img').first().waitFor();
-     await click('choose:why:不會');await click('org:file:draft');await el('#orgWhere').selectOption('+');await el('#orgBranch input').fill('Biology');
+     assert.equal(await el('[data-a^="choose:"]').count(),0);await click('org:file:draft');await el('#orgWhere').selectOption('+');await el('#orgBranch input').fill('Biology');
      for(const value of ['Cells','DNA']){await click('org:deeper');await el('#orgBranch input').last().fill(value);}
      await el('#org-source').fill('Book 1');await click('org:apply');await el('dialog[open]').waitFor({state:'hidden'});await click('save');await el('#files').waitFor({state:'detached'});
      await click('go:book');const saved=await state();assert.equal(saved.qs.length,1);
+     // The reason is kept for the review days, and is not asked for or shown.
+     assert.equal(saved.qs[0].why,'不會');assert.doesNotMatch(await el('main').innerText(),/不會|看錯|猜對|沒背熟|錯的原因|為什麼錯/);
      assert.equal(saved.shelf.nodes.length,3);assert.equal(saved.qs[0].folder,saved.shelf.nodes[2].id);
      await p.evaluate(async()=>{
       const current=Vault.profiles.current;Vault.profiles.current=()=>({role:'student'});await AI.load();Vault.profiles.current=current;

@@ -407,7 +407,7 @@ dialog{padding:17px}.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:
 .item{transition:border-color .2s}.item.on{border-color:#8984db;box-shadow:0 0 0 2px #dcdafa}
 .item:not(.on) .typed{opacity:.72}
 .itemhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.itemhead .check{margin:0;font-size:18px;font-weight:700}.itemhead input{width:24px;height:24px}.itemhead select{min-height:44px;padding:6px 10px}
-.item .actions.small{gap:4px;margin-top:12px}.item .why{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.item .why>span{font-weight:700}
+.item .actions.small{gap:4px;margin-top:12px}
 .aicard .steps{padding-left:22px;color:var(--ink);line-height:2;margin:10px 0}.aicard a{color:var(--accent);font-weight:700}
 .keyrow{display:flex;gap:10px}.keyrow input{flex:1}.fine{font-size:14px;margin-top:10px}
 .textform{display:grid;gap:14px;max-height:60vh;overflow:auto;padding:4px}.field{display:grid;gap:6px;font-weight:700}.field textarea{font-weight:400;font-size:17px}.field.line{grid-template-columns:28px 1fr;align-items:center}

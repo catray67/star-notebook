@@ -42,7 +42,7 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,day,
   }
   function facets(q){
     const t=L.tagsOf(q);
-    return Object.keys(L.groups).flatMap(k=>L.tags([...(t[k]||[]),...(k==='error'?[q.why]:[])]).map(v=>({id:k+':'+L.norm(v),v,k})));
+    return Object.keys(L.groups).flatMap(k=>L.tags(t[k]||[]).map(v=>({id:k+':'+L.norm(v),v,k})));
   }
   function inScope(q){
     if(folder){
@@ -52,7 +52,7 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,day,
     return !tag||facets(q).some(t=>t.id===tag);
   }
   function tags(q,limit=Infinity){
-    const all=facets(q).filter(t=>t.v!==q.why);
+    const all=facets(q);
     if(!all.length)return '';
     const chips=list=>list.map(t=>`<span class="tag-${t.k}">#${esc(t.v)}</span>`).join('');
     if(all.length<=limit)return `<span class="orgTags">${chips(all)}</span>`;
