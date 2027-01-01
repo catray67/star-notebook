@@ -11,9 +11,13 @@ function createStudy({btn,esc,icon,image,heading,photosUI,rich,panel,popup,chang
   };
   // The open folder and the order mode belong to this page, never to the book.
   const B=Core.binder;
-  let at='',sorting=false,moved='';
+  let at='',sorting=false,moved='',album=false,last={};
   const go=(a,label,cls='link',i='',more='')=>btn('lib:'+a,label,cls,i,more);
-  const top=()=>{at='';sorting=false;moved='';};
+  const still=()=>{album=false;moved='';};
+  const top=()=>{at='';sorting=false;still();};
+  const moves=(list,i,a,id)=>[['first','移到最上面',!i],['up','上移',!i],['down','下移',i===list.length-1]]
+    .map(([op,t,off])=>go(a+op+':'+id,t,'soft','',off?'disabled':'')).join('');
+  const done=a=>`<div class="savebar studyBar"><span>每次移動都會馬上存好</span>${go(a,'完成','primary','check')}</div>`;
   const thumb=n=>`<span>${n.imgs.length?image(n.imgs[0],'資料縮圖',false):icon('book',26)}</span>`;
   const info=(s,d,n)=>`${n.imgs.length?n.imgs.length+' 張照片 · ':''}${schedule(n)}${n.due?' · '+(n.due<=d&&!Core.isRest(s,d)?'待複習':n.due):''}`;
   function library(s,d){
@@ -26,8 +30,7 @@ function createStudy({btn,esc,icon,image,heading,photosUI,rich,panel,popup,chang
       at&&!sorting&&B.list(s).length?go('fill','放進資料','soft','add'):'',
       at&&!sorting?go('edit','資料夾設定','link','edit'):''].join('');
     const rows=list.map((n,i)=>sorting?`<div class="studySort card${n.id===moved?' moved':''}" data-sort="${n.id}">${thumb(n)}<strong>${esc(title(n))}</strong>
-        <div class="studyMoves" role="group" aria-label="移動「${esc(title(n))}」">${[['first','移到最上面',!i],['up','上移',!i],['down','下移',i===list.length-1]]
-          .map(([a,t,off])=>go(a+':'+n.id,t,'soft','',off?'disabled':'')).join('')}</div></div>`:
+        <div class="studyMoves" role="group" aria-label="移動「${esc(title(n))}」">${moves(list,i,'',n.id)}</div></div>`:
       `<button class="studyRow card" data-a="viewMaterial:${n.id}">${thumb(n)}
         <span><strong>${esc(title(n))}</strong><small>${info(s,d,n)}</small></span>${icon('right',18)}
         </button>`).join('');
@@ -39,7 +42,7 @@ function createStudy({btn,esc,icon,image,heading,photosUI,rich,panel,popup,chang
       (at||sorting?'':`<section class="card orgHome studyFolders" aria-label="資料夾"><div class="orgGrid">${tiles}${go('new','＋ 新增資料夾','orgNew')}</div></section>`)+
       (tools||folders.length&&!at&&list.length?`<div class="studyTools">${at?'':`<h2>${folders.length?B.loose:'全部資料'}</h2>`}<div class="actions">${tools}</div></div>`:'')+
       `<section class="studyList${sorting?' sorting':''}">${rows||blank}</section>`+
-      (sorting?`<div class="savebar studyBar"><span>每次移動都會馬上存好</span>${go('sort','完成','primary','check')}</div>`:'');
+      (sorting?done('sort'):'');
   }
   function modal(name,body,actions){
     popup(name,'<div class="orgForm">'+body+'<p class="orgError" role="alert" hidden></p></div>',actions);
@@ -71,15 +74,21 @@ function createStudy({btn,esc,icon,image,heading,photosUI,rich,panel,popup,chang
     const s=book();
     if(a==='open'){top();at=x||'';return render('library');}
     if(a==='sort'){sorting=!sorting;moved='';return render('library',true);}
-    if(['first','up','down'].includes(a)){
+    if(a==='photos'){album=!album;moved='';return render('material',true);}
+    const one=/^(pic-)?(first|up|down)$/.exec(a);
+    if(one){
+      // A short page cannot follow the row. Another quick tap on that spot still means the one just moved.
       const was=b.getBoundingClientRect().top;
-      await change(t=>B.arrange(t,x,a));
-      moved=x;render('library',true);
-      // Keep the row under the finger, so a second tap moves the same material again.
+      if(last.a===a&&Math.abs(last.was-was)<8&&performance.now()-last.time<1200)x=last.x;
+      const owner=b.closest('[data-material]')?.dataset.material;
+      await change(t=>one[1]?B.photo(t,owner,x,one[2]):B.arrange(t,x,one[2]));
+      last={a,x,was,time:performance.now()};
+      moved=x;render(one[1]?'material':'library',true);
+      // Keep the row under the finger, so a second tap moves the same one again.
       const row=document.querySelector(`[data-sort="${x}"]`),same=row?.querySelector(`[data-a="lib:${a}:${x}"]`);
       if(!same)return;
       window.scrollBy(0,same.getBoundingClientRect().top-was);
-      (same.disabled?row.querySelector('button:not(:disabled)'):same)?.focus({preventScroll:true});
+      (same.disabled?row.querySelector('.studyMoves button:not(:disabled)'):same)?.focus({preventScroll:true});
       return;
     }
     if(a==='new'){modal('新增資料夾',nameField(''),cancel()+go('create','建立資料夾','primary'));get('libName').focus();return;}
@@ -173,11 +182,16 @@ function createStudy({btn,esc,icon,image,heading,photosUI,rich,panel,popup,chang
   function detail(s,d,id){
     const n=s.materials?.[id];
     if(!n||n.deleted)return library(s,d);
-    const due=Core.dueMaterials(s,d),now=due.includes(n);
+    const due=Core.dueMaterials(s,d),now=due.includes(n),many=n.imgs.length>1;
+    if(!many)album=false;
+    if(album)return heading('調整照片順序',esc(title(n)))+`<section class="studyAlbum" data-material="${n.id}">${n.imgs.map((id,i)=>
+      `<div class="studyPhoto card${id===moved?' moved':''}" data-sort="${id}">${image(id,'第 '+(i+1)+' 張照片')}
+        <div class="studyMoves" role="group" aria-label="移動第 ${i+1} 張照片"><strong>第 ${i+1} 張</strong>${moves(n.imgs,i,'pic-',id)}</div></div>`).join('')}</section>`+done('photos');
     return `<div class="trail">${go('open:'+B.place(s,n),B.place(s,n)?esc(B.name(s,B.place(s,n))):'全部資料','link','back')}${btn('dropMaterial','刪除資料','deleteQuestion','trash')}</div>
       <section class="card studyDetail"><p class="fine">${B.place(s,n)?esc(B.name(s,B.place(s,n))):'學習資料'}　·　${schedule(n)}${n.due?'　·　'+(now?'今天複習':'下次 '+n.due):''}</p>
       <h1>${esc(n.title||(n.text?'隨手筆記':title(n)))}</h1><div class="actions">${btn('editMaterial','編輯資料','soft','edit')}${go('file:'+n.id,'移到資料夾','soft')}${btn('toggleMaterial',n.due?'停止提醒':'排入複習','link','book')}</div>
       ${n.text?`<p class="studyText">${esc(n.text)}</p>`:''}
+      ${many?`<div class="studyTools"><h2>${n.imgs.length} 張照片</h2>${go('photos','調整照片順序','soft')}</div>`:''}
       <div class="pictures">${n.imgs.map(id=>image(id,'資料照片')).join('')}</div></section>
       ${now?`<div class="savebar studyBar">${btn('laterMaterial','明天再看','soft')}${btn('readMaterial',due.length>1?'看過了，下一份':'看過了','primary','check')}</div>`:''}`;
   }
@@ -186,5 +200,5 @@ function createStudy({btn,esc,icon,image,heading,photosUI,rich,panel,popup,chang
     <p class="fine">${note?'補充會接在解析後面。清空再存好就能刪除。':scan?'只改解析會保留原本的答案和核對狀態。':'可以全部刪除。答案、進度和變化題都會保留，不會重新請 AI 解題。'}</p>
     <div class="actions">${btn('moreExplanation','新增一段','soft','add')}${note?'':btn('resetExplanation',scan?'還原 AI 解析':'還原原始解析','link','undo')}</div>
     <details><summary>預覽解析</summary><div class="typed" id="explanationPreview">${rich(Core.explanation(q))}</div></details></section>`;
-  return {editor,detail,entry,summary,reminder,library,explanation,act,top,at:()=>at};
+  return {editor,detail,entry,summary,reminder,library,explanation,act,top,still,at:()=>at};
 }

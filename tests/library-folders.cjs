@@ -57,6 +57,22 @@ const titles=(d,at)=>B.list(d.s,at).map(n=>n.title).join('');
   for(const d of [x,y]){assert.equal(titles(d).length,2);assert.equal(B.name(d.s,f),'英文單字');assert.ok(B.valid(d.s));}
   console.log('PASS two offline devices keep both folders, both moves, a title and a rename; a deleted folder returns what is in it');
 }
+{ // Photos inside one material.
+  const srv=server(),x=device(N),y=device(N),pics=[hex(),hex(),hex(),hex()],a=note(x,'甲',{imgs:pics.slice(0,3)}),c=note(x,'乙',{imgs:[pics[0]],text:''});settle(srv,x,y);
+  const show=d=>d.s.materials[a].imgs.map(p=>pics.indexOf(p)+1).join('');
+  assert.ok(B.photo(x.s,a,pics[2],'first'));assert.ok(!B.photo(x.s,a,pics[2],'up'));assert.ok(!B.photo(x.s,a,hex(),'up'));assert.equal(show(x),'312');
+  // The other device adds one and removes one at the same time.
+  y.s.materials[a].imgs=[pics[0],pics[1],pics[3]];y.s.materials[a].title='甲改';settle(srv,x,y);
+  for(const d of [x,y]){assert.equal([...show(d)].sort().join(''),'124');assert.equal(d.s.materials[a].title,'甲改');}
+  assert.equal(show(x),show(y));
+  B.photo(y.s,a,pics[3],'first');settle(srv,y,x);assert.equal(show(x)[0],'4');
+  // Each device empties half of it. What is left must still be a valid material.
+  x.s.materials[c]={...x.s.materials[c],imgs:[pics[1]]};y.s.materials[c]={...y.s.materials[c],imgs:[pics[2]]};settle(srv,x,y);
+  assert.equal(x.s.materials[c].imgs.length,2);
+  const both=[pics[1],pics[2]];x.s.materials[c].imgs=x.s.materials[c].imgs.filter(p=>p!==both[0]);y.s.materials[c].imgs=y.s.materials[c].imgs.filter(p=>p!==both[1]);settle(srv,x,y);
+  assert.equal(x.s.materials[c].imgs.length,1);assert.deepEqual(x.s.materials[c].imgs,y.s.materials[c].imgs);
+  console.log('PASS photo order, also while another device adds, removes or renames; a material never ends up empty');
+}
 if(O){
   assert.ok(!O.C.binder);
   const srv=server(),x=device(N),y=device(O),z=device(N),ids=['甲','乙','丙'].map(t=>note(x,t));settle(srv,x,y,z);
