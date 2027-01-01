@@ -55,7 +55,11 @@
 .worksheetPage label{cursor:pointer}
 .paperCount,.keyCheck,.pickSheet,.pickMeta,.proofActions{display:flex;align-items:center;gap:12px}
 .paperCount,.keyCheck{font-weight:700;padding:12px 0;border-top:1px solid #e1e6f1}
-.paperCount input{width:92px;color:#263462;text-align:center}
+.countStep{display:flex;border:1px solid #c6cfe1;border-radius:13px;background:#fff;overflow:hidden}
+.countStep button{flex:none;width:50px;min-height:48px;padding:0;border-radius:0;background:#efedfd;color:#4a43ad}
+.countStep input{width:72px;color:#263462;text-align:center;border:0;border-radius:0;padding:0 4px;appearance:textfield;-moz-appearance:textfield}
+.countStep input::-webkit-inner-spin-button,.countStep input::-webkit-outer-spin-button{appearance:none;-webkit-appearance:none;margin:0}
+.countStep input:focus-visible,.countStep button:focus-visible{outline-offset:-3px}
 #drawNote{font-size:15px;color:#56637d;margin-bottom:13px}
 .paperTabs.drawMode{margin:0 0 10px;font-size:16px}
 #paperDistribution:not(:empty){display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:10px;color:#234e53}
