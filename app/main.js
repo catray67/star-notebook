@@ -1488,7 +1488,7 @@
           ${paperDays.has(q.id)?`<small class="paperDate">紙本練過${stats?.get(q.id)?.last===paperDays.get(q.id)?'':' '+md(paperDays.get(q.id))}</small>`:''}${page==='book'?Chapters.badge(q)+org.info(q):''}
         </span>`,'row'))).join('')}</div>`;
   }
-  const study=createStudy({btn,esc,icon,image,heading,photosUI,rich});
+  const study=createStudy({btn,esc,icon,image,heading,photosUI,rich,panel,popup,change,render,showImages,msg,book:()=>s});
   const scanEditor=ScanSolution.editor({panel,popup,btn,esc,math,rich,study,choiceKeys:scanUI.choiceKeys,keepScan,previewSlot});
   let materialId='',explanationId=0,editingVariant=null;
   const selectedVariant=q=>editingVariant&&q.more?.vs?.find(v=>v.stem===editingVariant.stem&&v.passage===editingVariant.passage);
@@ -1672,7 +1672,7 @@
   }
   function beginMaterial(n,enable=false){
     materialId=n?.id||'';
-    draft={material:{id:materialId,title:n?.title||'',date:n?.due||C.plus(day,1),on:enable||!!n?.due,interval:n?.interval||0},
+    draft={material:{id:materialId,title:n?.title||'',folder:n?C.binder.place(s,n):page==='library'?study.at():'',date:n?.due||C.plus(day,1),on:enable||!!n?.due,interval:n?.interval||0},
       text:n?.text||'',imgs:(n?.imgs||[]).map(id=>({id})),answers:[]};
     side='imgs';dirty=false;editFrom=page;render('add');
   }
@@ -1685,7 +1685,13 @@
     const old=s.materials?.[id];
     const n={id,title:m.title.trim(),text,created:old?.created||day,imgs:draft.imgs.map(p=>p.id),
       due:m.on?m.date:'',interval:m.interval,step:m.on&&m.interval===old?.interval?old.step:0,last:old?.last||''};
-    await change(t=>{(t.materials||={})[id]=n;},blobs,true);
+    await change(t=>{
+      // A draft from before the folders existed has no choice in it.
+      const at=m.folder===undefined?C.binder.place(t,old):m.folder==='+'?C.binder.ensure(t,m.folderName):m.folder;
+      if(old){n.folder=old.folder;n.rank=old.rank;}
+      C.binder.put(t,n,at);
+      (t.materials||={})[id]=n;
+    },blobs,true);
     dirty=false;draft=null;materialId=id;render('material');msg(m.on?'已存好，會在首頁提醒複習。':'已收藏，不會自動出題。');
   }
   function photosUI(which){
@@ -2256,6 +2262,8 @@
     if(member()&&['book','mine'].includes(to))Chapters.refresh();
     if(to==='add')to='scan';
     if(to==='book'){org.clear();Chapters.clear();bookQuery='';filter='全部';subject='';batch=0;}
+    // Leaving the editor returns to the folder it was opened from.
+    if(to==='library'&&page!=='add')study.top();
     if(to==='city'){receipt=null;ledger=false;}
     if(to==='city'&&!shine)cityPage=Math.max(0,Math.ceil(s.qs.length/24)-1);
     render(to);
@@ -2284,6 +2292,7 @@
       touched=true;return;
     }
     if(a==='org')return org.act(x,y,b);
+    if(a==='lib')return study.act(x,y,b);
     if(!Family.guest()&&['saveCap','editCap'].includes(a))return;
     if(a==='dismiss'){pendingRestore=null;panel.close();return;}
     if(a==='saveCap'){
@@ -2771,6 +2780,8 @@
         if(source.questionsOnly){
           const retained=new Map();
           next.materials=s.materials||{};
+          if(s.settings.libraryFolders)next.settings.libraryFolders=C.copy(s.settings.libraryFolders);
+          else delete next.settings.libraryFolders;
           for(const n of C.materials(s))for(const id of n.imgs){
             if(source.images.has(id))throw Error('照片編號重複，原本的資料已保留。');
             const pic=await Vault.photo(id);
@@ -2825,6 +2836,8 @@
         const el=e.target,n=draft.material;
         if(el.id==='matTitle')n.title=el.value;
         if(el.id==='matOn'){n.on=el.checked;$('#matPlan').hidden=!n.on;}
+        if(el.id==='matFolder'){n.folder=el.value;$('#matNewFolder').hidden=el.value!=='+';if(el.value==='+')$('#matFolderName').focus();}
+        if(el.id==='matFolderName')n.folderName=el.value;
         if(el.id==='matDue')n.date=el.value;
         if(el.id==='matInterval')n.interval=Number(el.value);
         remember();pending();

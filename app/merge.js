@@ -33,6 +33,26 @@ const Merge=(()=>{
   const equal=(a,b)=>{const d=diff(a,b);return !d.head&&!d.items.length;};
   const pictures=q=>[...(q.imgs||[]),...(q.answers||[]),...(q.doc?.page?[q.doc.page]:[])];
   const allPictures=b=>new Set([...b.items.values()].flatMap(pictures).concat(C.materials(b.head||{}).flatMap(n=>n.imgs)));
+  // An older version saves an edited material without its folder and order. Missing is never a choice.
+  function place(n,old,x,y){
+    const keys=['folder','rank'],filed=z=>!!z&&(z.folder!==undefined||z.rank!==undefined);
+    const at=z=>z?.folder||'';
+    if(!filed(x))return;
+    if(!filed(y)||at(x)!==at(y)&&old&&at(x)!==at(old)){take(n,x,keys);return;}
+    if(at(x)!==at(y))return;
+    const rank=three(old,x,y,'rank');
+    if(rank===undefined)delete n.rank;else n.rank=rank;
+  }
+  function mergeFolders(b={},m={},t={}){
+    const out={};
+    for(const id of new Set([...Object.keys(b),...Object.keys(m),...Object.keys(t)])){
+      const old=b[id],x=m[id],y=t[id];
+      if(old?.deleted||x?.deleted||y?.deleted)out[id]={deleted:true};
+      else if(x&&y)out[id]={name:three(old,x,y,'name'),rank:three(old,x,y,'rank')};
+      else if(x||y)out[id]=x||y;
+    }
+    return out;
+  }
   // Photo references have their own IDs. A confirmed deletion has no photo or text payload.
   function mergeMaterials(b={},m={},t={}){
     const out={};
@@ -46,6 +66,7 @@ const Merge=(()=>{
       const keys=['due','interval','last','step'], values=z=>keys.map(k=>z?.[k]);
       if(same(values(y),values(old))||!same(values(x),values(old))&&
         (!x.due||y.due&&(x.last>y.last||x.last===y.last&&x.due>y.due)))take(n,x,keys);
+      place(n,old,x,y);
       out[id]=n;
     }
     return out;
@@ -255,6 +276,8 @@ const Merge=(()=>{
       const v=three(b?.settings,m.settings,t.settings,k);
       if(v!==undefined)settings[k]=v;
     }
+    const folders=[b?.settings,m.settings,t.settings].map(x=>x?.libraryFolders);
+    if(folders.some(Boolean))settings.libraryFolders=mergeFolders(...folders);
     const prepare=(head,rows)=>{
       if(!head.world||head.world.bay)return head.world;
       const snapshot={world:C.copy(head.world),qs:[...rows.values()],history:head.history};

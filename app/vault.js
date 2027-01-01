@@ -283,9 +283,10 @@ const Vault=(()=>{
         if(n.id!==key||n.deleted!==undefined||typeof n.title!=='string'||n.title.length>90||
           typeof n.text!=='string'||n.text.length>12000||!list(n.imgs,imageID)||(!n.imgs.length&&!n.text.trim())||
           !date(n.created)||!opt(n.last)||!opt(n.due)||![0,1,3,7,14,30].includes(n.interval)||
-          !Number.isInteger(n.step)||n.step<0||n.step>4)throw Error(invalid);
+          !Number.isInteger(n.step)||n.step<0||n.step>4||!Core.binder.filed(n))throw Error(invalid);
       }
     }
+    if(!Core.binder.valid(s))throw Error(invalid);
     const sh=Core.catalog;
     sh.validate(s);
     const sub=x=>sh.validKey(x)&&(Core.subjects.includes(x)||x===sh.inbox||!!sh.find(s,x));

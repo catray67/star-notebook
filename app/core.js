@@ -24,6 +24,76 @@ const Core = (() => {
   const materials=s=>Object.values(s.materials||{}).filter(n=>!n.deleted);
   const dueMaterials=(s,d)=>isRest(s,d)?[]:materials(s).filter(n=>n.due&&n.due<=d)
     .sort((a,b)=>a.due.localeCompare(b.due)||a.id.localeCompare(b.id));
+  // Folders of study materials and the order inside them. The folder list is a key of settings and
+  // each material keeps its own place, because a device on an older version carries both along.
+  // It drops a new key of the shared head or of the shelf. See mergeFolders() and place() in merge.js.
+  const binder=(()=>{
+    const loose='未分類',limit=100;
+    const key=x=>typeof x==='string'&&/^[a-f0-9]{32}$/.test(x);
+    const all=s=>s.settings.libraryFolders||{};
+    const find=(s,id)=>key(id)&&Object.hasOwn(all(s),id)&&!all(s)[id].deleted?all(s)[id]:null;
+    const has=(s,id)=>!!find(s,id);
+    const name=(s,id)=>find(s,id)?.name||loose;
+    const folders=s=>Object.keys(all(s)).filter(id=>has(s,id)).map(id=>({id,...all(s)[id]}))
+      .sort((a,b)=>a.rank-b.rank||a.id.localeCompare(b.id));
+    // A folder that is gone never hides a material.
+    const place=(s,n)=>has(s,n?.folder)?n.folder:'';
+    // Nothing moves by itself: what was never arranged keeps the usual order, above the arranged ones.
+    const list=(s,at='')=>materials(s).filter(n=>place(s,n)===at).sort((a,b)=>(a.rank||0)-(b.rank||0)||
+      (a.rank?a.id.localeCompare(b.id):(a.due||'z').localeCompare(b.due||'z')||b.created.localeCompare(a.created)));
+    const twin=(s,text,except)=>folders(s).find(f=>f.id!==except&&catalog.norm(f.name)===catalog.norm(text));
+    function title(s,text,except){
+      const t=catalog.tidy(text);
+      if(!catalog.good(t))throw Error('請輸入 1 至 40 字的資料夾名稱。');
+      if(t===loose)throw Error('「未分類」保留給還沒放進資料夾的資料，請換個名稱。');
+      if(twin(s,t,except))throw Error('已經有「'+t+'」這個資料夾，請換個名稱。');
+      return t;
+    }
+    function add(s,text){
+      const t=title(s,text),now=folders(s);
+      if(now.length>=limit)throw Error('資料夾最多 '+limit+' 個，請先整理現有的資料夾。');
+      const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
+      (s.settings.libraryFolders||={})[id]={name:t,rank:(now.at(-1)?.rank||0)+1};
+      return id;
+    }
+    const ensure=(s,text)=>twin(s,text)?.id||add(s,text);
+    function rename(s,id,text){const f=find(s,id);if(f)f.name=title(s,text,id);}
+    function swap(rows,i,op){
+      const to=op==='first'?0:op==='up'?i-1:i+1;
+      if(i<0||to<0||to>=rows.length||to===i)return false;
+      rows.splice(to,0,rows.splice(i,1)[0]);return true;
+    }
+    function shift(s,id,op){
+      const rows=folders(s);
+      if(!swap(rows,rows.findIndex(f=>f.id===id),op))return false;
+      rows.forEach((f,i)=>{all(s)[f.id].rank=i+1;});return true;
+    }
+    function arrange(s,id,op){
+      const n=s.materials?.[id];
+      if(!n||n.deleted)return false;
+      const at=place(s,n),rows=list(s,at);
+      if(!swap(rows,rows.indexOf(n),op))return false;
+      rows.forEach((x,i)=>{x.folder=at;x.rank=i+1;});return true;
+    }
+    // Write '' and 0 in full. A missing value means that an older version rebuilt the material.
+    function put(s,n,at){
+      const to=has(s,at)?at:'';
+      if(place(s,n)!==to||n.folder===undefined){n.rank=place(s,n)===to&&n.rank||0;n.folder=to;}
+    }
+    function drop(s,id){
+      if(!has(s,id))return;
+      for(const n of list(s,id)){n.folder='';n.rank=0;}
+      all(s)[id]={deleted:true};
+    }
+    const whole=n=>Number.isSafeInteger(n)&&n>=0;
+    const filed=n=>(n.folder===undefined||n.folder===''||key(n.folder))&&(n.rank===undefined||whole(n.rank));
+    function valid(s){
+      const f=s.settings.libraryFolders;
+      return f===undefined||!!f&&typeof f==='object'&&!Array.isArray(f)&&Object.entries(f).every(([id,x])=>key(id)&&!!x&&
+        (x.deleted===true?Object.keys(x).length===1:x.deleted===undefined&&catalog.good(x.name)&&whole(x.rank)));
+    }
+    return {loose,has,name,folders,place,list,add,ensure,rename,shift,arrange,put,drop,filed,valid};
+  })();
   function readMaterial(s,id,d,postpone=false){
     const n=s.materials?.[id];
     if(!n||n.deleted||!n.due||n.due>d||isRest(s,d))return false;
@@ -499,7 +569,7 @@ const Core = (() => {
   }
   // A row without any printed number still needs a name on the page.
   const numbered=no=>/^無題號/.test(no)?no:'第 '+no+' 題';
-  return {numbered,assisted,resetAttempt,resumeAttempt,papers,practiceStats,materials,dueMaterials,readMaterial,explanation,explained,catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,setExamFilter,inScope,examTime,isRest,
+  return {numbered,assisted,resetAttempt,resumeAttempt,papers,practiceStats,materials,dueMaterials,readMaterial,binder,explanation,explained,catalog,subjects,rules,reasons,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,setExamFilter,inScope,examTime,isRest,
     ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,status,fill,refresh,save,answered,remove,removeMany,dropPage,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;
