@@ -42,7 +42,9 @@ const Photo=(()=>{
   // A marking slash or tick that touches the ring stretches its outline, so the
   // ring test fails. The ring still encloses a round patch of paper with a dark
   // printed number in it: look for that patch instead of the outline.
-  function findHole(ink,n,box,page){
+  // Rings around two sub-questions, one printed above the other, often touch and
+  // arrive as a single outline. Every ring in it still has a hole of its own.
+  function findHoles(ink,n,box,page){
     const {left,top,dx,dy}=box,{w,data,size,min,gap}=page;
     const pad=gap+1,W=dx+1+2*pad,H=dy+1+2*pad,grow=Math.ceil(gap/2);
     const seen=new Uint8Array(W*H),queue=new Int32Array(W*H);
@@ -50,7 +52,7 @@ const Photo=(()=>{
       const x=ink[i]%w-left+pad,y=Math.floor(ink[i]/w)-top+pad;
       for(let v=y-grow;v<=y+grow;v++)seen.fill(1,v*W+x-grow,v*W+x+grow+1);
     }
-    let best=null;
+    const found=[];
     for(let start=0;start<seen.length;start++){
       if(seen[start])continue;
       queue[0]=start;seen[start]=1;
@@ -73,9 +75,15 @@ const Photo=(()=>{
       light.sort();
       const paper=light[Math.floor(k*.8)],dark=light.findIndex(v=>v>=paper*.62)/k;
       if(dark<.03||dark>.5)continue;
-      if(!best||k>best.k)best={k,cx:(x0+x1)/2-pad+left,cy:(y0+y1)/2-pad+top};
+      found.push({k,wide:Math.sqrt(hw*hh),cx:(x0+x1)/2-pad+left,cy:(y0+y1)/2-pad+top});
     }
-    return best;
+    // A slash can cut one ring into halves. Those lie closer than they are wide.
+    const apart=(a,b)=>Math.hypot(a.cx-b.cx,a.cy-b.cy)>=(a.wide+b.wide)*.45;
+    const kept=[];
+    for(const hole of found.sort((a,b)=>b.k-a.k)){
+      if(hole.k>=found[0].k*.35&&kept.every(o=>apart(o,hole)))kept.push(hole);
+    }
+    return kept;
   }
   function findCircles({width:w,height:h,data}){
     const mask=new Uint8Array(w*h);
@@ -88,12 +96,24 @@ const Photo=(()=>{
       return list[Math.floor(list.length*.7)]||1;
     });
     const gg=Math.min(2.5,Math.max(1,tone[0]/tone[1])),gb=Math.min(2.5,Math.max(1,tone[0]/tone[2]));
-    for(let i=0,j=0;i<mask.length;i++,j+=4){
+    const red=j=>{
       const r=data[j],g=data[j+1]*gg,b=data[j+2]*gb;
-      if(r>=32 && r-g>=Math.max(16,r*.21) && r-b>=Math.max(12,r*.14)){
-        mask[i]=1;count++;
+      return r>=32 && r-g>=Math.max(16,r*.21) && r-b>=Math.max(12,r*.14);
+    };
+    for(let i=0;i<mask.length;i++)if(red(i*4)){mask[i]=1;count++;}
+    // A ring drawn in the margin marks the row beside it. Nothing is printed
+    // inside, so the reader must be told to look along the row instead.
+    const blank=(cx,cy,rx,ry)=>{
+      const light=[];
+      for(let y=Math.ceil(cy-ry);y<=cy+ry;y++)for(let x=Math.ceil(cx-rx);x<=cx+rx;x++){
+        if(((x-cx)/rx)**2+((y-cy)/ry)**2>1)continue;
+        const j=(y*w+x)*4;
+        if(!red(j))light.push((data[j]+data[j+1]+data[j+2])/3);
       }
-    }
+      light.sort((a,b)=>a-b);
+      const paper=light[Math.floor(light.length*.8)];
+      return light.length>20&&light.findIndex(v=>v>=paper*.66)<light.length*.015;
+    };
     const size=Math.max(w,h),min=Math.max(9,size/135),gap=size>=1300?3:2;
     const queue=new Int32Array(count),rings=[],holes=[];
     for(let start=0;start<mask.length;start++){
@@ -114,11 +134,8 @@ const Photo=(()=>{
       }
       const dx=right-left,dy=bottom-top;
       if(Math.min(dx,dy)<min||n<dx+dy)continue;
-      const tryHole=()=>{
-        const hole=Math.max(dx,dy)<=size*.6&&findHole(queue,n,{left,top,dx,dy},{w,data,size,min,gap});
-        if(hole)holes.push(hole);
-      };
-      if(Math.max(dx,dy)>size*.45||dx/dy>2.6||dy/dx>2.1){tryHole();continue;}
+      const inside=Math.max(dx,dy)<=size*.6?findHoles(queue,n,{left,top,dx,dy},{w,data,size,min,gap}):[];
+      if(inside.length>1||Math.max(dx,dy)>size*.45||dx/dy>2.6||dy/dx>2.1){holes.push(...inside);continue;}
       // A ring has ink around a mostly clear centre. Reject ticks, scores,
       // solid dots, crosses and underlines, even if drawn in red.
       const cx=(right+left)/2,cy=(bottom+top)/2,sectors=new Uint8Array(24);
@@ -129,15 +146,15 @@ const Photo=(()=>{
         if(d<.20)inner++;
         if(d>.30 && d<1.85)sectors[Math.floor((Math.atan2(y,x)/Math.PI+1)*12)%24]=1;
       }
-      if(inner>n*.12||sectors.reduce((a,b)=>a+b,0)<20){tryHole();continue;}
+      if(inner>n*.12||sectors.reduce((a,b)=>a+b,0)<20){holes.push(...inside);continue;}
       if(rings.some(r=>Math.abs(cx-r.cx)<dx*.32&&Math.abs(cy-r.cy)<dy*.32))continue;
-      rings.push({cx,cy});
+      rings.push({cx,cy,empty:blank(cx,cy,dx*.3,dy*.3)});
     }
     for(const o of holes){
       if(!rings.some(r=>Math.hypot(o.cx-r.cx,o.cy-r.cy)<size*.02))rings.push(o);
     }
-    return rings.sort((a,b)=>a.cy-b.cy||a.cx-b.cx).map(({cx,cy},i)=>({
-      id:i+1,x:Math.round(cx*1000/w),y:Math.round(cy*1000/h)
+    return rings.sort((a,b)=>a.cy-b.cy||a.cx-b.cx).map(({cx,cy,empty},i)=>({
+      id:i+1,x:Math.round(cx*1000/w),y:Math.round(cy*1000/h),...(empty?{empty}:{})
     }));
   }
   // Cut a figure out of a page. The box is given in thousandths of the page.

@@ -780,7 +780,7 @@
   const chip=q=>`<span class="subject s${Math.max(0,C.subjects.indexOf(q.sub))}">${esc(subjectName(q))}</span>`;
   const name=q=>q.demo?`體驗第 ${q.demo} 題`:`第 ${q.id} 題`;
   const bookName=q=>q.demo?name(q):q.doc?.no?
-    `原卷第 ${esc(q.doc.no)} 題 <small class="bookId">本內 #${q.id}</small>`:'本內 #'+q.id;
+    `原卷${esc(C.numbered(q.doc.no))} <small class="bookId">本內 #${q.id}</small>`:'本內 #'+q.id;
   function nextLabel(q){
     if(q.issue)return q.issue;
     if(q.track!=='live')return C.status(q);
@@ -874,7 +874,7 @@
       <p id="scopeLimit" class="fileWarning" role="status" ${AI.overLimit(scan.instruction)?'':'hidden'}>一次最多指定 10 題，請分次讀題。這次還沒送出，不會扣額度。</p></div>`;
   const org=createOrganizer({book:()=>s,draft:()=>draft,scan:()=>scan,esc,btn,panel,popup,change,render,day:()=>day,bookName,subjectName,image,showImages,remember,keepScan,msg,current:()=>page,reset:()=>{subject='';batch=0;filter='全部';}});
   const duplicates=ScanDuplicates.create();
-  const scanUI=createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker:org.picker,duplicates});
+  const scanUI=createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker:org.picker,duplicates,partsOf:x=>x.amended||x.text!==undefined||x.explanation!==undefined?0:joined.get(x)?.length||0});
   // A failed photo stays in the existing draft. Device-only explanations are not part of a question or backup.
   // Keep taps off the photo and out of the saved draft. Replacing, rotating or
   // cropping creates a new page and can never inherit the old coordinates.
@@ -899,6 +899,14 @@
           <span>${icon('edit',24)}</span><span><strong>自己存題，不用 AI</strong><small>拍下題目，自己填答案和解析</small></span>${icon('right',18)}
         </button>`+study.entry();
   }
+  // A note belongs to the photos it was sent with. Left behind for the next
+  // sheet, "put them all in one question" would merge unrelated questions.
+  function forgetNote(){
+    if(!scan.noteFor?.length||scan.pages.some(p=>scan.noteFor.includes(p.id)))return;
+    scan.instruction='';delete scan.noteFor;
+    msg('換了考卷，上一張的補充說明已清掉。',true);
+  }
+  const samePhoto=(old,p)=>{if(scan.noteFor?.includes(old.id))scan.noteFor.push(p.id);};
   async function takePages(files,replacement,camera=false){
     if(!files.length||reading)return;
     scanHint='';
@@ -907,16 +915,19 @@
         const p=await Photo.add(f);
         keepCapture(p,f,camera);
         // Replace only after decoding succeeds, so cancelling or a bad image never removes the original.
-        if(replacement!==undefined)scan.pages[Number(replacement)]=p;
-        else scan.pages.push(p);
+        if(replacement===undefined)scan.pages.push(p);
+        else{
+          const old=scan.pages[Number(replacement)];
+          scan.pages[Number(replacement)]=p;
+          if(camera)samePhoto(old,p);else forgetNote();
+        }
       }catch{
         scanHint='有照片打不開。請換成 JPG、PNG 或螢幕截圖再試。';
       }
     }
     await keepScan();render('scan');
   }
-  async function readOne(p,i,note,signal){
-    const points=scanPoints.get(p)?.points;
+  async function readOne(p,i,note,signal,points=scanPoints.get(p)?.points){
     const result=await AI.readPage(p.blob,signal,note,i,scan.pages.length,points);
     if(!result.questions.length)return {
       issue:result.issue||(!result.circles?'ring':points?.length?'pointNumber':'number'),
@@ -928,10 +939,45 @@
     for(const q of result.questions){
       const figs=(await Promise.all(q.figures.slice(0,10).map(cut))).filter(Boolean);
       const complete=q.complete&&figs.length===q.figures.length;
-      items.push({on:true,complete,...Shelf.classify(s,{...q,complete}),why:'不會',page:i,figs,
+      items.push({on:true,complete,...Shelf.classify(s,{...q,complete}),why:'不會',page:i,figs,mark:{subs:q.subs,at:q.at,head:q.head},
         doc:{ai:true,no:q.no.trim().slice(0,12),kind:q.kind,passage:q.passage.trim(),stem:q.stem.trim(),options:q.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()})),told:q.corrected_answer.trim(),page:''}});
     }
+    if(items.length>1&&AI.oneQuestion(note).one)return {items:[joinItems(items)],issue:result.issue};
     return {items,issue:result.issue};
+  }
+  // Many small slips on one page can be kept as one question. The separate
+  // questions stay in memory until the page closes, so this can be undone.
+  const joined=new WeakMap();
+  function joinItems(list){
+    const best=list.find(x=>x.filed)||list.find(x=>x.aiClass?.sure)||list[0];
+    const figs=new Map(list.flatMap(x=>x.figs).map(f=>[f.id,f]));
+    const x={...best,on:true,complete:!list.some(duplicates.needsReview),why:list[0].why,page:list[0].page,figs:[...figs.values()],
+      mark:{subs:[],at:list.flatMap(o=>o.mark?.at||[]),head:list.flatMap(o=>o.mark?.head||[])},
+      doc:{ai:true,...AI.joinDocs(list.map(o=>o.doc)),page:''}};
+    for(const k of ['amended','preview','text','explanation','holdAnswer'])delete x[k];
+    joined.set(x,list);
+    return x;
+  }
+  function joinPages(){
+    let count=0;
+    for(const page of new Set(scan.items.map(x=>x.page))){
+      const list=scan.items.filter(x=>x.page===page&&x.on);
+      if(list.length<2)continue;
+      scan.items[scan.items.indexOf(list[0])]=joinItems(list);
+      scan.items=scan.items.filter(x=>!list.includes(x));
+      count+=list.length;
+    }
+    return count;
+  }
+  function follow(job){
+    const update=()=>{
+      if(reading!==job)return;
+      const el=$('#readCount');
+      if(el)el.textContent=scanUI.progress(job);
+    };
+    return {update,started:n=>{
+      if(n&&!job.started){job.started=true;update();}
+    }};
   }
   async function readPages(){
     const ids=scanIndices();
@@ -939,15 +985,9 @@
     const note=scan.instruction?.trim()||'',results=new Map();
     const job={total:ids.length,done:0,started:false,note:!!note,manual:ids.some(i=>scanPoints.get(scan.pages[i])?.points.length)};
     const stop=new Promise(resolve=>{job.stop=resolve;});
-    const update=()=>{
-      if(reading!==job)return;
-      const el=$('#readCount');
-      if(el)el.textContent=scanUI.progress(job);
-    };
-    const started=n=>{
-      if(n&&!job.started){job.started=true;update();}
-    };
+    const {update,started}=follow(job);
     scanHint='';reading=job;
+    if(note){scan.noteFor=[...new Set([...(scan.noteFor||[]),...ids.map(i=>scan.pages[i].id)])];keepScan();}
     try{
       render('scan');
       const tasks=ids.map(async i=>{
@@ -1000,6 +1040,84 @@
       }
     }
   }
+  // Numbers tapped on the review page are read on their own. Every question
+  // already listed keeps its answer, notes and choices. An untouched part next
+  // to the tap goes along once more, so parts of one question still end up
+  // together with one shared figure.
+  const handled=x=>x.amended||x.holdAnswer||x.text!==undefined||x.explanation!==undefined;
+  const sameSpot=(a,b)=>a.mark?.at.some(p=>b.mark.at.some(q=>p.x===q.x&&p.y===q.y));
+  function partsNear(i,taps){
+    const parts=new Set();
+    for(const t of taps)for(const way of [-1,1]){
+      let best=null;
+      for(const x of scan.items)if(x.page===i)for(const p of x.mark?.at||[]){
+        const far=(p.y-t.y)*way;
+        if(far>=0&&Math.abs(p.x-t.x)<250&&(!best||far<best.far))best={far,x};
+      }
+      if(best?.x.mark.subs.length&&!handled(best.x))parts.add(best.x);
+    }
+    return [...parts];
+  }
+  function addItem(x){
+    const list=scan.items,old=list.findIndex(o=>o.page===x.page&&sameSpot(o,x));
+    if(old>=0){
+      const was=list[old],{subs}=was.mark;
+      if(x.mark.subs.length<=subs.length||!subs.every(k=>x.mark.subs.includes(k)))return '';
+      x.why=was.why;
+      if(was.filed)Object.assign(x,{sub:was.sub,folder:was.folder,labels:was.labels,filed:true});
+      list[old]=x;
+      return `${C.numbered(x.doc.no)}補上漏掉的小題了`;
+    }
+    const blank=x.doc.no.startsWith(AI.unnumbered),same=o=>o.page===x.page&&(blank?o.doc.no.startsWith(AI.unnumbered):o.doc.no===x.doc.no);
+    if(list.some(o=>same(o)&&AI.alike(o.doc.stem,x.doc.stem)))return '';
+    // Names of unnumbered rows must stay unique within a photo.
+    for(let n=1;blank&&list.some(o=>o.page===x.page&&o.doc.no===x.doc.no);n++)x.doc.no=AI.unnumbered+n;
+    const y=x.mark.at[0]?.y;
+    const next=list.findIndex(o=>o.page>x.page||o.page===x.page&&o.mark?.at[0]?.y>y);
+    list.splice(next<0?list.length:next,0,x);
+    return `加了${C.numbered(x.doc.no)}`;
+  }
+  async function addMissed(i,taps){
+    if(reading||repairing||!hasReview()||!taps.length)return;
+    const batch=scan,parts=partsNear(i,taps).flatMap(x=>[...x.mark.head,...x.mark.at]);
+    const points=[...taps];
+    for(const {x,y} of parts)if(!points.some(p=>p.x===x&&p.y===y))points.push({x,y});
+    const job={total:1,done:0,started:false,manual:true};
+    const stop=new Promise(resolve=>{job.stop=()=>resolve({issue:'stopped'});});
+    const added=[];
+    let result,text;
+    reading=job;
+    try{
+      render('scan');
+      result=await Promise.race([stop,
+        readOne(scan.pages[i],i,'',follow(job).started,points).catch(e=>({issue:scanUI.reason(e)}))]);
+      job.stop=null;
+      if(scan!==batch)return;
+      const words=[];
+      for(const x of result.items||[]){
+        const word=addItem(x);
+        if(word){added.push(x);words.push(word);}
+      }
+      const left=taps.filter(t=>!added.some(x=>[...x.mark.at,...x.mark.head].some(p=>p.x===t.x&&p.y===t.y))).length;
+      if(added.length){
+        text=words.join('，')+'。'+(left?`還有 ${left} 個位置沒讀到題號，可以放大再圈一次。`:'');
+        duplicates.refresh(s.qs,scan.items);
+        await quiet(keepScan);
+      }else if(result.items||scanUI.canPick(result.issue))text='圈的位置沒讀到新的題目。請放大照片，圈在漏掉的題號上。';
+      else{
+        text=scanUI.issueTitle(result.issue)+'。已經讀好的題目都還在。';
+        if(result.issue!=='stopped')Report.log('補讀：'+scanUI.issueTitle(result.issue));
+      }
+    }finally{
+      reading=null;
+      if(page==='scan'){
+        render('scan');
+        const at=added.length?scan.items.indexOf(added[0]):-1;
+        root.querySelectorAll('.checkScan .item')[at]?.scrollIntoView({block:'start'});
+      }else if(page==='home'&&!panel.open)render('home',true);
+      if(text)msg(text,true);
+    }
+  }
   // Answers use the same solver and verification as saved questions. Only a
   // completed result belongs in the local draft. In-flight work stays in memory.
   const previews=new WeakMap(),carried=new Map();
@@ -1030,7 +1148,7 @@
     const imgs=q?q.imgs:match.item.figs.map((_,k)=>'fig'+match.index+'-'+k);
     const where=q?md(q.created)+' 存入':'第 '+(match.item.page+1)+' 張照片';
     popup(q?'已存的題目':'同批的題目',
-      `<p class="meta">${where}${d.no?'　·　第 '+esc(d.no)+' 題':''}</p>${typed(d,imgs)}`+
+      `<p class="meta">${where}${d.no?'　·　'+esc(C.numbered(d.no)):''}</p>${typed(d,imgs)}`+
       (q&&(C.hasAnswer(q)||q.explanation)?`<details class="answerDetails"><summary>查看答案</summary>${solution(q)}</details>`:''),
       btn('dismiss','回到確認頁','primary'));
     showImages(panel);
@@ -1652,7 +1770,7 @@
     dirty=false;draft=null;
     if(rest){
       scan=rest.pages.length?rest:{pages:[],items:null};
-      scanHint='';
+      scanHint='';forgetNote();
     }
     if(fresh){
       shine=q.id;cityPage=Math.floor((s.qs.length-1)/24);
@@ -2364,7 +2482,7 @@
         if(a==='snapPage')f.setAttribute('capture','environment');else f.removeAttribute('capture');
         f.click();break;
       }
-      case 'cropPage':await Photo.edit(scan.pages[x].blob,p=>{scanHint='';scan.pages[x]=p;keepScan();render('scan',true);},'crop');break;
+      case 'cropPage':await Photo.edit(scan.pages[x].blob,p=>{scanHint='';samePhoto(scan.pages[x],p);scan.pages[x]=p;keepScan();render('scan',true);},'crop');break;
       case 'pickNumbers':{
         const photo=scan.pages[x],pick=scanPoints.get(photo);
         if(reading||!pick)break;
@@ -2378,10 +2496,36 @@
         });
         break;
       }
+      case 'joinItems':{
+        if(reading||repairing||!hasReview())break;
+        const n=joinPages();
+        if(!n)break;
+        duplicates.refresh(s.qs,scan.items);
+        await keepScan();render('scan');msg(`${n} 題合起來了。想改回來，按「拆開」。`,true);break;
+      }
+      case 'splitItem':{
+        const list=joined.get(scan.items?.[x]);
+        if(reading||!list)break;
+        scan.items.splice(Number(x),1,...list);
+        duplicates.refresh(s.qs,scan.items);
+        await keepScan();render('scan',true);break;
+      }
+      case 'addMissed':{
+        if(reading||repairing||!hasReview())break;
+        // With several photos the student first chooses one in the list below.
+        if(x===undefined){$('.missedCard')?.scrollIntoView({block:'center'});break;}
+        const i=Number(x),batch=scan;
+        const read=scan.items.filter(q=>q.page===i).flatMap(q=>q.mark?[...q.mark.head,...q.mark.at]:[]);
+        scanUI.pickNumbers(panel,await loadImage('scan'+i),i+1,{points:[],noMarks:true,read},taps=>{
+          if(scan===batch)addMissed(i,taps).catch(error);
+        });
+        break;
+      }
       case 'dropPage':
         if(repairing||reading)break;
         scanHint='';scan.pages.splice(Number(x),1);
-        if(!scan.pages.length)scan={pages:[],items:null,instruction:scan.instruction||''};
+        if(!scan.pages.length)scan={pages:[],items:null,instruction:scan.instruction||'',...(scan.noteFor&&{noteFor:scan.noteFor})};
+        forgetNote();
         await keepScan();render('scan',true);break;
       case 'read':if(!reading)readPages().catch(error);break;
       case 'stopReading':reading?.stop?.();break;
@@ -2675,7 +2819,7 @@
       if(page==='mine')touched=true;
       if(e.target.dataset.scopeKey&&page==='mine')Chapters.rangeInput(e.target);
       if(e.target.id==='scanInstruction'){
-        scan.instruction=e.target.value;scanUI.noteChanged(e.target);keepScan();
+        scan.instruction=e.target.value;delete scan.noteFor;scanUI.noteChanged(e.target);keepScan();
       }
       if(page==='add'&&draft?.material&&e.target.id.startsWith('mat')){
         const el=e.target,n=draft.material;
