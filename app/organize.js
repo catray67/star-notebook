@@ -75,15 +75,19 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,day,
   }
   function facets(q){
     const t=L.tagsOf(q);
-    return Object.keys(L.groups).flatMap(k=>L.tags(t[k]||[]).map(v=>({id:k+':'+L.norm(v),v,k})));
+    return Object.keys(L.groups).flatMap(k=>L.tags(t[k]||[]).map(v=>({v,k})));
   }
+  // The tag list goes by subject. A tag that is used in two subjects is listed below both.
+  const tagId=(subject,t)=>subject+':'+L.norm(t.v);
   // An open folder lists what is in it, like a file manager. Searching also looks in the folders below.
   function inScope(q,below=deep||!!tag){
     if(folder){
       const s=book(),loc=L.location(s,q);
       if(loc!==folder&&!(below&&L.path(s,loc).some(n=>n.id===folder)))return false;
     }
-    return !tag||facets(q).some(t=>t.id===tag);
+    if(!tag)return true;
+    const s=book(),subject=L.root(s,L.location(s,q));
+    return facets(q).some(t=>tagId(subject,t)===tag);
   }
   function tags(q,limit=Infinity){
     const all=facets(q);
@@ -128,19 +132,25 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,day,
     const scope=L.direct(s,folder),visible=scope.filter(a=>!a.archived);
     const counts=new Map(),all=new Map();
     for(const q of s.qs){
-      for(const t of facets(q))if(!all.has(t.id))all.set(t.id,t);
-      const loc=L.location(s,q);
-      for(const id of loc===wait?[wait]:L.path(s,loc).map(u=>u.id))counts.set(id,(counts.get(id)||0)+1);
+      const loc=L.location(s,q),trail=loc===wait?[wait]:L.path(s,loc).map(u=>u.id);
+      for(const id of trail)counts.set(id,(counts.get(id)||0)+1);
+      // Inside a folder, only the tags that can be found there.
+      if(folder&&!trail.includes(folder))continue;
+      const subject=L.root(s,loc);
+      for(const t of facets(q)){const id=tagId(subject,t);if(!all.has(id))all.set(id,{id,v:t.v,subject});}
     }
     if(!all.has(tag))tag='';
     const tile=(k,name,count)=>button('open:'+k,`${folderIcon}<span>${esc(name)}</span><small>${count} 題</small>`,'orgTile',`data-drop="${esc(k)}"`);
     const box=n=>`<div class="orgTileBox">${tile(n.id,n.name,counts.get(n.id)||0)}${button('manage:'+n.id,'<span aria-hidden="true">⋯</span>','orgTileMenu',`aria-label="「${esc(n.name)}」改名、移動或刪除" title="改名、移動或刪除"`)}</div>`;
     const links=[button('open:','全部科目','orgCrumb'),...trails.map(a=>button('open:'+a.id,esc(a.name),'orgCrumb',`data-drop="${esc(a.id)}"`))];
     if(folder===wait)links.push('<strong>待分類</strong>');
-    if(tag)links.push('<strong>#'+esc(all.get(tag).v)+'</strong>');
-    const opts=Object.entries(L.groups).map(([k,label])=>{
-      const vals=[...all.values()].filter(t=>t.k===k);
-      return vals.length?`<optgroup label="${label}">${vals.map(t=>`<option value="${esc(t.id)}" ${tag===t.id?'selected':''}>${label} · ${esc(t.v)}</option>`).join('')}</optgroup>`:'';
+    const tagName=t=>L.full(s,t.subject)+' · '+t.v;
+    if(tag)links.push('<strong>'+esc(folder?'#'+all.get(tag).v:tagName(all.get(tag)))+'</strong>');
+    // Subjects in the order of the folders, questions without a subject last.
+    const order=[...new Set([...L.direct(s).map(n=>n.id),...[...all.values()].map(t=>t.subject).filter(k=>k!==wait),wait])];
+    const opts=order.map(k=>{
+      const list=[...all.values()].filter(t=>t.subject===k).sort((a,b)=>a.v.localeCompare(b.v,'zh-Hant',{numeric:true}));
+      return list.length?`<optgroup label="${esc(L.full(s,k))}">${list.map(t=>`<option value="${esc(t.id)}" ${tag===t.id?'selected':''}>${esc(tagName(t))}</option>`).join('')}</optgroup>`:'';
     }).join('');
     return `<section class="card orgHome">
       <div class="orgTop"><div class="orgTrail">${links.join('<span>›</span>')}</div>
