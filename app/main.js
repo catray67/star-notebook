@@ -936,11 +936,16 @@
     const items=[],cuts=new Map();
     // Questions that share a picture also share one stored photo.
     const cut=b=>{if(!cuts.has(b))cuts.set(b,Photo.cut(p.blob,b));return cuts.get(b);};
-    for(const q of result.questions){
+    const item=async q=>{
       const figs=(await Promise.all(q.figures.slice(0,10).map(cut))).filter(Boolean);
       const complete=q.complete&&figs.length===q.figures.length;
-      items.push({on:true,complete,...Shelf.classify(s,{...q,complete}),why:C.usual,page:i,figs,mark:{subs:q.subs,at:q.at,head:q.head},
-        doc:{ai:true,no:q.no.trim().slice(0,12),kind:q.kind,passage:q.passage.trim(),stem:q.stem.trim(),options:q.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()})),told:q.corrected_answer.trim(),page:''}});
+      return {on:true,complete,...Shelf.classify(s,{...q,complete}),why:C.usual,page:i,figs,mark:{subs:q.subs,at:q.at,head:q.head},
+        doc:{ai:true,no:q.no.trim().slice(0,12),kind:q.kind,passage:q.passage.trim(),stem:q.stem.trim(),options:q.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()})),told:q.corrected_answer.trim(),page:''}};
+    };
+    for(const q of result.questions){
+      const x=await item(q);
+      if(q.parts)joined.set(x,await Promise.all(q.parts.map(item)));
+      items.push(x);
     }
     if(items.length>1&&AI.oneQuestion(note).one)return {items:[joinItems(items)],issue:result.issue};
     return {items,issue:result.issue};
@@ -1072,6 +1077,7 @@
     if(list.some(o=>same(o)&&AI.alike(o.doc.stem,x.doc.stem)))return '';
     // Names of unnumbered rows must stay unique within a photo.
     for(let n=1;blank&&list.some(o=>o.page===x.page&&o.doc.no===x.doc.no);n++)x.doc.no=AI.unnumbered+n;
+    if(list.some(same)&&!blank)x.doc.no=x.doc.no.slice(0,7)+'（另一題）';
     const y=x.mark.at[0]?.y;
     const next=list.findIndex(o=>o.page>x.page||o.page===x.page&&o.mark?.at[0]?.y>y);
     list.splice(next<0?list.length:next,0,x);
