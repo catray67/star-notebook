@@ -187,14 +187,27 @@ const second=(more={})=>q('12','2','丙班比（1）的答案多幾公斤？',{p
       assert.equal(s.qs.length,1);assert.equal(s.qs[0].imgs.length,1);assert.equal(s.photos,2);
       assert.equal(s.qs[0].issue,'答案要確認');
     });
-    // Parts that can be solved alone are kept apart, each with the shared text and picture.
-    const third=(more={})=>q('12','3','三班一共回收幾公斤？',{passage:shared,figures:[chart],...more});
-    await run('22-independent-parts',[1,2],[first(),third()],(v,s)=>{
-      assert.deepEqual(v.titles,['第 12（1） 題','第 12（3） 題']);assert.deepEqual(s.qs.map(x=>x.doc.passage),[shared,shared]);
-      assert.deepEqual(s.qs[0].imgs,s.qs[1].imgs);assert.equal(s.photos,2);assert.equal(v.asked.filter(a=>a.name==='answer').length,2);
+    // Parts with a shared text or picture are read together. Without one they stay apart.
+    const third=(more={})=>q('12','3','三班一共回收幾公斤？',{passage:shared,figures:[chart],...more}),plain={passage:'',figures:[]};
+    await run('22-parts-with-nothing-shared',[1,2],[first(plain),third(plain)],(v,s)=>{
+      assert.deepEqual(v.titles,['第 12（1） 題','第 12（3） 題']);assert.equal(v.asked.filter(a=>a.name==='answer').length,2);
     });
-    await run('23-only-the-linked-parts-join',[1,2,3],[first(),second(),third()],(v,s)=>{
+    await run('23-only-the-linked-parts-join',[1,2,3],[first(plain),second(plain),third(plain)],(v,s)=>{
       assert.deepEqual(v.titles,['第 12（1）（2） 題','第 12（3） 題']);assert.equal(s.qs[0].doc.stem,'（1）甲班比乙班多幾公斤？\n（2）丙班比（1）的答案多幾公斤？');
+    });
+    await run('23b-shared-picture',[1,3],[first({passage:''}),third({passage:''})],(v,s)=>{
+      assert.deepEqual(v.titles,['第 12 題']);assert.equal(s.qs[0].imgs.length,1);
+    });
+    // A reading text holds questions with their own numbers together. Headings and scores do not.
+    const talk='Mary: Hi, Linda. Where were you yesterday? I called you many times, but you did not answer.\nLinda: I went to Chiayi to visit my grandparents.',score='二、文法測驗：(每個答案 2 分，共 22 分)';
+    await run('23c-one-reading-text',[0,1,3],[q('1','','What does "exhausted" mean?',{passage:talk}),q('3','','Why did Mary say "Oh my!"?',{passage:talk.replace('did not','didn\'t')}),q('5','','What is the weather like?')],(v,s)=>{
+      assert.deepEqual(v.titles,['第 1、3 題','第 5 題']);assert.equal(s.qs[0].doc.passage,talk);assert.equal(s.qs[0].doc.stem,'（1）What does "exhausted" mean?\n（3）Why did Mary say "Oh my!"?');
+    });
+    await run('23d-heading-is-not-a-text',[0,1,3],['3','6','7'].map(n=>q(n,'',n+'. ____ a lot of rain.',{passage:score+'\n選出正確的答案'})),v=>{
+      assert.deepEqual(v.titles,['第 3 題','第 6 題','第 7 題']);
+    });
+    await run('23e-short-text-with-range',[0,1,3],['3','4','6'].map(n=>q(n,'','第 '+n+' 題的問題？',{passage:'請看下表，回答 3～4 題：甲 5 公斤'})),v=>{
+      assert.deepEqual(v.titles,['第 3～4 題','第 6 題']);
     });
     // As on the sheet of 2027-01-01: the reader took the heading 二 as the question number.
     const grammar=['I need it to ____ my report.','____ lots of rain here?','They ____ a lot of rain.'],word=q('一','2','The ground is still w____t.');

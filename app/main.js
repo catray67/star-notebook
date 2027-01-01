@@ -886,11 +886,11 @@
   function scanPage(){
     if(!AI.ready())return photoStart()+study.entry();
     if(reading)return scanUI.waiting(reading);
+    const input='<input hidden id="pages" type="file" accept="image/*" multiple>';
     if(hasReview()&&!repairing){
       duplicates.refresh(s.qs,scan.items);
-      return scanUI.review(scan,scanIssues,!!s.settings.dropPage);
+      return input+scanUI.review(scan,scanIssues,!!s.settings.dropPage,undoItems?.batch===scan);
     }
-    const input='<input hidden id="pages" type="file" accept="image/*" multiple>';
     if(scan.pages.length)return input+scanUI.prepare(scan,scanIndices(),scanIssues,repairing,scanHint,scanPoints)+study.entry();
     return heading('AI 讀題','沒圈也可以在補充說明寫題號。存題前請再核對。')+input+
       (scanHint?`<p class="fileWarning" role="status">${esc(scanHint)}</p>`:'')+
@@ -933,47 +933,120 @@
       issue:result.issue||(!result.circles?'ring':points?.length?'pointNumber':'number'),
       noMarks:!result.circles
     };
-    const items=[],cuts=new Map();
+    const items=await makeItems(result.questions,i);
+    if(items.length>1&&AI.oneQuestion(note).one)return {items:[joinItems(items)],issue:result.issue};
+    return {items,issue:result.issue};
+  }
+  // page is the photo of every question, unless the reader named another one.
+  async function makeItems(questions,page){
+    const items=[],cuts=new Map(),at=q=>q.photo?q.photo-1:page;
     // Questions that share a picture also share one stored photo.
-    const cut=b=>{if(!cuts.has(b))cuts.set(b,Photo.cut(p.blob,b));return cuts.get(b);};
+    const cut=b=>{if(!cuts.has(b))cuts.set(b,Photo.cut(scan.pages[at(b)].blob,b));return cuts.get(b);};
     const item=async q=>{
       const figs=(await Promise.all(q.figures.slice(0,10).map(cut))).filter(Boolean);
       const complete=q.complete&&figs.length===q.figures.length;
-      return {on:true,complete,...Shelf.classify(s,{...q,complete}),why:C.usual,page:i,figs,mark:{subs:q.subs,at:q.at,head:q.head},
+      return {on:true,complete,...Shelf.classify(s,{...q,complete}),why:C.usual,page:at(q),figs,...(q.away&&{away:true}),mark:{subs:q.subs,at:q.at,head:q.head},
         doc:{ai:true,no:q.no.trim().slice(0,12),kind:q.kind,passage:q.passage.trim(),stem:q.stem.trim(),options:q.options.map(o=>({key:o.key.replace(/[()（）.．、\s]/g,''),text:o.text.trim()})),told:q.corrected_answer.trim(),page:''}};
     };
-    for(const q of result.questions){
+    for(const q of questions){
       const x=await item(q);
       if(q.parts)joined.set(x,await Promise.all(q.parts.map(item)));
       items.push(x);
     }
-    if(items.length>1&&AI.oneQuestion(note).one)return {items:[joinItems(items)],issue:result.issue};
-    return {items,issue:result.issue};
+    return items;
   }
   // Many small slips on one page can be kept as one question. The separate
   // questions stay in memory until the page closes, so this can be undone.
   const joined=new WeakMap();
+  const spots=(x,i)=>[...x.mark?.head||[],...x.mark?.at||[]].filter(p=>(p.page??x.page)===i);
   function joinItems(list){
+    // Photos are not always added in the order of the paper.
+    if(new Set(list.map(x=>x.page)).size>1&&list.every(x=>/^\d+$/.test(x.doc.no)))list=list.slice().sort((a,b)=>a.doc.no-b.doc.no);
+    const marks=k=>list.flatMap(o=>(o.mark?.[k]||[]).map(p=>({...p,page:p.page??o.page})));
     const best=list.find(x=>x.filed)||list.find(x=>x.aiClass?.sure)||list[0];
     const figs=new Map(list.flatMap(x=>x.figs).map(f=>[f.id,f]));
     const x={...best,on:true,complete:!list.some(duplicates.needsReview),why:list[0].why,page:list[0].page,figs:[...figs.values()],
-      mark:{subs:[],at:list.flatMap(o=>o.mark?.at||[]),head:list.flatMap(o=>o.mark?.head||[])},
+      mark:{subs:[],at:marks('at'),head:marks('head')},
       doc:{ai:true,...AI.joinDocs(list.map(o=>o.doc)),page:''}};
-    for(const k of ['amended','preview','text','explanation','holdAnswer'])delete x[k];
+    for(const k of ['amended','preview','text','explanation','holdAnswer','away'])delete x[k];
+    if(list.some(o=>o.away&&duplicates.needsReview(o)))x.away=true;
     joined.set(x,list);
     return x;
   }
-  function joinPages(){
-    let count=0;
-    for(const page of new Set(scan.items.map(x=>x.page))){
-      const list=scan.items.filter(x=>x.page===page&&x.on);
-      if(list.length<2)continue;
-      scan.items[scan.items.indexOf(list[0])]=joinItems(list);
-      scan.items=scan.items.filter(x=>!list.includes(x));
-      count+=list.length;
+  // Everything on the list, or the photos around it, is read once more as one
+  // paper. note is what the student says was wrong. Unchanged questions keep
+  // their answers and anything the student wrote. Nothing is saved here.
+  const maxTogether=6;
+  async function readTogether(items,note,signal){
+    const listed=[],kept=items.filter(x=>!x.on);
+    for(const x of items)if(x.on){
+      const parts=joined.get(x)||[x],first=listed.length;
+      for(const o of parts)listed.push({photo:o.page+1,no:o.doc.no,text:o.doc.stem||o.doc.options.map(v=>v.text).join(' '),
+        at:spots({...o,mark:{at:o.mark?.at}},o.page).map(({x,y})=>({x,y})),with:o===parts[0]?undefined:first});
     }
-    return count;
+    const pages=scan.pages.map((p,i)=>({blob:p.blob,photo:i+1})).filter((_,i)=>scan.pages.length<=maxTogether||items.some(x=>x.on&&x.page===i));
+    if(!listed.length||pages.length>maxTogether)return null;
+    const made=await makeItems(await AI.readAgain(pages,listed,note,signal),0);
+    if(!made.length)return null;
+    const text=x=>JSON.stringify([x.page,x.doc.no,x.doc.passage,x.doc.stem,x.doc.options,x.figs.length,!!x.away]).replace(/\s+/g,'');
+    const own=items.filter(x=>x.on),list=made.map(x=>{
+      const old=own.find(o=>text(o)===text(x))||own.find(o=>handled(o)&&!joined.has(o)&&!joined.has(x)&&o.page===x.page&&o.doc.no===x.doc.no);
+      if(old){if(joined.has(x)&&!joined.has(old))joined.set(old,joined.get(x));return old;}
+      const was=own.find(o=>o.filed&&o.page===x.page&&o.doc.no===x.doc.no);
+      if(was)Object.assign(x,{sub:was.sub,folder:was.folder,labels:was.labels,filed:true});
+      return x;
+    });
+    // Without words from the student nothing may disappear.
+    if(!note)for(const o of own)if(!list.includes(o)&&!list.some(x=>sameSpot(o,x)))list.push(o);
+    const top=x=>x.mark?.at[0]?.y??0;
+    return [...new Set(list),...kept].sort((a,b)=>a.page-b.page||top(a)-top(b));
   }
+  function joinPicked(list){
+    scan.items=scan.items.map(x=>x===list[0]?joinItems(list):x).filter(x=>!list.includes(x));
+    duplicates.refresh(s.qs,scan.items);
+    keepScan();msg(`${list.length} 題合起來了。想改回來，按「拆開」。`,true);
+  }
+  const names=list=>list.map(x=>C.numbered(x.doc.no)).join('、');
+  async function askAgain(){
+    const note=(scan.fixNote||'').trim(),away=scan.items?.some(x=>x.on&&x.away);
+    if(reading||repairing||!hasReview()||!note&&!(away&&scan.pages.length>1))return;
+    if(scan.pages.length>maxTogether){msg(`一次最多重看 ${maxTogether} 張照片。請先存一部分，或分次讀題。`,true);return;}
+    const batch=scan,before=scan.items;
+    // "Put them all in one question" needs no reading.
+    const list=before.filter(x=>x.on);
+    if(AI.oneQuestion(note).only&&!away&&list.length>1){joinPicked(list);undoItems={batch,items:before};scan.fixNote='';render('scan');return;}
+    const job={total:scan.pages.length,done:0,started:false,again:true};
+    const stop=new Promise(resolve=>{job.stop=()=>resolve('stopped');});
+    let text;
+    reading=job;
+    try{
+      render('scan');
+      const got=await Promise.race([stop,readTogether(before,note,follow(job).started).catch(e=>({issue:scanUI.reason(e)}))]);
+      job.stop=null;
+      if(scan!==batch)return;
+      if(got==='stopped')text='已停止。題目和剛才一樣。';
+      else if(!Array.isArray(got)){
+        text=(got?.issue?scanUI.issueTitle(got.issue):'AI 沒看懂這次的說明')+'。題目和剛才一樣，可以換個說法再試。';
+        if(got?.issue)Report.log('重看：'+scanUI.issueTitle(got.issue));
+      }else{
+        const fresh=got.filter(x=>!before.includes(x)),gone=before.filter(o=>!got.includes(o)&&!got.some(x=>sameSpot(o,x)));
+        if(!fresh.length&&!gone.length)text='AI 重看過了，題目沒有改變。可以寫得更清楚一點再試。';
+        else{
+          undoItems={batch,items:before};
+          scan.items=got;scan.fixNote='';
+          duplicates.refresh(s.qs,scan.items);
+          await quiet(keepScan);
+          text=[fresh.length?'改好了：'+names(fresh):'',gone.length?'拿掉了：'+names(gone):''].filter(Boolean).join('。')+'。';
+        }
+      }
+    }finally{
+      reading=null;
+      if(page==='scan')render('scan');
+      else if(page==='home'&&!panel.open)render('home',true);
+      if(text)msg(text,true);
+    }
+  }
+  let undoItems=null;
   function follow(job){
     const update=()=>{
       if(reading!==job)return;
@@ -1005,7 +1078,8 @@
       });
       await Promise.race([Promise.all(tasks),stop]);
       job.stop=null;
-      const items=repairing?scan.items.slice():[],skipped=[];
+      let items=repairing?scan.items.slice():[];
+      const skipped=[];
       const before=items.length;
       const reasons=new Set();
       for(const i of ids){
@@ -1024,6 +1098,16 @@
           }
           scanIssues.set(scan.pages[i],issue);skipped.push(i+1);reasons.add(issue);
         }
+      }
+      // The text of a question can be on another photo of the same batch.
+      const lost=x=>x.on&&(x.away||!x.doc.passage&&items.some(o=>o.page!==x.page&&AI.leans(x.doc,o.doc.passage)));
+      if(items.some(lost)&&scan.pages.length>1&&results.size===ids.length){
+        job.again=true;job.done=0;job.total=scan.pages.length;update();
+        const stopped=new Promise(resolve=>{job.stop=()=>resolve(null);});
+        const got=await Promise.race([stopped,readTogether(items,'',started).catch(()=>null)]);
+        job.stop=null;
+        if(reading!==job)return;
+        if(got)items=AI.oneQuestion(note).one&&got.length>1?[joinItems(got)]:got;
       }
       if(items.length){
         scan.items=items.sort((a,b)=>a.page-b.page);
@@ -1050,7 +1134,7 @@
   // to the tap goes along once more, so parts of one question still end up
   // together with one shared figure.
   const handled=x=>x.amended||x.holdAnswer||x.text!==undefined||x.explanation!==undefined;
-  const sameSpot=(a,b)=>a.mark?.at.some(p=>b.mark.at.some(q=>p.x===q.x&&p.y===q.y));
+  const sameSpot=(a,b)=>!!a.mark?.at.some(p=>b.mark?.at.some(q=>p.x===q.x&&p.y===q.y&&(p.page??a.page)===(q.page??b.page)));
   function partsNear(i,taps){
     const parts=new Set();
     for(const t of taps)for(const way of [-1,1]){
@@ -1064,10 +1148,10 @@
     return [...parts];
   }
   function addItem(x){
-    const list=scan.items,old=list.findIndex(o=>o.page===x.page&&sameSpot(o,x));
+    const list=scan.items,old=list.findIndex(o=>sameSpot(o,x));
     if(old>=0){
       const was=list[old],{subs}=was.mark;
-      if(x.mark.subs.length<=subs.length||!subs.every(k=>x.mark.subs.includes(k)))return '';
+      if(!subs.length||x.mark.subs.length<=subs.length||!subs.every(k=>x.mark.subs.includes(k)))return '';
       x.why=was.why;
       if(was.filed)Object.assign(x,{sub:was.sub,folder:was.folder,labels:was.labels,filed:true});
       list[old]=x;
@@ -2512,10 +2596,18 @@
       }
       case 'joinItems':{
         if(reading||repairing||!hasReview())break;
-        const n=joinPages();
-        if(!n)break;
+        const batch=scan;
+        scanUI.pickJoin(panel,scan.items,list=>{
+          if(scan===batch&&!reading){joinPicked(list);render('scan');}
+        });
+        break;
+      }
+      case 'askAgain':askAgain().catch(error);break;
+      case 'undoAgain':{
+        if(reading||undoItems?.batch!==scan)break;
+        scan.items=undoItems.items;undoItems=null;
         duplicates.refresh(s.qs,scan.items);
-        await keepScan();render('scan');msg(`${n} 題合起來了。想改回來，按「拆開」。`,true);break;
+        await keepScan();render('scan');msg('改回重看前的題目了。');break;
       }
       case 'splitItem':{
         const list=joined.get(scan.items?.[x]);
@@ -2529,7 +2621,7 @@
         // With several photos the student first chooses one in the list below.
         if(x===undefined){$('.missedCard')?.scrollIntoView({block:'center'});break;}
         const i=Number(x),batch=scan;
-        const read=scan.items.filter(q=>q.page===i).flatMap(q=>q.mark?[...q.mark.head,...q.mark.at]:[]);
+        const read=scan.items.flatMap(q=>spots(q,i));
         scanUI.pickNumbers(panel,await loadImage('scan'+i),i+1,{points:[],noMarks:true,read},taps=>{
           if(scan===batch)addMissed(i,taps).catch(error);
         });
@@ -2829,6 +2921,9 @@
       if(page==='worksheet')worksheet.input(e.target);
       if(page==='mine')touched=true;
       if(e.target.dataset.scopeKey&&page==='mine')Chapters.rangeInput(e.target);
+      if(e.target.id==='fixNote'){
+        scan.fixNote=e.target.value;keepScan();scanUI.fixChanged(e.target);
+      }
       if(e.target.id==='scanInstruction'){
         scan.instruction=e.target.value;delete scan.noteFor;scanUI.noteChanged(e.target);keepScan();
       }

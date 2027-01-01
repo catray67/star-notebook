@@ -175,7 +175,7 @@ async function mock(){
     await counts(batch.length,n-hold);
     await p.evaluate(()=>window.scrollTo(0,0));
   };
-  const discard=async()=>{await tap('dropScan');await tap('dropScanYes');await el('#pages').waitFor({state:'attached'});};
+  const discard=async()=>{await tap('dropScan');await tap('dropScanYes');await el('.checkScan').waitFor({state:'detached'});await el('#pages').waitFor({state:'attached'});};
   const save=async n=>{
     await tap('keep');await el('.checkScan').waitFor({state:'detached'});
     assert.equal((await book()).length,n);
