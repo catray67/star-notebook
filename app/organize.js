@@ -1,8 +1,8 @@
 'use strict';
+const folderIcon='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 7a3 3 0 0 1 3-3h4l3 3h7a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3z" fill="#ffdb90" stroke="#9f6822" stroke-width="1.3"/><path d="M2 10h20" stroke="#9f6822" stroke-width="1.3"/></svg>';
 function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,day,bookName,subjectName,image,showImages,remember,keepScan,msg,current,reset}){
   const L=Core.catalog,wait=L.inbox;
   let folder='',tag='',target='',op=null,edited='',managed='',selected=new Set(),picking=false;
-  const folderIcon='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 7a3 3 0 0 1 3-3h4l3 3h7a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3z" fill="#ffdb90" stroke="#9f6822" stroke-width="1.3"/><path d="M2 10h20" stroke="#9f6822" stroke-width="1.3"/></svg>';
   const button=(action,title,cls='link',more='')=>btn('org:'+action,title,cls,'',more);
   const cancel=()=>btn('dismiss','取消','plain');
   function clear(){folder='';tag='';selected.clear();picking=false;}

@@ -231,6 +231,6 @@ const Shelf=(()=>{
     }
     return s.shelf;
   }
-  return {legacy,inbox,templates,groups,norm,good,validKey,empty,find,direct,resolve,path,root,location,label,full,keys,hidden,walk,byName,add,addPath,template,init,refresh,edit,tags,tagsOf,match,learn,classify,validate,merge};
+  return {legacy,inbox,templates,groups,norm,tidy,good,validKey,empty,find,direct,resolve,path,root,location,label,full,keys,hidden,walk,byName,add,addPath,template,init,refresh,edit,tags,tagsOf,match,learn,classify,validate,merge};
 })();
 if(typeof module!=='undefined')module.exports=Shelf;
