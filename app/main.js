@@ -1611,7 +1611,9 @@
     const scope=s.qs.filter(org.search(bookQuery)),chapterBar=Chapters.bar(scope);
     const pool=chapterBar?Chapters.filtered(scope):scope;
     const stats=C.practiceStats(s);
-    const counts=new Map([['全部',pool.length],[starred,0],[C.reviewing,0],['還沒做過',0],['做錯過',0]]);
+    // These six always show, in this order. The others follow when a question has that state.
+    const fixed=['全部','還沒做過',C.reviewing,'做錯過',starred,'不再出題'],counts=new Map(fixed.map(k=>[k,0]));
+    counts.set('全部',pool.length);
     for(const q of pool){
       if(q.star)counts.set(starred,counts.get(starred)+1);
       const key=bookStatus(q);
@@ -1619,14 +1621,14 @@
       const attempt=practiceFilter(stats.get(q.id));
       if(attempt)counts.set(attempt,counts.get(attempt)+1);
     }
-    const options=['全部',starred,C.reviewing,'還沒做過','做錯過','待修理','解題中','已練會','會考倉庫','不再出題']
-      .filter(k=>counts.has(k)||k===filter);
+    const options=[...fixed,'待修理','解題中','已練會','會考倉庫'].filter(k=>counts.has(k)||k===filter);
     const list=pool.filter(q=>inStatus(q,stats)).reverse(),limited=bookLimited()||pool!==scope;
     const empty=limited&&!list.length,plain=!bookQuery.trim()&&filter==='全部'&&pool===scope;
+    const named=limited&&!(plain&&org.only());
     listed=list.map(q=>q.id);
     return chapterBar+org.levels(bookQuery)+`<div class="filter" role="group" aria-label="依進度篩選">${options.map(x=>btn('filter:'+x,x+' '+(counts.get(x)||0),
         filter===x?'chosen':'','','aria-pressed="'+(filter===x)+'"')).join('')}</div>
-      ${limited&&!(plain&&org.only())?`<div class="searchCount"><span role="status">符合 ${list.length} 題</span>${btn('clearBook','清除篩選','link','close')}</div>`:''}
+      ${named||list.length?`<div class="searchCount"><span role="status">${named?'符合':'共'} ${list.length} 題</span>${list.length?org.wipeButton():''}${named?btn('clearBook','清除篩選','link','close'):''}</div>`:''}
       ${empty?plain&&org.blank()||`<div class="card blank noMatches">${icon('search',30)}<h2>沒有符合的題目</h2><p>換個關鍵字，或清除篩選再找一次。</p></div>`:rows(list.slice(0,batch+20),stats)}
       ${list.length>batch+20?btn('more','顯示更多','soft centered'):''}`;
   }

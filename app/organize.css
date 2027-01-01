@@ -251,6 +251,10 @@
 .orgBatch>div{display:flex;align-items:center;gap:6px}
 .orgBatch>div:first-child strong{margin-right:auto;font-size:16px}
 .orgBatch .primary{min-width:0;overflow-wrap:anywhere}
+.orgBatch .batchDanger:only-child{flex:1}
+.searchCount [role=status]{margin-right:auto}
+.searchCount .wipe{color:#9e2740}
+.orgForm .orgLearning{color:#9e2740;font-weight:600}
 .orgLevels{display:flex;gap:4px;padding:4px;margin:9px 0 0;border-radius:13px;background:#e7e9f4}
 .orgLevels button{flex:1;min-width:0;min-height:44px;padding:6px 8px;font-size:15px;color:var(--muted);background:none;border-radius:10px}
 .orgLevels [aria-pressed=true]{background:#fff;color:var(--accent);box-shadow:var(--shadow)}

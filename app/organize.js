@@ -33,7 +33,7 @@ const FolderDrag={
 };
 function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,day,bookName,subjectName,image,showImages,remember,keepScan,msg,current,reset,shown}){
   const L=Core.catalog,wait=L.inbox;
-  let folder='',tag='',target='',op=null,edited='',managed='',selected=new Set(),picking=false;
+  let folder='',tag='',target='',op=null,edited='',managed='',selected=new Set(),picking=false,wiping=false;
   // `deep` also lists the folders below. `aim` is the folder that the picked questions will go to.
   let deep=false,aim='',inManager=false;
   const button=(action,title,cls='link',more='')=>btn('org:'+action,title,cls,'',more);
@@ -163,11 +163,15 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,day,
     return FolderDrag.row(q.id,content);
   }
   const selectButton=()=>picking?'':button('multi','選取題目','soft','aria-label="選取題目，可以移動、加標籤或刪除"');
+  // Deleting starts from the list of any filter. Nothing is ticked beforehand.
+  const wipeButton=()=>picking?'':button('wipe','批量刪除','link wipe','aria-label="批量刪除，先勾選這裡的題目"');
   function toolbar(){
     const off=selected.size?'':'disabled';
-    return picking?`<div class="orgBatch" role="group" aria-label="整理選取的題目">
+    const commands=wiping?button('remove','刪除所選題目','batchDanger',off):
+      button('put',aim?'移到「'+esc(L.find(book(),aim)?.name||'')+'」':'移到資料夾','primary',off)+button('file:many','加標籤','soft',off)+button('remove','刪除','batchDanger',off);
+    return picking?`<div class="orgBatch" role="group" aria-label="${wiping?'批量刪除':'整理選取的題目'}">
       <div><strong id="orgCount" role="status">已選 ${selected.size} 題</strong>${button('all','全選','link')}${button('multi','取消','link','aria-label="取消選取"')}</div>
-      <div>${button('put',aim?'移到「'+esc(L.find(book(),aim)?.name||'')+'」':'移到資料夾','primary',off)}${button('file:many','加標籤','soft',off)}${button('remove','刪除','batchDanger',off)}</div>
+      <div>${commands}</div>
     </div>`:'';
   }
   function countSelected(){
@@ -394,6 +398,7 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,day,
     if(rows.length!==selected.size){render('book',true);return msg('題目已變動，請重新勾選。');}
     const ids=rows.map(q=>q.id);
     const papers=Object.values(s.papers||{}).filter(p=>p.ids.some(id=>selected.has(id))).length;
+    const learning=rows.filter(q=>q.track==='live'||q.track==='wait').length;
     const line=q=>{
       const raw=(q.doc?.stem||q.doc?.passage||'').trim().replace(/\s+/g,' ');
       const title=raw.length>84?Array.from(raw).slice(0,84).join('')+'…':raw;
@@ -404,6 +409,7 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,day,
       </div></li>`;
     };
     modal('刪除這 '+rows.length+' 題？',`<p>刪除後無法復原。同步後，其他裝置也會移除這些題目和練習紀錄。</p>
+      ${learning?`<p class="orgLearning">其中 ${learning} 題還在「${Core.reviewing}」。</p>`:''}
       <p class="orgMore" hidden>請上下捲動，查看全部 ${rows.length} 題。</p>
       <ul class="orgRemoval" aria-label="即將刪除的題目" tabindex="0">${rows.map(line).join('')}</ul>
       ${papers?`<p>${papers} 份試卷會保留原題序，這些題目會顯示「題目已刪除」。</p>`:''}
@@ -460,11 +466,11 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,day,
         // Looking for questions to put in a folder continues in the next folder.
         const goal=aim;
         panel.close();clear();folder=x;
-        if(goal&&goal!==x){aim=goal;picking=true;}
+        if(goal&&goal!==x){aim=goal;picking=true;wiping=false;}
         reset();render('book');return;
       }
       if(a==='manage'){ways=false;return manager(x||'');}
-      if(a==='multi'){picking=!picking;aim='';selected.clear();render('book',true);return;}
+      if(a==='multi'||a==='wipe'){picking=!picking;wiping=a==='wipe';aim='';selected.clear();render('book',true);return;}
       if(a==='all'){
         const list=shown(),every=list.every(id=>selected.has(id));
         for(const id of list)if(every)selected.delete(id);else selected.add(id);
@@ -473,7 +479,7 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,day,
       if(a==='level'){deep=x==='all';selected.clear();render('book',true);return;}
       if(a==='pull'){
         const s=book();
-        aim=x;folder=L.path(s,x).at(-2)?.id||'';picking=true;selected.clear();reset();
+        aim=x;folder=L.path(s,x).at(-2)?.id||'';picking=true;wiping=false;selected.clear();reset();
         if(folder&&!s.qs.some(q=>L.location(s,q)===folder))folder='';
         render('book');return;
       }
@@ -551,5 +557,5 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,day,
     selected.clear();
     countSelected();
   }
-  return {selectButton,toolbar,unselect,clear,search,view,info,picker,toggle,tap,drop,levels,blank,act,row,only:()=>!!folder&&!tag,filtered:()=>!!(folder||tag)};
+  return {selectButton,wipeButton,toolbar,unselect,clear,search,view,info,picker,toggle,tap,drop,levels,blank,act,row,only:()=>!!folder&&!tag,filtered:()=>!!(folder||tag)};
 }
