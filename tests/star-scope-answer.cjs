@@ -40,14 +40,14 @@ require('./paper-browser.cjs')({數學:6,英文:3},async({p,el,tap,button,shot,b
   },{day,units:Object.entries(catalog.數學.units).filter(([,c])=>c.length===1).slice(0,2).map(([u])=>u)});
 
   // 1. Stars in the notebook, and as a filter.
-  await p.reload();await tap('go:book');assert.equal(await button('filter:星號').count(),0);
+  await p.reload();await tap('go:book');assert.equal(await button('filter:星號標記').innerText(),'星號標記 0');
   await tap('detail:2');await fit('question page');
   assert.equal(await button('star').getAttribute('aria-pressed'),'false');
   await tap('star');await el('.starBtn.on').waitFor();assert.equal(await button('star').getAttribute('aria-pressed'),'true');
   await shot('1-question');await tap('back');
   for(const id of [5,8]){await tap('detail:'+id);await tap('star');await el('.starBtn.on').waitFor();await tap('back');}
   assert.equal(await el('.row .starMark').count(),3);
-  await tap('filter:星號');assert.deepEqual(await rows(),[8,5,2]);await fit('notebook');await shot('2-filter');
+  await tap('filter:星號標記');assert.deepEqual(await rows(),[8,5,2]);await fit('notebook');await shot('2-filter');
   await tap('detail:8');await tap('star');await el('.starBtn:not(.on)').waitFor();await tap('back');assert.deepEqual(await rows(),[5,2]);
   await p.reload();assert.deepEqual((await book()).qs.filter(q=>q.star).map(q=>q.id),[2,5]);
   console.log('PASS star from the question page, list mark, filter and reload');

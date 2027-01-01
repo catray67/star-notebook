@@ -67,7 +67,11 @@ run({數學:6},async({p,el,tap,button,shot,day,book})=>{
   await mark(1,'ok');await tap('paperFiles');await tap('paperNew');
   assert.deepEqual(await available(),[6,1],'draft does not change counts');
   await tap('paperFiles');await tap('paperOpen:'+code);await tap('paperCancel');await button('paperCorrect').waitFor();
-  await tap('paperCorrect');await mark(0,'no');await mark(1,'ok');await mark(2,'no');await mark(3,'skip');
+  await tap('paperCorrect');await mark(0,'no');await mark(1,'ok');await mark(2,'no');
+  // 沒寫 is no longer a button. A correction from an older version can still hold it.
+  assert.equal(await button('paperGrade:3:skip').count(),0);
+  await p.evaluate(async({day,code})=>{const s=await Vault.open(day);Core.papers.mark(s,code,3,'skip');await Vault.commit(s);},{day,code});
+  await p.reload();await go();await tap('filter:做錯過');await tap('paper');await tap('paperFiles');await tap('paperOpen:'+code);
   await tap('paperFinish');await button('paperCorrect').waitFor();
   await tap('paperFiles');await tap('paperNew');assert.deepEqual(await available(),[6,2],'new paper recalculates the same filter');
   await tap('paperBack');assert.deepEqual(await ids(),[6,2]);

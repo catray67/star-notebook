@@ -146,10 +146,12 @@ function createWorksheet({btn,esc,rich,math,chip,name,starMark,md,render,showIma
       ${preview?'':'<small>'+hint+'</small>'}
     </div>`;
   }
-  const labels={ok:'對',stop:'對',no:'錯',skip:'沒寫'};
+  // Sheets graded before 4.13.5.14 may still hold 沒寫. It can no longer be chosen.
+  const labels={ok:'對',no:'錯',stop:'不再出題',skip:'沒寫'};
   const summary=p=>{
     const list=p.marks.filter((_,i)=>p.ids[i]);
-    return `答對 ${list.filter(P.right).length}　答錯 ${list.filter(m=>m==='no').length}　沒寫 ${list.filter(m=>m==='skip').length}`;
+    const n=k=>list.filter(m=>m===k).length,blank=n('skip');
+    return `答對 ${n('ok')}　答錯 ${n('no')}　不再出題 ${n('stop')}${blank?'　沒寫 '+blank:''}`;
   };
   function missingNotice(s,backup=false){
     const missing=P.missing(s);
@@ -174,24 +176,22 @@ function createWorksheet({btn,esc,rich,math,chip,name,starMark,md,render,showIma
     const items=p.ids.map(id=>Core.byId(s,id)),total=items.filter(Boolean).length;
     const count=items.filter((q,i)=>q&&marks[i]).length;
     const row=(q,i)=>{
-      const no=String(i+1).padStart(2,'0'),m=marks[i],right=P.right(m);
+      const no=String(i+1).padStart(2,'0'),m=marks[i];
       if(!q)return `<div class="card gradeItem gone"><b>${no}</b> 題目已刪除</div>`;
       const answer=q.issue?'<p class="paperNotice">答案待確認</p>':`<details class="answerDetails" id="key-${i}"><summary>看答案</summary>${solution(q)}</details>`;
-      const controls=['ok','no','skip'].map(v=>btn('paperGrade:'+i+':'+v,labels[v],'mark-'+v,'',
-        'aria-pressed="'+(v==='ok'?right:m===v)+'"')).join('');
+      const controls=['ok','no','stop'].map(v=>btn('paperGrade:'+i+':'+v,labels[v],'mark-'+v,'',
+        'aria-pressed="'+(m===v)+'"')).join('');
       return `<section class="card gradeItem"><div class="gradeHead"><strong>${no}</strong>${chip(q)}
-          ${!edit?`<b class="mark-${right?'ok':m}">${labels[m]||''}</b>`:''}</div>
+          ${!edit||m==='skip'?`<b class="mark-${m}">${labels[m]||''}</b>`:''}</div>
         ${q.doc?typed(q.doc,q.imgs):pictures(q)}${answer}
         ${edit?`<div class="gradeChoices" role="group" aria-label="第 ${i+1} 題">${controls}</div>`:''}
-        ${edit&&right&&!p.done&&q.track!=='retired'&&q.track!=='done'?btn('paperGrade:'+i+':'+(m==='stop'?'ok':'stop'),
-          `<span aria-hidden="true">${m==='stop'?icon('check',16):''}</span>我確定會了，不用再出`,'gradeStop','','role="checkbox" aria-checked="'+(m==='stop')+'"'):''}
-        ${!edit&&q.track==='retired'?'<small class="paperDate">已停止出題</small>':''}</section>`;
+        ${!edit&&m!=='stop'&&q.track==='retired'?'<small class="paperDate">已停止出題</small>':''}</section>`;
     };
     return `<div class="paperHead">${btn('paperFiles','我的試卷','link','back')}<span>${p.date}</span></div>
       <div class="sectionline paperHeading"><h1>${edit?p.done?'修改批改':'批改試卷':'批改結果'}</h1>${btn('paperRedo','重新列印','soft')}</div>
       <p class="paperCode">編號 ${active}　·　共 ${items.length} 題</p>
-      ${p.done?`<div class="gradeResult"><strong>${summary(p)}</strong><small>${p.done} 已完成批改。儲存修改後會更新錯題本的練習統計，不會重算進度和建材。</small></div>`:
-        '<p class="paperLead">每題自動存好，可隨時離開。按「完成批改」才會更新練習紀錄。同一天同一題只算一次。</p>'}
+      ${p.done?`<div class="gradeResult"><strong>${summary(p)}</strong><small>${p.done} 已完成批改。儲存修改後會更新練習統計和「不再出題」，不會重算進度和建材。</small></div>`:
+        '<p class="paperLead">每題自動存好，可隨時離開。按「完成批改」才會更新練習紀錄。同一天同一題只算一次。<br>「不再出題」算答對，以後不會再出這一題。</p>'}
       <div class="gradeTools">${edit?btn('paperGrade:-1:ok','全部答對','soft','check',total?'':'disabled')+(p.done?btn('paperCancel','取消修改','link'):''):
         btn('paperCorrect','修改批改','soft','edit')}</div>
       ${items.map(row).join('')}
@@ -325,7 +325,8 @@ function createWorksheet({btn,esc,rich,math,chip,name,starMark,md,render,showIma
       case 'paperFinish':{
         const result=await change(s=>P.finish(s,active,today()));
         render('worksheet');
-        msg(result.revised?'已更新批改與練習統計，進度和建材不變。':`已完成批改，新增 ${result.count} 次練習、${result.mat} 份建材。`);
+        const moved=(result.stopped?`，${result.stopped} 題不再出題`:'')+(result.resumed?`，${result.resumed} 題移回${Core.reviewing}`:'');
+        msg(result.revised?`已更新批改與練習統計${moved}，${moved?'':'進度和'}建材不變。`:`已完成批改，新增 ${result.count} 次練習、${result.mat} 份建材。`);
         return;
       }
       case 'paperMode':mode=x;prune();break;

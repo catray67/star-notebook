@@ -44,7 +44,9 @@ function expect(s,id,right,wrong,last=day){
   for(const id of [1,2,3,4])assert.deepEqual(C.practiceStats(synced).get(id),C.practiceStats(s).get(id));
   grade(s,a,['skip','no','ok','stop'],next);
   expect(s,1,0,1);expect(s,2,1,0);expect(s,3,1,0);expect(s,4,0,0);
-  for(const k of ['world','history','qs'])assert.deepEqual(original[k],s[k]);
+  for(const k of ['world','history'])assert.deepEqual(original[k],s[k]);
+  // Only 不再出題 follows the correction: question 3 comes back and question 2 stops.
+  assert.deepEqual(s.qs,original.qs.map(q=>({...q,track:q.id===2?'retired':'live'})));
   C.remove(s,1,next);expect(s,1,0,0);expect(s,2,1,0);
   console.log('PASS confirmed vs draft, skip in both directions, stop, order, merge, regrade and deletion');
 }

@@ -30,9 +30,7 @@
 .gradeChoices [aria-pressed=true]::before{content:"✓";font-size:14px}
 .gradeChoices .mark-ok[aria-pressed=true]{color:#09615b;background:#e5f5f1;border-color:#40928d}
 .gradeHead .mark-no,.gradeChoices .mark-no[aria-pressed=true]{color:#a33934;background:#ffedeb;border-color:#cc6a60}
-.gradeStop{margin-top:6px;display:flex;align-items:center;background:none;padding:6px 0;gap:9px;color:#455274;font-size:15px;min-height:44px}
-.gradeStop span{border:1px solid #8290ad;display:grid;place-items:center;width:21px;height:21px;border-radius:5px}
-.gradeStop[aria-checked=true] span{border-color:#5147af;background:#5147af;color:white}
+.gradeHead .mark-stop{color:#443c9b;background:#e9eaff}
 .topic small.paperDate,.paperDate{display:block;color:#166d67;font-size:14px;font-weight:600;margin-top:4px}
 .topic small.paperDate{font-size:13px;margin:0}
 @media(max-width:370px){
@@ -41,6 +39,7 @@
   .paperFile{padding:12px 9px;gap:4px}
   .paperFile small{font-size:13px}
   .paperFile strong{font-size:15px}
+  .gradeChoices{grid-template-columns:1fr 1fr 1.4fr}
   .gradeChoices button{font-size:15px;gap:2px}
 }
 .paperTabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;background:#e8eaf4;border-radius:15px;padding:5px;margin-bottom:16px}
