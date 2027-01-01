@@ -38,7 +38,7 @@ const PaperDraw=(()=>{
 })();
 if(typeof module!=='undefined')module.exports=PaperDraw;
 // Only original prompts and approved answers enter a worksheet.
-function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed,pictures,solution,get,today,change,msg}){
+function createWorksheet({btn,esc,rich,math,chip,name,starMark,md,render,showImages,typed,pictures,solution,get,today,change,msg}){
   const {icon}=Art;
   const printer='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 8V3h12v5M6 18H3V8h18v10h-3M6 14h12v7H6zM16 11h2"/></svg>';
   const entry=()=>btn('paper',printer+'<span>錯題試卷</span><small>A4 列印 / PDF</small>'+icon('right',16),'paperEntry');
@@ -55,30 +55,39 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed
     }
     return a;
   };
-  let range='all';
+  let range='all',starred=false;
   const temporary=new Set(),expanded=new Set();
-  const scoped=()=>mode==='mix'&&range!=='all';
+  const scoped=()=>range!=='all';
   function eligible(){
     const match=scoped()?Chapters.matchScope(range==='custom'?temporary:null):null;
-    return pool.filter(q=>chosen.has(q.sub)&&(mode==='pick'||(q.track!=='retired'&&(!match||match(q)))));
+    return pool.filter(q=>chosen.has(q.sub)&&(!starred||q.star)&&(mode==='pick'||q.track!=='retired')&&(!match||match(q)));
+  }
+  // Only questions that can be seen stay ticked, so the count, the list and the print agree.
+  function prune(){
+    if(mode!=='pick')return;
+    const keep=new Set(eligible().map(q=>q.id)),before=selected.size;
+    for(const id of selected)if(!keep.has(id))selected.delete(id);
+    limit=30;
+    if(selected.size<before)msg(`有 ${before-selected.size} 題不在範圍內，已取消勾選。`);
   }
   function rangeOptions(){
     if(!Chapters.trial())return '';
     const option=(v,label)=>btn('paperRange:'+v,label,'','','aria-pressed="'+(v===range)+'"');
+    const byHand=mode==='pick',title=byHand?'選題範圍':'抽題範圍';
     return `<div class="paperRange">
-      <h2>抽題範圍</h2>
-      <div class="paperTabs" role="group" aria-label="抽題範圍">
+      <h2>${title}</h2>
+      <div class="paperTabs" role="group" aria-label="${title}">
         ${option('all','不限章節')}${option('exam','段考範圍')}${option('custom','自選章節')}
       </div>
-      ${range==='all'?'':`<p class="scopeNote">${range==='exam'?'只抽已存的章節。可到「我的」→「練習設定」調整。':'點科目選章節，只用於這份試卷。'}</p>
-        ${Chapters.ranges(pool,chosen,range,range==='custom'?temporary:null,expanded)}`}
+      ${range==='all'?'':`<p class="scopeNote">${range==='exam'?(byHand?'只列出':'只抽')+'已存的章節。可到「我的」→「練習設定」調整。':byHand?'點科目勾選章節，符合的題目會列在下面。':'點科目選章節，只用於這份試卷。'}</p>
+        ${Chapters.ranges(pool.filter(q=>!starred||q.star),chosen,range,range==='custom'?temporary:null,expanded,byHand)}`}
     </div>`;
   }
   function refreshScope(){
     if(!Chapters.trial()&&range!=='all'){
       // Revocation must never turn a restricted request into an unrestricted draw.
       range='all';temporary.clear();chosen.clear();selected.clear();
-      msg('目前無法使用章節抽題，請重新選擇科目。',true);
+      msg('目前無法依章節選題，請重新選擇科目。',true);
     }
     if(!inRecords())render('worksheet',true);
   }
@@ -106,7 +115,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed
     resize?.disconnect();resize=null;
     screen='choose';active='';ticket=null;
     order=[];pool=[];selected.clear();chosen.clear();
-    range='all';temporary.clear();expanded.clear();
+    range='all';starred=false;temporary.clear();expanded.clear();
   }
   const row=q=>{
     const stem=q.doc?.stem||q.doc?.passage;
@@ -114,7 +123,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed
     return `<label class="pickSheet">
       <input type="checkbox" data-pick-id="${q.id}" ${selected.has(q.id)?'checked':''}>
       ${!q.doc&&q.imgs.length?`<img data-src="${q.imgs[0]}" alt="">`:''}
-      <span><span class="pickMeta">${chip(q)}<b>${name(q)}</b><small>${q.track==='retired'?'不再出題':md(q.created)}</small></span>
+      <span><span class="pickMeta">${chip(q)}<b>${name(q)}</b>${starMark(q)}<small>${q.track==='retired'?'不再出題':md(q.created)}</small></span>
       <span class="oneLine">${title}</span></span></label>`;
   };
   function layoutOptions(preview=false){
@@ -179,10 +188,18 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed
       ${edit?`<div class="paperFoot gradeFoot"><span role="status">已存 ${count} / ${total} 題</span>
         ${btn('paperFinish',p.done?'儲存修改':'完成批改','primary','check',count===total?'':'disabled')}</div>`:''}`;
   }
+  function picks(list){
+    if(!chosen.size)return '';
+    if(!list.length)return `<p class="paperNotice" role="status">${range==='custom'&&!temporary.size?'先點科目勾選章節，題目就會列在這裡。':
+      starred?'這個範圍沒有標星號的題目。':'這個範圍沒有可以勾選的題目。'}</p>`;
+    return `<div class="sectionline pickHeading"><h2>勾選題目 <small>共 ${list.length} 題</small></h2>${btn('paperAll',selected.size===list.length?'取消全選':'全部勾選','link')}</div>
+        <div class="paperList">${list.slice(0,limit).map(row).join('')}</div>
+        ${limit<list.length?btn('paperMore','顯示更多','centered soft'):''}`;
+  }
   function choice(s){
     if(inRecords())return screen==='grade'&&s.papers?.[active]?grading(s,s.papers[active]):library(s);
     const picking=mode==='pick';
-    const list=eligible();
+    const list=eligible(),stars=pool.filter(q=>q.star&&chosen.has(q.sub)&&(picking||q.track!=='retired')).length;
     const manual=btn('paperMode:pick','自己勾選','','','aria-pressed="'+picking+'"');
     const random=btn('paperMode:mix','隨機抽題','','','aria-pressed="'+!picking+'"');
     const header=`<div class="paperHead">${btn('paperBack','錯題本','link','back')}<span>A4 直式雙欄</span></div>
@@ -193,7 +210,9 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed
       <section class="paperSettings card">
         <div class="sectionline"><h2>科目 <small>可混合</small></h2>${btn('paperSubjects',chosen.size===subjects.length?'清除科目':'全選科目','link')}</div>
         <div class="subjectChecks">${subjects.map(k=>`<button type="button" data-a="paperSubject:${k}" aria-pressed="${chosen.has(k)}">${chosen.has(k)?icon('check',16):''}${esc(names[k]||k)}</button>`).join('')}</div>
-        ${picking?'':`${rangeOptions()}<label class="paperCount">想抽幾題？ <input type="number" inputmode="numeric" id="paperCount" min="1" step="1" value="${amount}" aria-describedby="drawNote"> 題</label>
+        ${rangeOptions()}
+        <label class="keyCheck"><input id="paperStar" type="checkbox" ${starred?'checked':''}><span>只選星號題<small>${stars?'這些科目標了 '+stars+' 題':'存題時或題目頁按 ☆ 就能標記'}</small></span></label>
+        ${picking?'':`<label class="paperCount">想抽幾題？ <input type="number" inputmode="numeric" id="paperCount" min="1" step="1" value="${amount}" aria-describedby="drawNote"> 題</label>
           <div class="paperTabs drawMode" role="group" aria-label="各科題數">
             ${btn('paperRatio:ratio','依錯題比例','','','aria-pressed="'+!equal+'"')}
             ${btn('paperRatio:equal','各科平均','','','aria-pressed="'+equal+'"')}
@@ -203,10 +222,8 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed
         ${layoutOptions()}
         <label class="keyCheck"><input id="paperKey" type="checkbox" ${answers?'checked':''}><span>另附答案頁<small>答案和解析從新的一頁開始</small></span></label>
       </section>
-      ${!chosen.size?'<p class="paperNotice">先選一個或多個科目。</p>':!list.length&&!scoped()?'<p class="paperNotice">這些科目沒有可抽的題目，可以改用「自己勾選」。</p>':''}
-      ${picking&&list.length?`<div class="sectionline pickHeading"><h2>勾選題目 <small>共 ${list.length} 題</small></h2>${btn('paperAll',selected.size===list.length?'取消全選':'全部勾選','link')}</div>
-        <div class="paperList">${list.slice(0,limit).map(row).join('')}</div>
-        ${limit<list.length?btn('paperMore','顯示更多','centered soft'):''}`:''}
+      ${!chosen.size?'<p class="paperNotice">先選一個或多個科目。</p>':!picking&&!list.length&&!scoped()?`<p class="paperNotice">${starred?'這些科目沒有可抽的星號題。':'這些科目沒有可抽的題目，可以改用「自己勾選」。'}</p>`:''}
+      ${picking?`<div id="paperPicks">${picks(list)}</div>`:''}
       ${skipped?`<p class="paperNotice">另有 ${skipped} 題還在等解析或確認，暫不列入。</p>`:''}
       <div class="paperFoot"><span role="status"></span>${btn('paperProof','預覽試卷','primary','eye')}</div>`;
   }
@@ -229,11 +246,25 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed
     const all= document.querySelector('[data-a="paperAll"]');
     if(all)all.textContent=selected.size===list.length?'取消全選':'全部勾選';
   }
+  function rememberOpen(){
+    if(range!=='custom')return;
+    for(const el of document.querySelectorAll('.paperRange details')){
+      const k=el.dataset.scopeSub;
+      if(el.open)expanded.add(k);else expanded.delete(k);
+    }
+  }
   function input(el){
     if(el.dataset.scopeKey&&range==='custom'&&Chapters.trial()){
       const key=el.dataset.scopeKey;
       if(el.checked)temporary.add(key);else temporary.delete(key);
       Chapters.rangeInput(el);
+      // The chapter list stays open. Only the questions below it change.
+      const host=document.getElementById('paperPicks');
+      if(host){prune();host.innerHTML=picks(eligible());showImages(host);}
+    }
+    if(el.id==='paperStar'){
+      starred=el.checked;rememberOpen();prune();render('worksheet',true);
+      document.getElementById('paperStar')?.focus({preventScroll:true});return;
     }
     if(el.dataset.pickId){
       const id=Number(el.dataset.pickId);
@@ -244,12 +275,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed
     refresh();
   }
   async function action(a,x,y){
-    if(range==='custom'&&document.querySelector('.paperRange')){
-      for(const el of document.querySelectorAll('.paperRange details')){
-        const k=el.dataset.scopeSub;
-        if(el.open)expanded.add(k);else expanded.delete(k);
-      }
-    }
+    rememberOpen();
     switch(a){
       case 'paperBack':return render('book');
       case 'paperNew':return begin(get(),sourceSubject,sourceFilter);
@@ -284,11 +310,12 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed
         msg(result.revised?'已更新批改與練習統計，進度和建材不變。':`已完成批改，新增 ${result.count} 次練習、${result.mat} 份建材。`);
         return;
       }
-      case 'paperMode':mode=x;break;
+      case 'paperMode':mode=x;prune();break;
       case 'paperRange':
         if(!Chapters.trial()||!['all','custom','exam'].includes(x))return;
         range=x;
         if(x==='custom'&&chosen.size===1)expanded.add([...chosen][0]);
+        prune();
         break;
       case 'paperRatio':equal=x==='equal';break;
       case 'paperLayout':{
@@ -330,7 +357,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed
           const after=eligible();
           if(!scoped()||!Chapters.trial()||!number(after)||poolNow.length!==after.length||after.some((q,i)=>q!==poolNow[i])){
             refreshScope();
-            return msg('章節或範圍已變更，請確認後再抽題。',true);
+            return msg('章節或範圍已變更，請確認後再試。',true);
           }
         }
         order=mode==='pick'?poolNow.filter(q=>selected.has(q.id)):PaperDraw.draw(plan(poolNow),shuffled);

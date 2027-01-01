@@ -358,8 +358,8 @@ const Chapters=(()=>{
     if(section)section.dataset.dirty='true';
   }
   // Only selection keys leave the browser. Counts follow the current notebook
-  // filters and exclude repairs and retired questions, just like a random draw.
-  function ranges(pool,chosen,kind,temporary,opened){
+  // filters and exclude repairs, and retired questions unless they are picked by hand.
+  function ranges(pool,chosen,kind,temporary,opened,byHand=false){
     const d=data();
     if(!d?.examScope)return '';
     const edit=kind==='edit',saved=kind==='exam';
@@ -367,7 +367,7 @@ const Chapters=(()=>{
     const counts=new Map();
     let pending=0;
     for(const q of pool){
-      if(q.issue||q.track==='retired'||!subs.includes(q.sub))continue;
+      if(q.issue||q.track==='retired'&&!byHand||!subs.includes(q.sub))continue;
       const row=M.describe(d,q,Units);
       if(!row)continue;
       if(row.code==='?'){pending++;continue;}
@@ -398,7 +398,7 @@ const Chapters=(()=>{
       </details>`;
     }).join('');
     const empty=!subs.length?'請選擇已設定課本版本的科目。':'這些科目還沒設定段考範圍。';
-    const note=pending?`<p class="scopeNote">${pending} 題待選章節，暫不列入章節抽題。</p>`:'';
+    const note=pending?`<p class="scopeNote">${pending} 題待選章節，${byHand?'選「不限章節」才會列出':'暫不列入章節抽題'}。</p>`:'';
     if(!edit)return `<div class="scopeList">${rows||'<p class="scopeNote">'+empty+'</p>'}${note}</div>`;
     if(!rows)return '<p class="scopeNote">選好課本版本後就能設定段考範圍。</p>';
     return `<div class="scopeEdit" data-revision="${d.revision}">

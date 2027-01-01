@@ -98,7 +98,7 @@ const key='1'.repeat(32);
      // The folder shows a future math photo. An early correct self-check
      // leaves today's due language question and the spaced record intact.
      await click('go:book');if(!await link('org:open:數學').count())await click('org:fold');await click('org:open:數學');
-     assert.equal(await el('.rows .row').count(),1);await click('detail:1');await click('manual');
+     assert.equal(await el('.rows .row').count(),1);await click('detail:1');
      await click('reveal');await click('rate:0');await link('undo').waitFor();
      const practiced=(await packed()).s;
      assert.deepEqual(practiced.history,updated.s.history);assert.deepEqual(practiced.qs,updated.s.qs);

@@ -20,6 +20,8 @@
   const all=s=>[...document.querySelectorAll(s)];
   const btn=(a,label,cls='',i='',more='')=>`<button type="button" class="${cls}" data-a="${a}" ${more}>${i?icon(i):''}${label}</button>`;
   const ib=(a,label,i)=>btn(a,'','iconbtn',i,`aria-label="${label}" title="${label}"`);
+  const star=(a,on,name)=>btn(a,'','starBtn'+(on?' on':''),'star',`aria-pressed="${!!on}" aria-label="${name}標星號" title="標星號"`);
+  const starMark=q=>q.star?`<span class="starMark" role="img" aria-label="已標星號">${icon('star',17)}</span>`:'';
   const tip=(m,i='lock')=>`<p class="hint">${icon(i,16)}<span>${m}</span></p>`;
   const image=(key,alt='題目照片',zoom=true)=>zoom?`<button class="zoom" data-a="zoom:${key}" aria-label="放大${alt}"><img data-src="${key}" alt="${alt}"><span>${icon('zoom',18)}</span></button>`:`<img data-src="${key}" alt="${alt}">`;
 
@@ -265,7 +267,7 @@
     const brand=Art.brand;
     const local=member()?`<span class="local">${icon(Family.lost()?'lock':'check',15)}<span data-sync>${Family.syncLine()}</span></span>`:`<span class="local">${icon('lock',15)}題目存本機</span>`;
     if(page==='practice')return `<header class="practiceBar"><div class="bar">
-      ${btn('returnHome','返回首頁','soft backHome','back')}${brand}<div class="barend">${local}${Report.button()}</div>
+      ${deskFrom?btn('returnBook','回錯題本','soft backHome','back'):btn('returnHome','返回首頁','soft backHome','back')}${brand}<div class="barend">${local}${Report.button()}</div>
     </div></header>`;
     return `<header><div class="bar">${brand}
       <nav aria-label="主選單">${link('home','今天','home')}${link('book','錯題本','book')}${link('add','存題','add')}${link('city','我的世界','city')}${link('mine','我的','person')}</nav>
@@ -874,7 +876,7 @@
       <p id="scopeLimit" class="fileWarning" role="status" ${AI.overLimit(scan.instruction)?'':'hidden'}>一次最多指定 10 題，請分次讀題。這次還沒送出，不會扣額度。</p></div>`;
   const org=createOrganizer({book:()=>s,draft:()=>draft,scan:()=>scan,esc,btn,panel,popup,change,render,day:()=>day,bookName,subjectName,image,showImages,remember,keepScan,msg,current:()=>page,reset:()=>{subject='';batch=0;filter='全部';}});
   const duplicates=ScanDuplicates.create();
-  const scanUI=createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker:org.picker,duplicates,partsOf:x=>x.amended||x.text!==undefined||x.explanation!==undefined?0:joined.get(x)?.length||0});
+  const scanUI=createScanUI({btn,star,ib,image,esc,typed,math,rich,instructionField,picker:org.picker,duplicates,partsOf:x=>x.amended||x.text!==undefined||x.explanation!==undefined?0:joined.get(x)?.length||0});
   // A failed photo stays in the existing draft. Device-only explanations are not part of a question or backup.
   // Keep taps off the photo and out of the saved draft. Replacing, rotating or
   // cropping creates a new page and can never inherit the old coordinates.
@@ -970,6 +972,7 @@
       doc:{ai:true,...AI.joinDocs(list.map(o=>o.doc)),page:''}};
     for(const k of ['amended','preview','text','explanation','holdAnswer','confirmed','away'])delete x[k];
     if(list.some(o=>o.away&&duplicates.needsReview(o)))x.away=true;
+    if(list.some(o=>o.star))x.star=true;
     joined.set(x,list);
     return x;
   }
@@ -994,6 +997,7 @@
       if(old){if(joined.has(x)&&!joined.has(old))joined.set(old,joined.get(x));return old;}
       const was=own.find(o=>o.filed&&o.page===x.page&&o.doc.no===x.doc.no);
       if(was)Object.assign(x,{sub:was.sub,folder:was.folder,labels:was.labels,filed:true});
+      if(own.some(o=>o.star&&(sameSpot(o,x)||o.page===x.page&&o.doc.no===x.doc.no)))x.star=true;
       return x;
     });
     // Without words from the student nothing may disappear.
@@ -1337,7 +1341,7 @@
     const handoff=new Map();
     const ids=await change(t=>list.map(x=>{
       const q=C.save(t,day,{sub:x.sub||Shelf.inbox,folder:x.folder||x.sub||Shelf.inbox,labels:x.labels,
-        aiClass:x.aiClass,why:x.why,exam:true,text:'',imgs:x.figs.map(f=>f.id),answers:[],
+        aiClass:x.aiClass,...(x.star&&{star:true}),why:x.why,exam:true,text:'',imgs:x.figs.map(f=>f.id),answers:[],
         doc:{...x.doc,...(bare?{page:'',was:pageIds[x.page]}:{page:pageIds[x.page]})}});
       const job=previews.get(x);
       if(x.explanation!==undefined||x.text!==undefined)q.explanation=x.explanation??x.preview.explanation;
@@ -1582,7 +1586,7 @@
     const paperDays=C.papers.dates(s);
     if(!qs.length)return `<div class="card blank">${icon('book',34)}<p>這裡還沒有題目</p><div class="actions">${btn('go:add','存新題','soft','add')}${s.qs.length?'':btn('demo','先試 3 題','plain','book')}</div></div>`;
     return `<div class="rows">${qs.map(q=>org.row(q,page,btn('detail:'+q.id,`${q.doc?'':`<span class="thumb">${image(q.imgs[0],'題目縮圖',false)}</span>`}
-        <span class="topic"><strong>${chip(q)}${bookName(q)}</strong>${q.doc?`<em>${snippet(q)}</em>`:''}
+        <span class="topic"><strong>${chip(q)}${bookName(q)}${starMark(q)}</strong>${q.doc?`<em>${snippet(q)}</em>`:''}
           <span class="rowMeta"><small>${q.demo?'體驗題 · ':''}${md(q.created)} 存</small>
             <span class="state ${q.issue?'warn':q.track==='live'&&q.due<=day?'dueNow':''}">${q.lit?icon('bulb',16):''}${esc(nextLabel(q))}</span></span>
           ${stats?practiceLine(stats.get(q.id)):''}
@@ -1598,7 +1602,7 @@
     const v=selectedVariant(q)||editingVariant;
     return {...v,doc:true};
   }
-  const worksheet=createWorksheet({btn,esc,rich,math,chip,name,md,render,showImages,typed,pictures,solution,
+  const worksheet=createWorksheet({btn,esc,rich,math,chip,name,starMark,md,render,showImages,typed,pictures,solution,
     get:()=>s,today,change,msg});
   const bookStatus=q=>q.issue==='AI 解題中'?'解題中':C.status(q);
   function bookResults(){
@@ -1607,12 +1611,13 @@
     const stats=C.practiceStats(s);
     const counts=new Map([['全部',pool.length],['還沒做過',0],['做錯過',0]]);
     for(const q of pool){
+      if(q.star)counts.set(starred,(counts.get(starred)||0)+1);
       const key=bookStatus(q);
       counts.set(key,(counts.get(key)||0)+1);
       const attempt=practiceFilter(stats.get(q.id));
       if(attempt)counts.set(attempt,counts.get(attempt)+1);
     }
-    const options=['全部','還沒做過','做錯過','待修理','正在練','排隊','解題中','已練會','會考倉庫','不再出題']
+    const options=['全部',starred,'還沒做過','做錯過','待修理','正在練','排隊','解題中','已練會','會考倉庫','不再出題']
       .filter(k=>counts.has(k)||k===filter);
     const list=pool.filter(q=>inStatus(q,stats)).reverse(),limited=bookLimited()||pool!==scope;
     const empty=limited&&!list.length;
@@ -1623,7 +1628,7 @@
       ${list.length>batch+20?btn('more','顯示更多','soft centered'):''}`;
   }
   const practiceFilter=row=>!row?'還沒做過':row.wrong?'做錯過':'';
-  const inStatus=(q,stats)=>filter==='全部'||bookStatus(q)===filter||practiceFilter(stats.get(q.id))===filter;
+  const starred='星號',inStatus=(q,stats)=>filter==='全部'||filter===starred&&q.star||bookStatus(q)===filter||practiceFilter(stats.get(q.id))===filter;
   const bookLimited=()=>!!(org.filtered()||bookQuery.trim()||filter!=='全部');
   function searchBook(value){
     if(page!=='book'||value===bookQuery)return;
@@ -1675,11 +1680,28 @@
     if(q.doc)return typedAnswer(q);
     return `<div class="solution"><h3>答案</h3>${q.text?`<p>${esc(q.text)}</p>`:''}${q.answers.map(x=>image(x,'答案照片')).join('')}${q.explanation?'<div class="typed">'+rich(q.explanation)+'</div>':''}</div>`;
   }
+  // The same controls as the practice page, below the question in the notebook.
+  function answerBar(q,pick){
+    const mine=s.run?.ids[0]===q.id&&s.run.day===day,steps=q.doc?correction.clues(q,null,false):[];
+    const controls=q.doc?correction.buttons({q,pick,phase:'try',steps,n:Math.min(mine&&s.run.tip||0,steps.length),selected:picked.length}):
+      `<div class="duo">${btn('reveal','寫好了，看答案','primary','eye')}</div>`;
+    return `<div class="answerHere"><div class="answerButtons">${controls}</div>${C.early(q,day)&&q.track!=='done'&&q.track!=='retired'?`<p>${earlyNotice}。</p>`:''}</div>`;
+  }
+  // Start the attempt with the question that is on the screen, never a new variant of it.
+  async function answerHere(){
+    const id=activeId,keep=picked;
+    await change(t=>C.start(t,day,true,id));
+    answer=false;phase='try';last=null;picked=keep;page='practice';originalOnDesk=id;deskFrom=backPage==='book'?'book':'';
+  }
   function detail(){
     const q=C.byId(s,activeId);
     const paperDay=C.papers.dates(s).get(q.id);
     const waiting=q.issue==='AI 解題中',toConfirm=!!q.doc&&q.issue==='答案要確認',usable=toConfirm&&AI.usable(q.doc,answerLine(q.text));
-    const go=waiting?btn('solveNow',solving?'AI 正在寫解析…':'請 AI 現在寫','primary','spark',solving?'disabled':''):q.issue?btn('edit','修理這一題','primary','fix'):btn('manual','練這一題','primary','book');
+    // The question is ready to answer as it is. Nothing is recorded until the student checks an answer.
+    const open=!q.issue,keys=open&&q.doc&&AI.isChoice(q.doc),broken=keys&&!AI.choiceKeys(q.doc,answerLine(q.text)).length;
+    const ready=open&&!broken;
+    picked=ready&&keys?picked.filter(k=>q.doc.options.some(o=>o.key===k)):[];
+    const go=waiting?btn('solveNow',solving?'AI 正在寫解析…':'請 AI 現在寫','primary','spark',solving?'disabled':''):q.issue?btn('edit','修理這一題','primary','fix'):reviewFace(q,day)?btn('manual','換一道新題練','soft','spark'):'';
     const progress=q.track==='retired'?'只在你自己挑選時練習':q.doc?
       ['還沒訂正','已訂正，等新題','換新題也會了','兩次換題都會','長期記得'][q.step>=C.ladder(q).length?4:q.step]:
       '自己會 '+q.step+' / '+C.rules[q.why].length+' 次';
@@ -1688,10 +1710,11 @@
     return `<div class="trail">${btn('back','返回','link','back')}${go}</div>
       <section class="card bookQuestion">
         <div class="sectionline"><h2>${chip(q)} ${bookName(q)}</h2>
-          ${q.lit?`<span class="lit">${icon('bulb',17)}已亮燈</span>`:''}</div>
+          <span class="questionMarks">${q.lit?`<span class="lit">${icon('bulb',17)}已亮燈</span>`:''}${star('star',q.star,'')}</span></div>
         <p class="questionStatus ${q.issue?'warn':''}">${status}${q.more?.concept&&q.step>1?' · '+esc(q.more.concept):''}</p>
         ${practiceLine(C.practiceStats(s).get(q.id))}
-        ${q.doc?typed(q.doc,q.imgs):pictures(q)}
+        <div id="question">${q.doc?typed(q.doc,q.imgs,ready?'try':''):pictures(q)}</div>
+        ${ready?answerBar(q,keys):broken?'<p class="alert" role="status">答案代號和選項對不上，還不能作答。請按「修改題目」，改成現有的選項代號。</p>':''}
         ${C.hasAnswer(q)||q.explanation?`<details class="answerDetails" ${toConfirm?'open':''}><summary>查看答案與解析</summary>${solution(q)}</details>`:''}
         ${toConfirm?`<div class="verdict">${usable?`<div role="group" aria-label="這題的答案">${btn('confirmSaved','確認無誤','primary','check')}${btn('back','晚點確認','soft','clock')}</div>`:''}
           <p>${usable?'對照課本或問老師後，答案正確就按「確認無誤」，這題會排進練習。':'AI 沒有寫出能用的答案。'}${usable?'不對的話，按':'請按'}上面的「修理這一題」${usable?'修改':'填上正確答案'}。</p></div>`:''}
@@ -1892,7 +1915,7 @@
   const retiredNotice='這題留在錯題本，不再自動出題。';
   const retireOption=(q,action)=>q.track==='retired'||q.track==='done'?'':btn(action+':retire','已會，不再出題','rate retire');
   // ---- Working on a typed question: try, get a hint, try again, finish it yourself ----
-  let phase='try',last=null,originalOnDesk=0;
+  let phase='try',last=null,originalOnDesk=0,deskFrom='';
   const help=()=>C.assisted(s.run);
   function facing(){
     const q=C.byId(s,s.run.ids[0]),v=originalOnDesk===q.id?null:reviewFace(q,day);
@@ -1971,13 +1994,14 @@
     const reward=mat?`<div class="gains"><span>＋${mat} 建材</span><span>＋10 經驗</span>${last.beacon||lamp?'<span>＋1 盞引航燈</span>':''}${rp?`<span class="rp">＋${rp} 研究點</span>`:''}</div>`:'';
     if(landing)return arrival(q,reward);
     const more=s.run?btn('next','下一題','primary','right'):!C.isRest(s,day)&&C.plan(s,day,true).length?btn('extra','再練一題','primary','add'):'';
-    const base=lamp||long||last.expanded;
+    const base=lamp||long||last.expanded,home=toBook();
     return `<section class="card finished reviewResult"><div class="success ${lamp||long?'on':''}">${icon(lamp||long?'bulb':ok?'check':'calendar',40)}</div><h1>${title}</h1>
       ${text?`<p>${text}</p>`:''}${changed}${reward}
-      <div class="actions">${more}
-        ${btn('go:city',lamp?'去放燈':'去我的世界',more?'soft':'primary','city')}
-        ${btn(s.run?'stop':'go:home','今天到這裡',more||base?'plain':'primary')}</div></section>`;
+      <div class="actions">${home}${home?more.replace('class="primary"','class="soft"'):more}
+        ${btn('go:city',lamp?'去放燈':'去我的世界',more||home?'soft':'primary','city')}
+        ${btn(s.run?'stop':'go:home','今天到這裡',more||base||home?'plain':'primary')}</div></section>`;
   }
+  const toBook=()=>deskFrom?btn('returnBook','回錯題本','primary','book'):'';
   function practice(){
     const q=C.byId(s,s.run.ids[0]);
     // A new challenge may finish loading while the student is solving the
@@ -2012,7 +2036,7 @@
     const upcoming=q&&expedition.upcoming(s,day,q);
     const desc=q?.track==='retired'?retiredNotice:q?.track==='done'?'這題已練會，不再出題。':q?(upcoming?'下次 '+upcoming.when+' 再試一次。':'已記下這次練習。'):'修好後，會從原來的進度繼續。';
     return `<section class="card finished"><div class="success ${newLight?'on':''}">${icon(newLight?'bulb':q?'check':'fix',48)}</div>
-      <h1>${text}</h1><p>${desc}</p>${reward}<div class="actions">${btn('go:home','回到今天','primary','home')}
+      <h1>${text}</h1><p>${desc}</p>${reward}<div class="actions">${toBook()}${btn('go:home','回到今天',deskFrom?'soft':'primary','home')}
       ${s.undo?.earned?btn('go:city','去我的世界','soft','city'):''}${C.plan(s,day,true).length?btn('extra','再一題','soft','add'):''}</div>
       ${s.undo?btn('undo','復原上次自評','link','undo'):''}</section>`;
   }
@@ -2317,13 +2341,14 @@
       updateResults();return;
     }
     if(page==='book'&&['detail','worksheet'].includes(to))bookScroll=scrollY;
-    const restoreBook=to==='book'&&['detail','worksheet'].includes(page);
+    const restoreBook=to==='book'&&(['detail','worksheet'].includes(page)||!!deskFrom&&['practice','finish'].includes(page));
     cleanup();
     if(page!==to)toast.classList.remove('visible');
     if(['worksheet','proof'].includes(page)&&!['worksheet','proof'].includes(to))worksheet.clear();
     page=to;
     if(to!=='city'){receipt=null;if(to!=='detail')ledger=false;}
     if(to!=='finish')landing=false;
+    if(!['practice','finish'].includes(to))deskFrom='';
     if(page!=='practice'){answer=false;started=0;originalOnDesk=0;}
     else if(!started && !document.hidden){started=performance.now();lastTick=started;}
     document.body.classList.remove('inBay');
@@ -2381,6 +2406,7 @@
     render(s.run?'practice':'finish');
   }
   async function begin(extra=false,id=0){
+    deskFrom=id&&page==='detail'&&backPage==='book'?'book':'';
     await change(t=>C.start(t,day,extra,id));
     if(!s.run){render('home');return msg('今天沒有要排的題目。');}
     continueRun();
@@ -2547,7 +2573,14 @@
       case 'filter':org.unselect();filter=x;batch=0;updateResults(true);break;
       case 'more':batch+=20;updateResults();break;
       case 'building':cityPage+=Number(x);render('city');break;
-      case 'detail':backPage=page;activeId=Number(x);render('detail');break;
+      case 'detail':backPage=page;activeId=Number(x);picked=[];render('detail');break;
+      case 'star':case 'starItem':{
+        const item=a==='starItem'?scan.items?.[x]:C.byId(s,activeId);if(!item)break;
+        const on=!item.star;
+        if(a==='star')await change(t=>C.star(t,activeId,on));
+        else{if(on)item.star=true;else delete item.star;keepScan();}
+        b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);break;
+      }
       case 'editExplanation':{
         const q=C.byId(s,Number(x));if(!q)break;
         explanationId=q.id;editingVariant=y==='variant'?q0():null;
@@ -2705,10 +2738,10 @@
       case 'analysis':openReceipt(s.qs.filter(q=>q.issue==='AI 解題中').map(q=>q.id));break;
       case 'solveNow':if(member()&&Family.lost()){msg('請先重新登入，再使用 AI。',true);break;}s.qs.forEach(q=>Sync.mine(q.id));if(!receipt)msg('AI 開始寫解析。');solveAll().then(()=>{if(page==='detail'||page==='mine')render(page,true);});if(page==='detail')render('detail',true);break;
       case 'pickOption':{
-        const {doc}=facing(),k=doc.options[x].key;
+        const doc=page==='detail'?C.byId(s,activeId).doc:facing().doc,k=doc.options[x].key;
         picked=doc.kind==='multi'?picked.includes(k)?picked.filter(t=>t!==k):[...picked,k]:[k];
         all('#question .option').forEach((el,i)=>{const on=picked.includes(doc.options[i].key);el.classList.toggle('on',on);el.setAttribute('aria-pressed',on);});
-        $('.dock [data-a="check"]').disabled=!picked.length;
+        $('.answerButtons [data-a="check"]').disabled=!picked.length;
         break;
       }
       case 'editCap':
@@ -2738,11 +2771,13 @@
       case 'remove':draft[x].splice(Number(y),1);remember(true);render('add',true);break;
       case 'save':await save();break;
       case 'tip':
+        if(page==='detail')await answerHere();
         if(!s.run||phase==='show'||!deskState().canHint)break;
         await change(t=>t.run.tip=(t.run.tip||0)+1);
         if(phase==='wrong'){phase='try';picked=[];}
         render('practice',true);showFeedback();break;
       case 'check':{
+        if(page==='detail')await answerHere();
         const {doc,text}=facing();
         if(!AI.isChoice(doc)){await change(t=>t.run.seen=true);phase='show';render('practice',true);showFeedback();break;}
         if(!picked.length){msg('先選一個答案。');break;}
@@ -2797,6 +2832,7 @@
       case 'manualYes':await begin(true,activeId);break;
       case 'start':case 'extra':await begin(a==='extra');break;
       case 'reveal':{
+        if(page==='detail')await answerHere();
         answer=true;
         render('practice',true);
         const sol=$('.solution');
@@ -2870,6 +2906,10 @@
       case 'flag':
         tally();await change(t=>C.flag(t,day,x));continueRun();
         if(s.run)msg('已放進待修理，這次不算對錯。');break;
+      case 'returnBook':
+        // Leave the finished result, or keep an unfinished attempt for later.
+        if(page==='practice'){tally();await change(t=>{t.run.paused=true;});}
+        render('book');break;
       case 'returnHome':case 'stop':
         tally();await change(t=>{t.run.paused=true;});render('home');msg('已存好，下次接著練。');break;
       case 'addDay':{

@@ -148,14 +148,16 @@ async function mock(talk){
     await p.evaluate(()=>{AI.solve=window.hold2;});
 
     // 4. Without AI: tick them, on any photo.
+    const stars=()=>el('.checkScan .starBtn').evaluateAll(list=>list.map(b=>b.getAttribute('aria-pressed')).join());
+    await button('starItem:0').tap();assert.equal(await stars(),'true,false,false');
     await button('joinItems').tap();assert.equal(await el('#joinPicked').isDisabled(),true);
     await el('.joinRows label').nth(0).tap();await el('.joinRows label').nth(1).tap();await shot('g3-picker');
     for(const [width,height] of [[320,568],[390,844]]){
       await p.setViewportSize({width,height});
       assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('main,dialog,.fixCard,.joinRows')].filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>e.className)),[],'fits '+width);
     }
-    await el('#joinPicked').tap();await items(2);assert.deepEqual(await titles(),['第 1、3 題','第 5 題']);
-    await button('splitItem:0').tap();await items(3);assert.equal((await titles()).length,3);await drop();
+    await el('#joinPicked').tap();await items(2);assert.deepEqual(await titles(),['第 1、3 題','第 5 題']);assert.equal(await stars(),'true,false');
+    await button('splitItem:0').tap();await items(3);assert.equal((await titles()).length,3);assert.equal(await stars(),'true,false,false');await drop();
     console.log('PASS failure, stop, and joining by hand across photos');
 
     // 5. Only the question was photographed. The missing page can still be added.

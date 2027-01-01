@@ -121,6 +121,7 @@ const Merge=(()=>{
     group(['card'],()=>!!m.card);
     if(out.card&&(m.card?.sent||t.card?.sent)&&!out.card.sent)out.card={...out.card,sent:m.card?.sent||t.card?.sent};
     group(['explanation'],()=>true);
+    group(['star'],()=>!!m.star);
     group(['text','issue','confirmed'],()=>settled(m)>=settled(t));
     group(progress,()=>further(m,t));
     // A lamp that was lit on either device stays lit.

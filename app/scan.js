@@ -1,6 +1,6 @@
 'use strict';
 // These views present the existing scan draft. Only the notebook writes to storage.
-function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,duplicates,partsOf}){
+function createScanUI({btn,star,ib,image,esc,typed,math,rich,instructionField,picker,duplicates,partsOf}){
   const {icon}=Art;
   const steps=['照片','讀題','確認'];
   function top(step,title){
@@ -314,7 +314,7 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
     if(!x.on&&!match?.skip)return `<section class="card item omitted"><span>已略過${number}</span>
       ${btn('toggleItem:'+i,'放回這題','soft','undo')}</section>`;
     return `<section class="card item ${x.on?'on':'duplicateOff'}">
-      <div class="itemhead"><strong class="check">${number}</strong>
+      <div class="itemhead"><strong class="check">${number}</strong>${x.on?star('starItem:'+i,x.star,number):''}
         ${from.map(k=>btn('zoom:scan'+k,multi?`第 ${k+1} 張原圖`:'看原圖','link','zoom',`aria-label="對照${number}的原圖"`)).join('')}</div>
       ${duplicateNotice(x,i,match)}
       ${parts?`<div class="joinedNote"><span>由 ${parts} 題合成一題</span>${btn('splitItem:'+i,`拆開成 ${parts} 題`,'link','undo')}</div>`:''}
