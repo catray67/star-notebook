@@ -740,11 +740,11 @@
     const recent=s.qs.slice(-4).reverse();
     const n=correctedIds().size;
     const [status,label,first,symbol]=firstAction();
-    const visit=newBook?null:returnUI.plan(s,day,fix,waiting,aiTrouble,landed);
+    const visit=newBook?null:returnUI.plan(s,day,fix,waiting);
     const resume=visit&&AI.ready()&&scan.pages.length?{label,symbol,status}:null;
     const action=visit?.action||first;
     const visitor=!member()&&!AI.ready()?readerAccess():'';
-    return (visit?returnUI.hero(s,day,visit,scenery(landed),landed,resume):`<section class="hero journey firstMission" aria-labelledby="now">
+    return (visit?returnUI.hero(s,day,visit,scenery(landed,true),landed,resume,dailyMessage(day)):`<section class="hero journey firstMission" aria-labelledby="now">
         <div class="stage">${scenery(false)}</div>
         <div class="intro">
           <h1 id="now">${status}</h1>
@@ -762,7 +762,7 @@
         ${btn('replay','重看片頭','link','undo')}
         ${action!=='go:city'?btn('go:city','我的世界','link','city'):''}
       </div>
-      <div class="dailyLine"><span>每日一句</span><p>${esc(dailyMessage(day))}</p></div>
+      ${newBook?`<p class="dailyLine">${esc(dailyMessage(day))}</p>`:''}
       ${news.look?`<button type="button" class="repair" data-family="bankAdmin">${icon('book')}<span>公用題庫有 ${news.look} 題請你看</span> <small>去看看</small>${icon('right',16)}</button>`:''}
       ${Share.asks()&&s.qs.some(q=>q.doc?.ai)?btn('shareAsk',`<span>願意分享考點嗎？</span> <small>看說明</small>${icon('right',16)}`,'repair','spark'):''}
       ${waiting&&action!=='analysis'?btn('analysis',`<span>${waiting} 題在等解析</span><small>查看進度</small>${icon('right',16)}`,'repair','spark'):''}
@@ -2062,14 +2062,20 @@
     return ids;
   }
   function hasLanding(){return !!s.world?.bay?.first;}
-  function scenery(landed=hasLanding()){
-    return `<img class="landscape" data-bay-still src="app/prologue/${landed?'landed':'valley'}.webp" alt="${landed?'弧光灣的拓荒基地':'月光下的弧光灣荒地'}">`;
+  // The home page on a phone shows a tall picture of the same place.
+  function scenery(landed=hasLanding(),tall=false){
+    const file='app/prologue/'+(landed?'landed':'valley');
+    const img=`<img class="landscape" data-bay-still src="${file}.webp" alt="${landed?'弧光灣的拓荒基地':'月光下的弧光灣荒地'}">`;
+    return tall?`<picture><source media="(max-width:560px) and (orientation:portrait)" srcset="${file}-tall.webp">${img}</picture>`:img;
   }
   async function showBayPhoto(){
     const img=$('[data-bay-still]');
     if(!img||!Object.keys(s.world.bay.objects).length)return;
     const preview=await Vault.note('bayPreview').catch(()=>null);
-    if(img.isConnected&&preview?.signature===C.harbor.signature(s.world.bay)&&/^data:image\/(webp|jpeg|png);base64,/.test(preview.image)){
+    const picture=v=>/^data:image\/(webp|jpeg|png);base64,/.test(v);
+    if(img.isConnected&&preview?.signature===C.harbor.signature(s.world.bay)&&picture(preview.image)){
+      const source=img.parentElement.querySelector('source');
+      if(source)source.srcset=picture(preview.tall)?preview.tall:preview.image;
       img.src=preview.image;img.alt='我的弧光灣';
     }
   }
@@ -2117,9 +2123,9 @@
           go('home');
         });
       },
-      snapshot(signature,image){
+      snapshot(signature,image,tall){
         if(current()&&signature===B.signature(s.world.bay)&&image.length<260000)
-          Vault.note('bayPreview',{signature,image}).catch(()=>{});
+          Vault.note('bayPreview',{signature,image,tall:tall?.length<420000?tall:''}).catch(()=>{});
       },
       async write(ms,prior,next,d){
         return quiet(async()=>{

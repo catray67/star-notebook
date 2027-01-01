@@ -1,12 +1,12 @@
-/* The first action stays in the first screen even on narrow phones. */
+/* A picture with the sentence of the day. The buttons stay in the first screen even on narrow phones. */
 .revisit.journey .intro{width:min(445px,54%)}
-.revisit.journey h1{margin:13px 0 5px;font-size:clamp(23px,2.4vw,31px);line-height:1.4;text-wrap:balance}
-.revisit.journey p{font-size:17px;color:#e2ebfc;line-height:1.65;max-width:22em;text-wrap:pretty}
-.revisit .buttons{gap:10px;flex-wrap:nowrap;margin-top:20px}
+.revisit .dateline{color:#cdd9f2;font-weight:500;letter-spacing:.06em}
+.revisit.journey h1{margin:18px 0 0;font-size:clamp(25px,2.6vw,34px);font-weight:700;line-height:1.6;letter-spacing:.03em;text-wrap:balance}
+.revisit.journey h1 span{display:inline-block;text-wrap:balance}
+.revisit .buttons{gap:10px;flex-wrap:nowrap;margin-top:30px}
 .revisit .buttons button{min-width:0;min-height:49px;padding-inline:18px;gap:7px;white-space:nowrap}
 .revisit .buttons .gold{min-width:150px}
 .revisit .buttons .glass{background:#132445b8;border-color:#8796b9}
-.revisit .dateCall{display:flex;align-items:center;gap:8px;color:#a7f2e4;font-size:15px;margin-top:12px;font-weight:600}
 .portUpdate,.siteLedger{border:1px solid #d2e1f0;background:linear-gradient(111deg,#eef7ff,#fff);border-radius:18px;color:#1b365b;margin:16px 0 2px}
 .portUpdate{width:100%;display:flex;padding:16px 21px;gap:18px;text-align:left;justify-content:flex-start}
 .portUpdate>span{display:grid;gap:3px;flex:1}
@@ -55,11 +55,13 @@
   .finishPage .lightOnRoad+.reviewResult .actions{margin-top:14px}
   .finishPage .lightOnRoad+.reviewResult .actions:has(>:nth-child(3)) .primary{width:100%}
   .recallPath{padding-inline:8px}
-  .revisit.journey .intro{width:100%;padding:2px 18px 18px}
-  .revisit.journey .stage{height:clamp(170px,29svh,275px)}
-  .revisit.journey h1{font-size:clamp(20px,5.45vw,24px);margin:8px 0 4px}
-  .revisit.journey p{font-size:16px;line-height:1.5}
-  .revisit .buttons{margin-top:15px;gap:9px}
+  .revisit.journey .stage{height:clamp(215px,46svh,460px)}
+  .revisit.journey .landscape{object-position:50% 36%}
+  .revisit.journey .stage:after{background:linear-gradient(0deg,#10172f 3%,#10172fd9 17%,#10172f80 29%,transparent 47%)}
+  .revisit.journey .intro{width:100%;padding:0 18px 18px;margin-top:clamp(-76px,-8svh,-40px);text-align:center}
+  .revisit .dateline{justify-content:center}
+  .revisit.journey h1{font-size:clamp(20px,calc((100vw - 76px)/var(--n)/1.04),27px);margin:clamp(8px,1.5svh,14px) 0 0;text-shadow:0 1px 14px #0b1128}
+  .revisit .buttons{margin-top:clamp(16px,3svh,28px);gap:9px}
   .revisit .buttons button{width:auto!important;flex:1 0 0;padding:9px 7px;min-width:0;font-size:16px}
   .revisit .buttons .gold{flex:1.45;min-width:0}
   .portUpdate{padding:13px 12px;gap:8px;margin:12px 0 0}
@@ -73,11 +75,9 @@
   .reviewResult .gains span{font-size:14px;padding:5px 9px}
 }
 @media(max-width:370px){
-  .revisit.journey .intro{padding:1px 13px 14px}
-  .revisit.journey h1{font-size:19px}
-  .revisit.journey p,.revisit .dateCall{font-size:14px}
-  .revisit .dateCall{margin-top:8px}
-  .revisit .buttons{margin-top:11px;gap:7px}
+  .revisit.journey .intro{padding:0 13px 14px}
+  .revisit.journey h1{letter-spacing:.01em}
+  .revisit .buttons{gap:7px}
   .revisit .buttons button{gap:4px;padding-inline:4px;font-size:15px}
   .revisit .buttons button svg{width:18px}
   .portUpdate .stationSketch{width:45px}
@@ -92,11 +92,11 @@
   .recallPath i{width:16px;height:16px;font-size:12px}
 }
 @media(orientation:landscape) and (max-height:510px){
-  .revisit.journey .intro{padding:0;width:55%}
+  .revisit.journey .intro{padding:0;width:55%;margin-top:0;text-align:left}
+  .revisit .dateline{justify-content:flex-start}
   .revisit.journey .stage{height:auto}
-  .revisit.journey h1{font-size:18px;margin-block:3px}
-  .revisit.journey p,.revisit .dateCall{font-size:14px;margin:3px 0}
-  .revisit .buttons{margin-top:8px}
+  .revisit.journey h1{font-size:19px;margin:5px 0 0;line-height:1.5}
+  .revisit .buttons{margin-top:12px}
   .revisit .buttons button{font-size:15px;padding:5px;min-height:44px;min-width:0}
   .recallPath .pathLegend{display:none}
   .recallPath ol{margin:0}

@@ -472,9 +472,7 @@ dialog{padding:17px}.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:
 .baytools .link{color:#3d4a73;gap:6px}
 .baytools .link:first-child{margin-right:auto}
 .baytools .link:hover{background:var(--light)}
-.dailyLine{display:flex;align-items:baseline;gap:16px;border-radius:15px;background:#edebfc;padding:16px 22px}
-.dailyLine span{font-weight:700;color:#585198;font-size:14px;letter-spacing:.09em;white-space:nowrap}
-.dailyLine p{font-size:17px;line-height:1.75;font-weight:500;color:#363756}
+.dailyLine{border-radius:15px;background:#edebfc;padding:16px 22px;font-size:17px;line-height:1.75;font-weight:500;color:#363756;text-align:center;text-wrap:balance}
 .arrival{width:min(820px,100%);margin:0 auto 15px;position:relative;isolation:isolate;overflow:hidden;border-radius:22px;color:#fff;background:#0d1930;aspect-ratio:2.2;min-height:240px;max-height:354px}
 .arrivalTag{top:14px;left:14px;font-size:13px;letter-spacing:.06em}
 .arrival h2{position:absolute;inset:auto 0 0;padding:56px 14px 16px;text-align:center;font-size:24px;text-shadow:0 1px 8px #19152e;background:linear-gradient(transparent,#110e23b3)}
@@ -503,8 +501,7 @@ dialog{padding:17px}.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:
   .baytools .link:first-child{margin:0}
   .baytools .link{font-size:14px;gap:4px;padding:5px 4px}
   .baytools svg{width:17px}
-  .dailyLine{display:block;padding:13px 17px}
-  .dailyLine p{font-size:16px;margin-top:3px}
+  .dailyLine{padding:13px 17px;font-size:16px}
   .arrival{aspect-ratio:1.2}
   .arrival h2{font-size:21px}
   .cityscape.big .cityintro{left:12px;top:12px;padding:6px 12px}

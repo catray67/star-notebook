@@ -13,55 +13,40 @@ function createReturnUI({btn,md,esc,name,expedition,subjectName=q=>q.sub}){
     const label=variant?(finalStep(item)?'兩週回想':'新題挑戰'):!item.step&&item.doc?'訂正':'複習';
     return when+' · '+subject(item)+label;
   }
-  function plan(s,day,fix,waiting,trouble,landed){
+  // The button that fits today. The page itself never urges the student to practise.
+  function plan(s,day,fix,waiting){
     const rest=C.isRest(s,day);
     const daily=rest?[]:C.plan(s,day);
     const resumed=!!(s.run||s.daily?.started);
     const ids=s.run?.ids|| (daily.length?daily:rest?[]:C.plan(s,day,true));
     const q=C.byId(s,ids[0]);
-    const done=s.history.some(h=>h.day===day);
-    const lastDay=s.history.at(-1)?.day;
-    const label=lastDay&&lastDay<day?'歡迎回來':'現在的情況';
-    const add=AI.ready()?'AI 讀題':'收錯題';
-    const out=(title,detail,action,cta,symbol,tag=label)=>({title,detail,action,cta,symbol,tag});
-    if(rest)return out('今天是休息日','可以直接到弧光灣走走，想蓋什麼就自己決定。','go:city','看看海灣','city','弧光灣');
+    const out=(action,cta,symbol)=>({action,cta,symbol});
+    if(rest)return out('go:city','看看海灣','city');
     if(q){
-      const variant=reviewFace(q,day),sub=subject(q);
       const start=daily.length||resumed?'start':'extra';
-      const tag=resumed?'上次的進度':label;
-      const counts=ids.length>1&&(!s.run||s.run.day===day)?'這次排了 '+ids.length+' 題，先做一題就好。':'';
-      if(resumed)return out('接著練'+sub+(variant?'新題':'這一題'),counts||'從上次停下的題目開始，想不起來可以看提示。','start','繼續練習','book',tag);
-      if(variant){
-        if(finalStep(q))return out(sub+' · 兩週後還記得嗎？','用新題試一次。自己解開，這扇窗就會變成金色。',start,'開始回想','clock',tag);
-        return out('上次的'+sub+'題，換個問法',q.lit?'再試一次，看看隔幾天還記不記得。':'自己解開，就能多領一盞燈。',start,'試試新題','bulb',tag);
-      }
-      if(!landed&&q.doc&&!q.step)return out('先訂正第一題','把這道'+sub+'題弄懂，讓運輸艙找到你。',start,'開始訂正','book',tag);
-      if(!q.doc)return out('重做一題'+sub,'先在紙上寫一次，再打開答案比一比。',start,'複習照片題','photo',tag);
-      if(!q.step)return out('訂正一道'+sub+'錯題',counts||'先自己試試看，卡住時可以請 NOVA 給提示。',start,'開始訂正','book',tag);
-      return out('回想一下這道'+sub+'題',q.demo?'這道體驗題的新題已用完，可以重練原題或收自己的錯題。':'新題還沒準備好。先練原題，這次不算新題挑戰。',start,'複習原題','book',tag);
+      if(resumed)return out('start','繼續練習','book');
+      if(reviewFace(q,day))return finalStep(q)?out(start,'開始回想','clock'):out(start,'試試新題','bulb');
+      if(!q.doc)return out(start,'複習照片題','photo');
+      return q.step?out(start,'複習原題','book'):out(start,'開始訂正','book');
     }
-    if(fix)return out('先確認題目或答案','有 '+fix+' 題需要確認，補好就能排進練習。','fixes','去確認','fix');
-    if(waiting)return out('錯題已收好',trouble?'解析還沒完成，照片不用重拍。':'正在準備解析，稍後可以回來看。','analysis','查看解析','spark');
-    if(!s.qs.length)return out('錯題本目前是空的',landed?'已獲得的燈和建材都還在。想練習時，可以再收一題。':'有新的錯題時，拍下來就能接著練習。','go:add',add,AI.ready()?'spark':'camera');
-    const hasNew=s.qs.some(q=>q.created===day&&!q.demo);
-    const title=done?'今天先練到這裡':hasNew?'今天的錯題已收好':C.examTime(s,day)?'考試範圍內沒有到期題':'今天沒有到期的題目';
-    const detail=done||hasNew?'想留下今天卡住的地方，可以再收一題。':'有新錯題就拍下來，沒有也可以休息。';
-    const next=nextDate(s,day);
-    return {...out(title,detail,'go:add',AI.ready()?add:hasNew?'再收一題':'收一道錯題',AI.ready()?'spark':'camera'),next};
+    if(fix)return out('fixes','確認 '+fix+' 題','fix');
+    if(waiting)return out('analysis','查看解析','spark');
+    if(AI.ready())return out('go:add','AI 讀題','spark');
+    return out('go:add',!s.qs.length?'收錯題':s.qs.some(q=>q.created===day&&!q.demo)?'再收一題':'收一道錯題','camera');
   }
-  function hero(s,day,info,scenery,landed,resume){
-    const continuation=resume&&info.action==='go:add';
-    const {title,detail,action,cta,symbol,tag,next}=continuation?
-      {...info,title:resume.status,detail:'接著上次的進度，不用重新拍照。',cta:resume.label,symbol:resume.symbol}:info;
-    const rest=C.isRest(s,day);
+  // Lines break after punctuation, not in the middle of a phrase. --n is the longest phrase.
+  const phrases=text=>text.match(/[^，。！？；]+[，。！？；]*[」』]*|[，。！？；」』]+/g)||[text];
+  // A tall picture, the date and the sentence of the day. Nothing else competes with them.
+  function hero(s,day,info,scenery,landed,resume,quote){
+    const {action,cta,symbol}=resume&&info.action==='go:add'?{...info,cta:resume.label,symbol:resume.symbol}:info;
+    const rest=C.isRest(s,day),parts=phrases(quote);
     const other=action==='go:add'?btn(landed?'go:city':'go:book',landed?'看海灣':'錯題本','glass',landed?'city':'book'):
       resume?btn('go:add',resume.label,'glass',resume.symbol):rest?'':
       btn('go:add',AI.ready()?'AI 讀題':'收錯題','glass',AI.ready()?'spark':'camera');
     return `<section class="hero journey revisit" aria-labelledby="now">
       <div class="stage">${scenery}</div>
-      <div class="intro"><div class="dateline"><span>${tag}</span><i></i>${md(day)}　星期${'日一二三四五六'[C.dow(day)]}</div>
-        <h1 id="now">${title}</h1><p>${detail}</p>
-        ${next?`<div class="dateCall">${icon('calendar',17)}<span>下次　${next}</span></div>`:''}
+      <div class="intro"><div class="dateline">${md(day)}　星期${'日一二三四五六'[C.dow(day)]}</div>
+        <h1 id="now" style="--n:${Math.max(...parts.map(p=>p.length))}">${parts.map(p=>`<span>${esc(p)}</span>`).join('')}</h1>
         <div class="buttons">${btn(action,cta,'gold',symbol)}${other}</div>
       </div>
       <div class="lamps">${icon('bulb',16)} ${landed?'弧光灣　已獲得 '+C.harbor.earned(s.world.bay)+' 盞燈':'地球 · 弧光灣'}</div>
