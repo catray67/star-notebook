@@ -196,6 +196,7 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
     img.src=url;draw();panel.showModal();
   }
   function progress(job){
+    if(job.again)return job.started?'正在整理重看的題目…':'正在把照片連起來看…';
     if(job.done===job.total)return '正在整理題目和附圖…';
     if(job.done)return `已處理 ${job.done} / ${job.total} 張照片`;
     if(job.note)return job.started?'正在整理指定的題目…':'正在對照說明和題號…';
@@ -297,16 +298,16 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
   }
   function item(x,i,multi){
     const number=esc(Core.numbered(x.doc.no)),parts=partsOf(x);
-    const origin=multi?`第 ${x.page+1} 張原圖`:'看原圖';
+    const from=[...new Set([x.page,...(x.mark?.at||[]).map(p=>p.page??x.page)])];
     const match=duplicates.get(x);
     if(!x.on&&!match?.skip)return `<section class="card item omitted"><span>已略過${number}</span>
       ${btn('toggleItem:'+i,'放回這題','soft','undo')}</section>`;
     return `<section class="card item ${x.on?'on':'duplicateOff'}">
       <div class="itemhead"><strong class="check">${number}</strong>
-        ${btn('zoom:scan'+x.page,origin,'link','zoom',`aria-label="對照${number}的原圖"`)}</div>
+        ${from.map(k=>btn('zoom:scan'+k,multi?`第 ${k+1} 張原圖`:'看原圖','link','zoom',`aria-label="對照${number}的原圖"`)).join('')}</div>
       ${duplicateNotice(x,i,match)}
       ${parts?`<div class="joinedNote"><span>由 ${parts} 題合成一題</span>${btn('splitItem:'+i,`拆開成 ${parts} 題`,'link','undo')}</div>`:''}
-      ${x.complete||x.amended||!x.preview?'':`<p class="partialText">${icon('bulb',18)}題目可能沒拍完整。請對照原圖，補好文字或附圖，也可以先略過。</p>`}
+      ${x.complete||x.amended||!x.preview?'':`<p class="partialText">${icon('bulb',18)}${x.away?'這題要看的文章或圖沒有讀到，現在還解不出來。':'題目可能沒拍完整。請對照原圖，補好文字或附圖，也可以先略過。'}</p>`}
       ${typed(x.doc,x.figs.map((_,k)=>'fig'+i+'-'+k))}
       ${x.on?`<div data-scan-answer="${i}" role="status" aria-live="polite" aria-atomic="true"></div>`:''}
       <div class="actions small">
@@ -318,7 +319,36 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
       ${x.on?picker(x,String(i)):''}
     </section>`;
   }
-  function review(scan,issues,dropPage=false){
+  // Without AI: tick the questions that belong together, on any photo.
+  function pickJoin(panel,items,apply){
+    const list=items.filter(x=>x.on),many=new Set(list.map(x=>x.page)).size>1;
+    panel.className='prompt joinPicker';
+    panel.innerHTML=`<div class="dialogtop"><h2>要合成一題的題目</h2><button class="link" id="joinAll">全選</button></div>
+      <div class="joinRows">${list.map((x,i)=>`<label><input type="checkbox" value="${i}"><span><strong>${esc(Core.numbered(x.doc.no))}</strong>${many?`<small>第 ${x.page+1} 張</small>`:''}
+        <em>${esc((x.doc.stem||x.doc.options.map(o=>o.text).join(' ')).replace(/\[\[|\]\]|\$/g,'').slice(0,36))}</em></span></label>`).join('')}</div>
+      <div class="actions">${btn('dismiss','取消','soft')}<button class="primary" id="joinPicked" disabled>合成一題</button></div>`;
+    const boxes=[...panel.querySelectorAll('input')],go=panel.querySelector('#joinPicked');
+    const count=()=>{const n=boxes.filter(b=>b.checked).length;go.disabled=n<2;go.textContent=n<2?'合成一題':`把 ${n} 題合成一題`;};
+    boxes.forEach(b=>b.onchange=count);
+    panel.querySelector('#joinAll').onclick=()=>{const all=boxes.every(b=>b.checked);boxes.forEach(b=>b.checked=!all);count();};
+    go.onclick=()=>{const picked=list.filter((_,i)=>boxes[i].checked);panel.close();apply(picked);};
+    panel.showModal();
+  }
+  const canAsk=(scan,note)=>!!note.trim()||scan.items.some(x=>x.on&&x.away)&&scan.pages.length>1;
+  let asking=null;
+  function fixCard(scan,undo){
+    asking=scan;
+    const away=scan.items.filter(x=>x.on&&x.away&&duplicates.needsReview(x)),note=scan.fixNote||'';
+    return `<section class="card fixCard">
+      ${away.length?`<p class="fixHint" role="status">${icon('bulb',18)}${away.map(x=>esc(Core.numbered(x.doc.no))).join('、')}要看的文章或圖不在照片裡。請加上那一頁，再請 AI 重看。</p>`:''}
+      <label for="fixNote">哪裡不對？告訴 AI</label>
+      <textarea id="fixNote" maxlength="300" rows="2" placeholder="例如：第 1、3 題是同一篇閱讀，要合成一題">${esc(note)}</textarea>
+      <div class="fixActions">${btn('pickPage','加照片','soft','photo')}${btn('askAgain','請 AI 重看','primary','spark',canAsk(scan,note)?'':'disabled')}</div>
+      ${undo?btn('undoAgain','改回重看前','link','undo'):''}
+    </section>`;
+  }
+  const fixChanged=field=>{field.closest('.fixCard').querySelector('[data-a="askAgain"]').disabled=!canAsk(asking,field.value);};
+  function review(scan,issues,dropPage=false,undo=false){
     const list=scan.items,chosen=list.filter(x=>x.on),n=chosen.length;
     const skipped=list.filter(x=>!x.on&&duplicates.get(x)?.skip).length;
     const pending=chosen.filter(duplicates.needsReview).length;
@@ -338,8 +368,9 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
         skipped?'':`<p>${n?'綠勾是 AI 核對的選項，請再對照原卷。':'按「放回這題」就能重新選取。'}</p>`}
       ${dropPage?'<p class="partialText">你選擇不留原卷。存題後只保留題目內容和附圖，請先對照原圖。</p>':''}
       <div class="reviewLinks">${pages.length?btn('addMissed'+(one?':'+pages[0]:''),'少了題目？自己圈選','link','edit'):''}
-        ${chosen.some((x,i)=>chosen.some((y,j)=>j>i&&x.page===y.page))?btn('joinItems','太零碎？'+(one?'':'每張')+'合成一題','link','book'):''}</div>
+        ${n>1?btn('joinItems','太零碎？合成一題','link','book'):''}</div>
       </div>
+      ${AI.ready()?fixCard(scan,undo):''}
       ${scan.pages.map((p,i)=>{
         const issue=issues.get(p);
         return /^(missing:|needNumber|extraLimit)/.test(issue)?notice(issue,scan.pages.length>1?`第 ${i+1} 張 · `:''):'';
@@ -357,5 +388,5 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
         ${btn('keep','存 '+n+' 題','primary','check',n?'':'disabled')}</div>
     </div>`;
   }
-  return {waiting,progress,canPick,reason,prepare,noteChanged,pickNumbers,review,answer,choiceKeys,conflicts,issueTitle};
+  return {waiting,progress,canPick,reason,prepare,noteChanged,pickNumbers,pickJoin,fixChanged,review,answer,choiceKeys,conflicts,issueTitle};
 }

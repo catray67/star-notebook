@@ -94,7 +94,8 @@ async function mock(rows){
       await el('.scanShot img').first().waitFor();
     };
     const read=async(...args)=>{await load(...args);await button('read').tap();await el('.checkScan').waitFor();};
-    const drop=async()=>{await button('dropScan').tap();await button('dropScanYes').tap();await button('pickPage').waitFor();};
+    const join=async()=>{await button('joinItems').tap();assert.equal(await el('#joinPicked').isDisabled(),true);await el('#joinAll').tap();await el('#joinPicked').tap();};
+    const drop=async()=>{await button('dropScan').tap();await button('dropScanYes').tap();await el('.checkScan').waitFor({state:'detached'});await button('pickPage').waitFor();};
 
     // 1. How a note asks for one question, and what is left to select with.
     const notes=await p.evaluate(list=>list.map(n=>{const r=AI.oneQuestion(n);return [r.one,r.rest,r.only];}),[
@@ -113,7 +114,7 @@ async function mock(rows){
     assert.match(auto.text,/圈裡沒有印刷字的代號 r1、r2、r3、r4，圈在題目旁邊/);assert.match(auto.text,/選取旁邊同一橫列的題目/);
     assert.match(auto.text,/只有紅勾、叉、批改或分數/);await solved(5);await shot('r1-rows');
     // Together by hand, and apart again with the finished answers intact.
-    await button('joinItems').tap();await el('.item').nth(1).waitFor({state:'detached'});await solved(1);
+    await join();await el('.item').nth(1).waitFor({state:'detached'});await solved(1);
     assert.deepEqual(await titles(),['第 2～8 題']);
     assert.equal((await stems())[0],'（1）事實上，每隻貓都不一樣。\n2.＿＿＿ 3.＿＿＿, cats 4.＿＿＿ all different.\n（2）我們來認識兩位新朋友。\nLet\'s 5.＿＿＿ two new 6.＿＿＿.\n'+
       '（3）牠的家是一個紙箱。\nIts home is 7.＿＿＿ box.\n（4）牠很喜歡睡覺。\nIt likes to ＿＿＿.\n（5）〔原卷 8〕What is a cat?');
@@ -129,7 +130,7 @@ async function mock(rows){
     assert.deepEqual(await titles(),['第 2～7 題']);assert.equal(await answers(),1,'one solving job');
     const noted=await first();assert.doesNotMatch(noted.text,/補充說明|列為同一/,'the site joins them, the reader is not asked to');assert.match(noted.text,/選取旁邊同一橫列的題目/);
     assert.equal(noted.coords.length,3);await shot('r3-note');
-    await button('splitItem:0').tap();await solved(3);await button('joinItems').tap();await solved(1);
+    await button('splitItem:0').tap();await solved(3);await join();await solved(1);
     await button('keep').tap();await p.waitForFunction(()=>document.querySelector('main').className==='cityPage');
     const saved=await p.evaluate(async d=>(await Vault.open(d)).qs.map(q=>[q.doc.no,q.doc.kind,q.doc.told,q.doc.passage,q.issue]),day);
     assert.deepEqual(saved,[['2～7','work','（3）a','閱讀填空','']]);

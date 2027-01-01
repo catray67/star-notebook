@@ -89,7 +89,7 @@ async function mock(){
   const done=async()=>{
     await tap('saveScanSolution');await editor.waitFor({state:'hidden'});await el('.scanEdits').waitFor();
   };
-  const discard=async()=>{await tap('dropScan');await tap('dropScanYes');await el('#pages').waitFor({state:'attached'});};
+  const discard=async()=>{await tap('dropScan');await tap('dropScanYes');await el('.checkScan').waitFor({state:'detached'});await el('#pages').waitFor({state:'attached'});};
   async function save(){
     await tap('keep');await el('.checkScan').waitFor({state:'detached'});
     return (await saved()).at(-1);

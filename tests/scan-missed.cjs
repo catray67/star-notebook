@@ -131,7 +131,7 @@ async function mock(spot){
     const reads=()=>p.evaluate(()=>asked.filter(a=>a.name==='circled_questions').map(a=>a.coords.map(([,x,y])=>[x,y])));
     const answers=()=>p.evaluate(()=>asked.filter(a=>a.name==='answer').length);
     const toast=text=>p.waitForFunction(t=>document.querySelector('#toast.visible')?.textContent.includes(t),text);
-    const drop=async()=>{await button('dropScan').tap();await button('dropScanYes').tap();await button('pickPage').waitFor();};
+    const drop=async()=>{await button('dropScan').tap();await button('dropScanYes').tap();await el('.checkScan').waitFor({state:'detached'});await button('pickPage').waitFor();};
     const draft=()=>p.evaluate(async()=>(await Vault.note('scan')).items.map(x=>({no:x.doc.no,stem:x.doc.stem,why:x.why,figs:x.figs.length,mark:x.mark,text:x.preview?.answer})));
 
     // 2. Part (1) is missed. Circling it joins it to part (2) as one question.
