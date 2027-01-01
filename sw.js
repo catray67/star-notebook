@@ -18,7 +18,7 @@ const assets=new Set(['app/icon.png','app/icon-512.svg','app/install.js','app/st
   'app/prologue/bay.webp','app/prologue/search.webp','app/prologue/solved.webp','app/prologue/arrival.webp','app/prologue/home.webp',
   'app/prologue/bay-wide.webp','app/prologue/search-wide.webp','app/prologue/solved-wide.webp','app/prologue/arrival-wide.webp','app/prologue/home-wide.webp',
   'app/prologue/page.webp','app/prologue/page-wide.webp','app/prologue/beacon.webp','app/prologue/beacon-wide.webp',
-  'app/prologue/valley.webp','app/prologue/landed.webp','app/prologue/nova.webp','app/prologue/moon.webp',
+  'app/prologue/valley.webp','app/prologue/landed.webp','app/prologue/valley-tall.webp','app/prologue/landed-tall.webp','app/prologue/nova.webp','app/prologue/moon.webp',
   'app/shelf.js','app/organize.js','app/organize.css','app/core.js','app/vault.js','app/art.js','app/photo.js','app/ai.js','app/world.js','app/main.js','app/katex/katex.min.js','app/katex/katex.min.css',
   ...['AMS-Regular','Caligraphic-Bold','Caligraphic-Regular','Fraktur-Bold','Fraktur-Regular','Main-Bold','Main-BoldItalic','Main-Italic','Main-Regular','Math-BoldItalic','Math-Italic','SansSerif-Bold','SansSerif-Italic','SansSerif-Regular','Script-Regular','Size1-Regular','Size2-Regular','Size3-Regular','Size4-Regular','Typewriter-Regular'].map(f=>'app/katex/fonts/KaTeX_'+f+'.woff2')].map(url));
 

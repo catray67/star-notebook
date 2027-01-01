@@ -40,7 +40,7 @@ require('./paper-browser.cjs')({數學:23,國文:3,英文:1},async({p,el,tap,but
   await shot('book');await tap('org:fold');await size(320);await size(390);
   await tap('org:open:數學');await search('第 36 題',[]);
   assert.match(await el('.noMatches').innerText(),/沒有符合/);
-  await tap('clearBook');await tap('org:fold');
+  await tap('clearQuery');await tap('org:open:');await tap('org:fold');
   await search('原卷第 ３６ 題',[27,26]);await shot('original-number');
   await tap('paper');assert.equal(await el('.pickSheet').count(),2);
   assert.match(await el('.paperLead').innerText(),/篩選/);await tap('paperBack');
@@ -56,7 +56,7 @@ require('./paper-browser.cjs')({數學:23,國文:3,英文:1},async({p,el,tap,but
   assert.ok((await button('delete').boundingBox()).y>stem.y);
   await shot('detail');await tap('back');assert.equal(await field.inputValue(),'＃２７');
   await tap('clearQuery');await tap('filter:待修理');assert.deepEqual(await result(),[24]);
-  await tap('clearBook');
+  await tap('filter:全部');
   await p.evaluate(()=>{
     const field=document.querySelector('#bookSearch');field.focus();
     field.value='組';field.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));
@@ -67,7 +67,7 @@ require('./paper-browser.cjs')({數學:23,國文:3,英文:1},async({p,el,tap,but
     field.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}));
   });
   assert.deepEqual(await result(),[27]);assert.equal(await p.evaluate(()=>document.activeElement.id),'bookSearch');
-  await tap('clearBook');await tap('more');assert.equal(await el('.row').count(),27);
+  await tap('clearQuery');await tap('more');assert.equal(await el('.row').count(),27);
   await button('detail:1').scrollIntoViewIfNeeded();
   const y=await p.evaluate(()=>scrollY);await tap('detail:1');await tap('back');
   assert.ok(Math.abs(y-await p.evaluate(()=>scrollY))<8);

@@ -188,19 +188,25 @@ function sync(data){
  }else refresh();
 }
 host.update=()=>{if(!renderer||saving){syncWaiting=true;return}sync(host.read())};
-function snapshot(){
- if(!state.signature||mode||sel||cursor)return;
- const shot=document.createElement('canvas'),ctx=shot.getContext('2d');
- shot.width=760;shot.height=432;
+// Center the student's own buildings. The tall picture starts at the sky and
+// keeps them above its lower third, where the home page fades into the text.
+function picture(wide,high,tall){
+ const shot=document.createElement('canvas'),ctx=shot.getContext('2d'),ratio=wide/high;
+ shot.width=wide;shot.height=high;
  const a=items.map(o=>cell(o.x,o.y)),xx=a.map(p=>p.X),yy=a.map(p=>p.Y);
  const cx=a.length?(Math.min(...xx)+Math.max(...xx))/2:835;
  const cy=a.length?(Math.min(...yy)+Math.max(...yy))/2-45:435;
- const width=Math.min(1536,Math.max(620,a.length?Math.max(...xx)-Math.min(...xx)+280:1440,
-   a.length?(Math.max(...yy)-Math.min(...yy)+205)*760/432:0));
- const h=width*432/760,x=clamp(cx-width*.5,0,1536-width),y=clamp(cy-h*.50,0,1024-h);
+ const width=tall?Math.min(1024,Math.max(820,a.length?(Math.max(...yy)+50)/.66:0))*ratio:
+   Math.min(1536,Math.max(620,a.length?Math.max(...xx)-Math.min(...xx)+280:1440,
+     a.length?(Math.max(...yy)-Math.min(...yy)+205)*ratio:0));
+ const h=width/ratio,x=clamp(cx-width*.5,0,1536-width),y=tall?0:clamp(cy-h*.50,0,1024-h);
  const k=board.width/1536;
- ctx.drawImage(board,x*k,y*k,width*k,h*k,0,0,760,432);
- try{host.snapshot(state.signature,shot.toDataURL('image/webp',.78))}catch{}
+ ctx.drawImage(board,x*k,y*k,width*k,h*k,0,0,wide,high);
+ return shot.toDataURL('image/webp',.78);
+}
+function snapshot(){
+ if(!state.signature||mode||sel||cursor)return;
+ try{host.snapshot(state.signature,picture(760,432),picture(860,1027,true))}catch{}
 }
 async function flush(next=null,undoing=false){
  if(saving)return false;
