@@ -1014,10 +1014,10 @@
     const batch=scan,before=scan.items;
     // "Put them all in one question" needs no reading.
     const list=before.filter(x=>x.on);
-    if(AI.oneQuestion(note).only&&!away&&list.length>1){joinPicked(list);undoItems={batch,items:before};scan.fixNote='';render('scan');return;}
+    if(AI.oneQuestion(note).only&&!away&&list.length>1){joinPicked(list);undoItems={batch,items:before};scan.fixNote='';render('scan');showItem(scan.items.find(x=>!before.includes(x)));return;}
     const job={total:scan.pages.length,done:0,started:false,again:true};
     const stop=new Promise(resolve=>{job.stop=()=>resolve('stopped');});
-    let text;
+    let text,changed;
     reading=job;
     try{
       render('scan');
@@ -1029,10 +1029,10 @@
         text=(got?.issue?scanUI.issueTitle(got.issue):'AI 沒看懂這次的說明')+'。題目和剛才一樣，可以換個說法再試。';
         if(got?.issue)Report.log('重看：'+scanUI.issueTitle(got.issue));
       }else{
-        const fresh=got.filter(x=>!before.includes(x)),gone=before.filter(o=>!got.includes(o)&&!got.some(x=>sameSpot(o,x)));
+        const fresh=got.filter(x=>!before.includes(x)),gone=before.filter(o=>!got.includes(o)&&!got.some(x=>sameSpot(o,x)||x.page===o.page&&x.doc.no===o.doc.no));
         if(!fresh.length&&!gone.length)text='AI 重看過了，題目沒有改變。可以寫得更清楚一點再試。';
         else{
-          undoItems={batch,items:before};
+          undoItems={batch,items:before};changed=fresh[0]||got[0];
           scan.items=got;scan.fixNote='';
           duplicates.refresh(s.qs,scan.items);
           await quiet(keepScan);
@@ -1041,10 +1041,16 @@
       }
     }finally{
       reading=null;
-      if(page==='scan')render('scan');
+      if(page==='scan'){render('scan');if(scan===batch)showItem(changed);}
       else if(page==='home'&&!panel.open)render('home',true);
       if(text)msg(text,true);
     }
+  }
+  // The note is written below the last question. Go to what changed, or back to the note.
+  function showItem(x){
+    const at=x?scan.items.indexOf(x):-1;
+    if(at>=0)root.querySelectorAll('.checkScan .item')[at]?.scrollIntoView({block:'start'});
+    else $('.fixCard')?.scrollIntoView({block:'center'});
   }
   let undoItems=null;
   function follow(job){
@@ -1216,7 +1222,11 @@
     if(page!=='scan'||reading||repairing||!x.on)return;
     const i=scan.items?.indexOf(x)??-1;
     const slot=i>=0&&root.querySelector(`[data-scan-answer="${i}"]`);
-    if(slot)scanUI.answer(slot,x,i,previews.get(x));
+    if(!slot)return;
+    // Safari does not hold the view when something above grows. Keep the note under the finger.
+    const field=document.activeElement,hold=field?.id==='fixNote'&&!CSS.supports('overflow-anchor','auto'),was=hold&&field.getBoundingClientRect().top;
+    scanUI.answer(slot,x,i,previews.get(x));
+    if(hold)window.scrollBy(0,field.getBoundingClientRect().top-was);
   }
   function resetPreview(x){
     ScanSolution.reset(x);
@@ -2607,7 +2617,7 @@
         if(reading||undoItems?.batch!==scan)break;
         scan.items=undoItems.items;undoItems=null;
         duplicates.refresh(s.qs,scan.items);
-        await keepScan();render('scan');msg('改回重看前的題目了。');break;
+        await keepScan();render('scan');showItem();msg('改回重看前的題目了。');break;
       }
       case 'splitItem':{
         const list=joined.get(scan.items?.[x]);

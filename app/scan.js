@@ -307,7 +307,7 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
         ${from.map(k=>btn('zoom:scan'+k,multi?`第 ${k+1} 張原圖`:'看原圖','link','zoom',`aria-label="對照${number}的原圖"`)).join('')}</div>
       ${duplicateNotice(x,i,match)}
       ${parts?`<div class="joinedNote"><span>由 ${parts} 題合成一題</span>${btn('splitItem:'+i,`拆開成 ${parts} 題`,'link','undo')}</div>`:''}
-      ${x.complete||x.amended||!x.preview?'':`<p class="partialText">${icon('bulb',18)}${x.away?'這題要看的文章或圖沒有讀到，現在還解不出來。':'題目可能沒拍完整。請對照原圖，補好文字或附圖，也可以先略過。'}</p>`}
+      ${x.complete||x.amended||!x.preview?'':`<p class="partialText">${icon('bulb',18)}${x.away?'這題要看的文章或圖沒有讀到，還解不出來。請在題目最後面按「加照片」。':'題目可能沒拍完整。請對照原圖，補好文字或附圖，也可以先略過。'}</p>`}
       ${typed(x.doc,x.figs.map((_,k)=>'fig'+i+'-'+k))}
       ${x.on?`<div data-scan-answer="${i}" role="status" aria-live="polite" aria-atomic="true"></div>`:''}
       <div class="actions small">
@@ -370,7 +370,6 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
       <div class="reviewLinks">${pages.length?btn('addMissed'+(one?':'+pages[0]:''),'少了題目？自己圈選','link','edit'):''}
         ${n>1?btn('joinItems','太零碎？合成一題','link','book'):''}</div>
       </div>
-      ${AI.ready()?fixCard(scan,undo):''}
       ${scan.pages.map((p,i)=>{
         const issue=issues.get(p);
         return /^(missing:|needNumber|extraLimit)/.test(issue)?notice(issue,scan.pages.length>1?`第 ${i+1} 張 · `:''):'';
@@ -379,6 +378,7 @@ function createScanUI({btn,ib,image,esc,typed,math,rich,instructionField,picker,
         ${btn('retryPhotos','補讀','soft','rotate')}</div>
         ${pickable.map(n=>btn('pickNumbers:'+(n-1),(failed.length>1?'第 '+n+' 張 · ':'')+'我自己點題號','primary retryPick','edit')).join('')}`:''}
       ${list.map((x,i)=>item(x,i,scan.pages.length>1)).join('')}
+      ${AI.ready()?fixCard(scan,undo):''}
       ${pages.length?`<section class="card missedCard"><h2>還有題目沒讀到？</h2>
         <p>在照片上圈漏掉的題號，只補讀那幾題。上面讀好的題目都會留著。</p>
         <div class="missedPages">${pages.map(i=>btn('addMissed:'+i,one?'自己圈選題目':`圈第 ${i+1} 張`,'soft','edit')).join('')}</div>
