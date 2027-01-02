@@ -32,6 +32,8 @@ async function rpc(req,name,args){
 }
 function answer(b){
   const n=b.text.format.name,s=b.text.format.schema,one=(k,i)=>({main_no:String(4+i),sub_no:'',parent_circle:'',subject:'數學',topic:'正負數的運算',keywords:[],confident:true,kind:'choice',passage:'',stem:'第 '+(4+i)+' 題：計算 $1+'+(i+1)+'$ 的值',options:['A','B','C','D'].map((x,j)=>({key:x,text:String(j+1)})),figures:[],corrected_answer:'',complete:true});
+  // Which photo belongs to which saved questions.
+  if(n==='circled_questions'&&!s.$defs.question.properties.stem)return Object.fromEntries(Object.keys(s.properties).map((k,i)=>[k,world.pages?.[i]?{photo:world.pages[i]}:null]));
   if(n==='circled_questions')return Object.fromEntries(Object.keys(s.properties).map((k,i)=>[k,one(k,i)]));
   if(n==='answer')return {solvable:true,answer:'B',explanation:'把兩個數加起來。下次注意：先看清楚符號。',problem:''};
   if(n==='chapter')return {chapter:world.chapterChoice||'?'};
@@ -90,6 +92,10 @@ const server=http.createServer(async(req,res)=>{
         const list=j().prefixes;
         if(secret){await pool.query("delete from storage.objects where bucket_id='photos' and name=any($1)",[list]);return say(200,[]);}
         const r=await as(req,c=>c.query("delete from storage.objects where bucket_id='photos' and name=any($1)",[list]).then(()=>[]));return say(r.status,r.body);
+      }
+      if(p==='/cloud/storage/v1/object/list/photos'){
+        const b=j(),r=await as(req,c=>c.query("select split_part(name,'/',2) as name from storage.objects where bucket_id='photos' and name like $1||'/%' order by name limit $2 offset $3",[b.prefix,b.limit,b.offset]).then(q=>q.rows));
+        return say(r.status,r.body);
       }
       const m=/^\/cloud\/storage\/v1\/object\/(authenticated\/)?photos\/(.+)$/.exec(p);
       if(m){

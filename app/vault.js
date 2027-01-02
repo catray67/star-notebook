@@ -75,6 +75,15 @@ const Vault=(()=>{
       tx.onabort=()=>no(tx.error||Error('裝置空間不足，照片沒有存下來。'));
     }));
   }
+  // A lost page photo comes back under its old ID. The book does not change, so nothing else is written.
+  const putBack=(id,blob)=>steady(()=>new Promise((ok,no)=>{
+    const key=imageName(id),tx=db.transaction(['book','images'],'readwrite');
+    profiles.guard(tx);
+    tx.objectStore('book').get(profiles.scope()+'current').onsuccess=e=>{
+      if(e.target.result?.qs.some(q=>q.doc?.page===id))tx.objectStore('images').put(blob,key);
+    };
+    tx.oncomplete=()=>ok();tx.onabort=()=>no(tx.error||Error('裝置空間不足，照片沒有存下來。'));
+  }));
   const missing=ids=>steady(()=>new Promise((ok,no)=>{
     const tx=db.transaction(['book','images']),store=tx.objectStore('images'),out=[];
     profiles.guard(tx);
@@ -419,5 +428,5 @@ const Vault=(()=>{
     await profiles.check();
     return file;
   }
-  return {overtaken:e=>e?.message===conflict,connect,close:()=>{asleep=true;db?.close();},profiles,note,ledger,agreed,windows,open,commit,writeDraft,readDraft,persist,pack,asText,unpack,validate,photo,localPhoto,missing,photos};
+  return {overtaken:e=>e?.message===conflict,connect,close:()=>{asleep=true;db?.close();},profiles,note,ledger,agreed,windows,open,commit,writeDraft,readDraft,persist,pack,asText,unpack,validate,photo,localPhoto,missing,putBack,photos};
 })();
