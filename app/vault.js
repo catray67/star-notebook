@@ -89,6 +89,40 @@ const Vault=(()=>{
     if(value===null)store.delete(prefix+'note:'+key);else store.put(value,prefix+'note:'+key);
     tx.oncomplete=()=>ok();tx.onabort=()=>no(tx.error);
   }));
+  // What this device and the cloud last agreed on belongs to one revision of the book. A window that
+  // still shows an older book would take every newer question for a deleted one and remove it from the
+  // cloud, with its photos. So these notes are read and written only together with that revision.
+  // Versions before 4.13.5.21 did not check. They look under "cloudBase", and what they find there now
+  // stops their sync before it reaches the cloud. What such a window saves here still gets there: it is
+  // in the book, and a window with this version sends it.
+  const agreed=base=>({syncBase:base,cloudBase:{moved:true}});
+  // sending is added to the pushes that may still land: another window can have one on its way too.
+  const ledger=(rev,notes,sending)=>steady(()=>new Promise((ok,no)=>{
+    const prefix=profiles.scope()+'note:';
+    const tx=db.transaction('book',notes||sending?'readwrite':'readonly'),store=tx.objectStore('book');
+    profiles.guard(tx);
+    const found={};
+    let behind=false;
+    store.get(profiles.scope()+'current').onsuccess=e=>{
+      if((e.target.result?.rev??0)!==rev){behind=true;tx.abort();return;}
+      for(const [key,value] of Object.entries(notes||{}))
+        if(value===null)store.delete(prefix+key);else store.put(value,prefix+key);
+      for(const key of ['syncBase','cloudBase','cloudPush','cloudDrop'])
+        store.get(prefix+key).onsuccess=x=>{
+          found[key]=x.target.result;
+          if(sending&&key==='cloudPush')
+            store.put([...(found[key]||[]).filter(p=>p.rev===sending.rev).slice(-3),sending],prefix+key);
+        };
+    };
+    tx.oncomplete=()=>{
+      // An older version was the last one to sync here.
+      const old=!!found.cloudBase&&!found.cloudBase.moved;
+      ok({base:old?found.cloudBase:found.syncBase,old,push:found.cloudPush||[],drop:found.cloudDrop||[]});
+    };
+    tx.onabort=()=>no(behind?Error(conflict):tx.error||Error('登入狀態已變更，請重新開啟。'));
+  }));
+  // Tells the other windows of this browser that there is something newer to show.
+  const windows=typeof BroadcastChannel==='function'?new BroadcastChannel('star-book'):null;
   function request(){
     return new Promise((ok,no)=>{
       const testing=navigator.webdriver && window.__WQ_TEST__;
@@ -124,7 +158,7 @@ const Vault=(()=>{
       if(guard)profiles.guard(tx);
       const main=store.get(prefix+'current'),answers=store.get(prefix+'answerKey');
       tx.oncomplete=()=>ok([main.result,answers.result]);
-      tx.onabort=()=>no(tx.error);
+      tx.onabort=()=>no(tx.error||Error(conflict));
     }));
     if(!book)return Core.fresh(day);
     if(book.version!==1)throw Error('請使用新版錯題本。');
@@ -193,7 +227,7 @@ const Vault=(()=>{
       profiles.guard(tx);
       const head=tx.objectStore('book'), store=tx.objectStore('images');
       let failure;
-      tx.oncomplete=()=>{s.rev++;ok();if(!Object.keys(notes).length||notes.scan===null)Sync.kick();};
+      tx.oncomplete=()=>{s.rev++;ok();windows?.postMessage('saved');if(!Object.keys(notes).length||notes.scan===null)Sync.kick();};
       tx.onabort=()=>no(failure||tx.error||Error('未能存檔，請確認裝置空間。'));
       const oldAnswers=replace?head.get(prefix+'answerKey'):null;
       const req=head.get(prefix+'current');
@@ -383,5 +417,5 @@ const Vault=(()=>{
     await profiles.check();
     return file;
   }
-  return {overtaken:e=>e?.message===conflict,connect,close:()=>{asleep=true;db?.close();},profiles,note,open,commit,writeDraft,readDraft,persist,pack,asText,unpack,validate,photo,localPhoto,missing,photos};
+  return {overtaken:e=>e?.message===conflict,connect,close:()=>{asleep=true;db?.close();},profiles,note,ledger,agreed,windows,open,commit,writeDraft,readDraft,persist,pack,asText,unpack,validate,photo,localPhoto,missing,photos};
 })();
