@@ -38,6 +38,13 @@ function boot(db,legacy=false,storage={notes:{}}){
     if(v!==undefined)notes[k]=copy(v);
     return notes[k]==null?null:copy(notes[k]);
   };
+  // The real one checks the revision of the book inside one IndexedDB transaction. See two-windows.cjs.
+  if(Vault.ledger)Vault.ledger=async(rev,changes,sending)=>{
+    for(const [k,v] of Object.entries(changes||{}))if(v===null)delete notes[k];else notes[k]=copy(v);
+    const push=notes.cloudPush||[],old=!!notes.cloudBase&&!notes.cloudBase.moved;
+    if(sending)notes.cloudPush=copy([...push,sending]);
+    return copy({base:old?notes.cloudBase:notes.syncBase,old,push,drop:notes.cloudDrop||[]});
+  };
   Vault.missing=async()=>[];
   Cloud.session=()=>({id:'test'});Cloud.rpc=db.rpc;
   const host={book:()=>storage.s,show(){},async apply(make,changes){
@@ -76,6 +83,8 @@ async function sequence(steps,cached=false){
   // newer version. Its projection omits papers even when its local copy survives.
   const prior=cached?boot(db):null;
   if(prior)await prior.sync();
+  // Between 4.13.2.7 and 4.13.5.20 the shared version was still kept as cloudBase.
+  if(prior){const n=prior.storage.notes;n.cloudBase=n.syncBase;delete n.syncBase;}
   const oldB=boot(db,true,prior?copy(prior.storage):undefined);
   await oldB.sync();
   assert.equal(db.head.papers,undefined,'real 4.13.2.6 must drop the sheet header');
@@ -98,6 +107,16 @@ async function sequence(steps,cached=false){
   const rev=db.rev;
   for(const device of [a,b,...(c?[c]:[])])await device.sync();
   assert.equal(db.rev,rev,'converged books must not keep pushing');
+}
+// Since 4.13.5.21 an older client cannot use the record of a newer one, so it sends nothing at all.
+async function moved(){
+  const db=server(),a=boot(db),expected=prepare(a);
+  await a.sync();
+  const rev=db.rev,b=boot(db,true,copy(a.storage));
+  await assert.rejects(()=>b.sync(),/sync stopped/);
+  assert.equal(db.rev,rev);assert.deepEqual(copy(b.storage.s),copy(a.storage.s));
+  const again=boot(db,false,copy(b.storage));await again.sync();
+  assert.equal(db.rev,rev);assert.deepEqual(copy(again.storage.s.papers),expected.papers);
 }
 function validation(){
   const a=boot(server()),s=prepare(a),{Vault}=a.api;
@@ -125,6 +144,7 @@ function validation(){
     ['B old -> B new -> A -> B new -> A',()=>sequence('BABA')],
     ['fresh device C while B is old',()=>sequence('CABC')],
     ['B already has a sheet -> cached old client -> A -> B new -> A',()=>sequence('ABA',true)],
+    ['an older client after 4.13.5.21 stops and changes nothing',moved],
     ['missing sheet permits only well-formed references, existing sheet remains strict',validation]
   ]){
     try{await test();console.log('PASS '+name);}

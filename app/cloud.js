@@ -152,59 +152,74 @@ const Sync=(()=>{
   // so a lost connection never leaves a deleted photo behind.
   async function watch(ids){
     if(!ids.length)return;
-    await Vault.note('cloudDrop',[...new Set([...(await Vault.note('cloudDrop')||[]),...ids])]);
+    await ledger({cloudDrop:[...new Set([...(await ledger()).drop,...ids])]});
   }
   async function sweep(mine){
-    const list=await Vault.note('cloudDrop')||[];
+    const list=(await ledger()).drop;
     if(!list.length)return;
     const used=Merge.allPictures(mine),gone=list.filter(id=>!used.has(id));
-    if(gone.length!==list.length)await Vault.note('cloudDrop',gone.length?gone:null);
+    if(gone.length!==list.length)await ledger({cloudDrop:gone.length?gone:null});
     if(!gone.length)return;
-    try{await Cloud.dropPhotos(gone);await Vault.note('cloudDrop',null);}
-    catch(e){if(e.kind==='lost')throw e;/* tried again at the next sync */}
+    try{await Cloud.dropPhotos(gone);}
+    catch(e){if(e.kind==='lost')throw e;return;/* tried again at the next sync */}
+    await ledger({cloudDrop:null});
   }
+  // Every step below fails when another window has saved a newer book than the one shown here.
+  const ledger=(notes,sending)=>Vault.ledger(host.book().rev,notes,sending);
+  const agreed=(version,rev)=>Vault.agreed(Merge.freeze(version,rev));
   async function round(){
     for(let n=0;n<6;n++){
-      const saved=await Vault.note('cloudBase'),sent=await Vault.note('cloudPush')||[];
-      let rev=saved?.rev||0,base=Merge.thaw(saved),lost=false;
-      let got=await Cloud.rpc('pull',{since:rev});
-      if(got.rev<rev){lost=true;base=Merge.none();rev=0;got=await Cloud.rpc('pull',{since:0});}
-      const theirs=got.rev?Merge.overlay(base,got.head,got.items):Merge.none();
-      // An earlier push arrived, but its answer did not reach this device.
-      const landed=lost?null:[...sent].reverse().find(p=>got.pushes.includes(p.id));
-      if(landed)base=Merge.thaw(landed);
-      // One that is still on its way can only land if nothing else has landed since.
-      const alive=got.rev===(saved?.rev||0)?sent.slice(-2):[];
-      if(theirs.head&&!Merge.equal(base,theirs)){
-        const fresh=Merge.diff(base,theirs).items.map(x=>x.id);
-        const taken=await host.apply(local=>{
-          const joined=Merge.merge(base,Merge.split(local),theirs,lost);
-          return {next:Merge.compose(local,joined),ids:joined.ids};
-        },{cloudBase:Merge.freeze(theirs,got.rev),cloudPush:null});
-        if(!taken)return false;
-        fresh.forEach(id=>arrived.set(id,Date.now()));
-        base=theirs;
-      }else if(landed||got.rev!==(saved?.rev||0))await Vault.note('cloudBase',Merge.freeze(theirs.head?theirs:base,got.rev));
-      const mine=Merge.split(host.book()),change=Merge.diff(base,mine);
-      if(!change.head&&!change.items.length){if(sent.length)await Vault.note('cloudPush',null);await sweep(mine);return true;}
-      const there=Merge.allPictures(base),left=Merge.allPictures(mine);
-      const fresh=[...left].filter(id=>!there.has(id));
-      await watch([...fresh,...[...there].filter(id=>!left.has(id))]);
-      for(const id of fresh){
-        const blob=await Vault.localPhoto(id);
-        if(blob)await Cloud.putPhoto(id,blob);
-        else if(Core.materials(host.book()).some(n=>n.imgs.includes(id)))throw Cloud.problem('學習資料照片尚未同步，請稍後再試。','later');
+      try{
+        const end=await step();
+        if(end!==undefined)return end;
+      }catch(e){
+        // Show the newer book first. What this window has is never sent in its place.
+        if(!Vault.overtaken(e))throw e;
+        const had=new Set(host.book().qs.map(q=>q.id));
+        if(!await host.catchUp())return false;
+        for(const q of host.book().qs)if(!had.has(q.id))arrived.set(q.id,Date.now());
       }
-      const push=hex();
-      await Vault.note('cloudPush',[...alive,{id:push,...Merge.freeze(mine,got.rev+1)}]);
-      const r=await Cloud.rpc('push',{expected:got.rev,push_id:push,head:mine.head,items:change.items});
-      if(!r.ok)continue;
-      await Vault.note('cloudBase',Merge.freeze(mine,r.rev));
-      await Vault.note('cloudPush',null);
-      await sweep(mine);
-      return true;
     }
     throw Cloud.problem('','later');
+  }
+  async function step(){
+    const {base:saved,old,push:sent}=await ledger();
+    if(old)await ledger(Vault.agreed(saved));
+    let rev=saved?.rev||0,base=Merge.thaw(saved),lost=false;
+    let got=await Cloud.rpc('pull',{since:rev});
+    if(got.rev<rev){lost=true;base=Merge.none();rev=0;got=await Cloud.rpc('pull',{since:0});}
+    const theirs=got.rev?Merge.overlay(base,got.head,got.items):Merge.none();
+    // An earlier push arrived, but its answer did not reach this device.
+    const landed=lost?null:[...sent].reverse().find(p=>got.pushes.includes(p.id));
+    if(landed)base=Merge.thaw(landed);
+    if(theirs.head&&!Merge.equal(base,theirs)){
+      const fresh=Merge.diff(base,theirs).items.map(x=>x.id);
+      const taken=await host.apply(local=>{
+        const joined=Merge.merge(base,Merge.split(local),theirs,lost);
+        return {next:Merge.compose(local,joined),ids:joined.ids};
+      },{...agreed(theirs,got.rev),cloudPush:null});
+      if(!taken)return false;
+      fresh.forEach(id=>arrived.set(id,Date.now()));
+      base=theirs;
+    }else if(landed||got.rev!==(saved?.rev||0))await ledger(agreed(theirs.head?theirs:base,got.rev));
+    const mine=Merge.split(host.book()),change=Merge.diff(base,mine);
+    if(!change.head&&!change.items.length){if(sent.length)await ledger({cloudPush:null});await sweep(mine);return true;}
+    const there=Merge.allPictures(base),left=Merge.allPictures(mine);
+    const fresh=[...left].filter(id=>!there.has(id));
+    await watch([...fresh,...[...there].filter(id=>!left.has(id))]);
+    for(const id of fresh){
+      const blob=await Vault.localPhoto(id);
+      if(blob)await Cloud.putPhoto(id,blob);
+      else if(Core.materials(host.book()).some(n=>n.imgs.includes(id)))throw Cloud.problem('學習資料照片尚未同步，請稍後再試。','later');
+    }
+    const push=hex();
+    // An earlier one that is still on its way can only land if nothing else has landed since.
+    await ledger(null,{id:push,...Merge.freeze(mine,got.rev+1)});
+    const r=await Cloud.rpc('push',{expected:got.rev,push_id:push,head:mine.head,items:change.items});
+    if(!r.ok)return;
+    await ledger({...agreed(mine,r.rev),cloudPush:null});
+    await sweep(mine);
+    return true;
   }
   // Photos that another device added are fetched quietly, for practice without a network.
   let fetching=false;
@@ -253,6 +268,7 @@ const Sync=(()=>{
   }
   function start(h){
     host=h;
+    if(Vault.windows)Vault.windows.onmessage=()=>kick(300);
     window.addEventListener('online',()=>{fails=0;kick(0);});
     window.addEventListener('pageshow',()=>kick(0));
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)kick(0);});

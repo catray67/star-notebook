@@ -230,6 +230,25 @@
       return true;
     });
   }
+  // Another window of this browser saved a newer book. Take it in before this one may sync again.
+  async function catchUp(){
+    return quiet(async()=>{
+      const latest=await Vault.open(day);
+      // Or it was a save of this window that had just landed.
+      if(latest.rev===s.rev)return true;
+      if(!free())return false;
+      const same=Merge.equal(Merge.split(s),Merge.split(latest));
+      s=latest;
+      if(same)return true;
+      org.unselect();
+      if(booted&&page==='scan'&&hasReview()&&!repairing&&duplicates.refresh(s.qs,scan.items)){
+        await keepScan();render('scan',true);
+      }
+      if(page==='city'&&$('#bayFrame')?.bay?.update)$('#bayFrame').bay.update();
+      else if(booted&&!Family.showing()&&page!=='scan'&&!touched)render(page,true);
+      return true;
+    });
+  }
   function showSync(){
     all('[data-sync],#accountSync').forEach(el=>{el.innerHTML=Family.syncLine();});
     if(booted&&Family.lost()&&page==='home'&&!$('.signAgain')&&!panel.open)render('home',true);
@@ -243,9 +262,9 @@
     return null;
   }
   const places={library:'學習資料',material:'查看資料',worksheet:'錯題試卷',proof:'試卷預覽',home:'今天',book:'錯題本',add:'存照片',scan:'AI 讀題',practice:'練習',city:'我的世界',mine:'我的',detail:'題目',finish:'完成一題'};
-  const startSync=()=>Sync.start({book:()=>s,apply:takeCloud,show:showSync});
+  const startSync=()=>Sync.start({book:()=>s,apply:takeCloud,catchUp,show:showSync});
   async function synced(){
-    const base=await Vault.note('cloudBase');
+    const {base}=await Vault.ledger(s.rev);
     return !!base&&Merge.equal(Merge.thaw(base),Merge.split(s));
   }
   let ration=null;
