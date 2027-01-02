@@ -91,7 +91,7 @@ const Share=(()=>{
 function createBankAdmin({box,layout,button,e,feedback,back}){
   const $=s=>box.querySelector(s);
   const money=n=>TaiwanCost.format(n);
-  const text=t=>String(t).split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/).map((x,i)=>{
+  const text=t=>Core.mend(String(t)).split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/).map((x,i)=>{
     if(i%2===0)return e(x).replace(/\n/g,'<br>');
     try{return katex.renderToString(x.replace(/^\$+|\$+$/g,''),{throwOnError:false,output:'html'});}catch{return e(x);}
   }).join('');

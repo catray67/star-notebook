@@ -2,7 +2,7 @@
 // Offline unit tests. Only hand-written responses can enter the production parser.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
 const sent=[],queue=[];
-const mock={Vault:{profiles:{current:()=>({role:'student'})}},Units:{of:()=>['測試']},TextDecoder,
+const mock={Core:require('../app/core.js'),Vault:{profiles:{current:()=>({role:'student'})}},Units:{of:()=>['測試']},TextDecoder,
   Cloud:{ai:async req=>{
     sent.push(req.name);
     const reply=queue.shift();

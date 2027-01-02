@@ -790,7 +790,7 @@
   }
   // ---- Typed questions made by the AI ----
   function math(t){
-    return t.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/).map((x,i)=>{
+    return C.mend(t).split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/).map((x,i)=>{
       if(i%2===0)return esc(x);
       const tex=x.replace(/^\$+|\$+$/g,'');
       try{return katex.renderToString(tex,{throwOnError:false,displayMode:x.startsWith('$$'),output:'html'});}catch{return esc(tex);}
@@ -804,7 +804,7 @@
       out.push(`<div class="tablewrap"><table>${lines.map(r=>`<tr>${r.map(c=>`<td>${math(c.trim())}</td>`).join('')}</tr>`).join('')}</table></div>`);
       table=[];
     };
-    for(const raw of String(t).split('\n')){
+    for(const raw of C.mend(String(t)).split('\n')){
       const l=raw.trim();
       if(/^\|.*\|$/.test(l)){table.push(l);continue;}
       flush();
@@ -812,7 +812,7 @@
     }
     flush();return out.join('');
   }
-  const snippet=q=>math((q.doc.stem||q.doc.passage).split('\n').find(l=>l.trim()&&!l.startsWith('|'))||'');
+  const snippet=q=>math(C.mend(q.doc.stem||q.doc.passage).split('\n').find(l=>l.trim()&&!l.startsWith('|'))||'');
   const answerLine=text=>text.split('\n',1)[0].replace(/^\s*(?:你修改的)?答案\s*[:：]\s*/u,'').trim();
   const rightPick=(doc,text)=>AI.sameChoice(doc,picked.join(','),answerLine(text));
   // mode: '' only shows, 'try' lets the student choose, 'wrong' marks the pick, 'done' shows right and wrong.
@@ -1480,9 +1480,9 @@
   // Correct what the AI typed. The same form serves a new item and a saved question.
   let fixing=null;
   function textForm(d,answer){
-    const field=(id,label,v,rows)=>`<label class="field">${label}<textarea id="${id}" rows="${rows}">${esc(v)}</textarea></label>`;
+    const field=(id,label,v,rows)=>`<label class="field">${label}<textarea id="${id}" rows="${rows}">${esc(C.mend(v))}</textarea></label>`;
     popup('改題目文字',`<div class="textform">${d.passage?field('fPassage','文章或說明',d.passage,5):''}${field('fStem','題目',d.stem,4)}
-      ${d.options.map((o,i)=>`<label class="field line"><b>${esc(o.key)}</b><textarea data-opt="${i}" rows="1">${esc(o.text)}</textarea></label>`).join('')}
+      ${d.options.map((o,i)=>`<label class="field line"><b>${esc(o.key)}</b><textarea data-opt="${i}" rows="1">${esc(C.mend(o.text))}</textarea></label>`).join('')}
       ${answer===undefined?'':field('fAnswer',ScanSolution.personal(answer)?'答案和解析（第一行保留「你修改的答案：」）':'答案和解析（第一行寫「答案：」）',answer,6)}</div><p id="textError" class="textError" role="alert" hidden></p>`,
       btn('dismiss','取消','soft')+(answer===undefined?'':btn('saveText:again','重新請 AI 解','soft','spark'))+btn('saveText','存好','primary'));
   }

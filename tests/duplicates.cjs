@@ -3,7 +3,7 @@
 // Self-made worksheets only. No account, network, AI service or production data.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'..'),day='2026-12-30',output=process.argv[2];
-const ScanDuplicates=require('node:vm').runInNewContext(fs.readFileSync(path.join(root,'app/duplicates.js'),'utf8')+'\nScanDuplicates');
+const ScanDuplicates=require('node:vm').runInNewContext(fs.readFileSync(path.join(root,'app/duplicates.js'),'utf8')+'\nScanDuplicates',{Core:require('../app/core.js')});
 const choices=values=>values.map((text,i)=>({key:'ABCD'[i],text}));
 const question=(no='8',extra={})=>({main_no:no,sub_no:'',parent_circle:'',kind:'choice',passage:'自製測試題　解一元一次方程式。',
   stem:'若 2x ＋ 3 ＝ 11，則 x 等於多少？',options:choices(['2','3','4','7']),figures:[],complete:true,

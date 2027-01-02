@@ -61,8 +61,8 @@ const ScanDuplicates=(()=>{
   // Preserve field boundaries, repeated options and the order of the numbers
   // within each field. The printed number, option letters and answers are absent.
   function fingerprint(doc){
-    const passage=clean(doc.passage),stem=stemParts(doc.stem||'');
-    const options=(doc.options||[]).map(o=>clean(o.text)).sort();
+    const passage=clean(Core.mend(doc.passage)),stem=stemParts(Core.mend(doc.stem||''));
+    const options=(doc.options||[]).map(o=>clean(Core.mend(o.text))).sort();
     if(![...stem,...options].some(s=>/[\p{L}\p{N}\p{Sm}]/u.test(s)))return null;
     const math=s=>s.match(/\\[A-Za-z]+|\p{N}+(?:\.\d+)?|[〇零一二兩三四五六七八九十百千萬億\p{Sm}\p{Sk}\-*/%\\{}()[\]_:!·‰,]/gu)||[];
     return {

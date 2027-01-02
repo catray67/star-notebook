@@ -20,6 +20,14 @@ const Core = (() => {
   const dow = d => new Date(d+'T12:00:00Z').getUTCDay();
   const monday = d => plus(d,-((dow(d)+6)%7));
   const validDay = d => typeof d==='string' && /^\d{4}-\d\d-\d\d$/.test(d) && isFinite(Date.parse(d)) && plus(d,0)===d;
+  // In JSON, \b \f \n \r and \t are control characters. When the AI writes "\frac" or "\times"
+  // with one backslash, the backslash and the first letter are lost. This puts them back.
+  const lost={'\t':'t','\r':'r','\n':'n'},commands=new Set(('times theta text textbf textit textrm textnormal textstyle tan tanh tfrac triangle triangleq triangleleft triangleright therefore tilde to top tau tbinom thinspace thickspace tag '+
+    'right rightarrow rightharpoonup rightleftharpoons rho rangle rceil rfloor rbrace rbrack rvert neq neg not notin nabla nmid nparallel nearrow nwarrow nsubseteq ne nu ni').split(' '));
+  const mend=t=>typeof t!=='string'||!/[\b\f\t\r\n]/.test(t)?t:t.replace(/[\b\f](?![A-Za-z])/g,'').replace(/[\b]/g,'\\b').replace(/\f/g,'\\f')
+    .replace(/\$\$[\s\S]+?\$\$|\$[^$]+?\$/g,m=>m.replace(/([\t\r\n])([A-Za-z]+)/g,(all,c,w)=>
+      // A display formula can have real line breaks, so a single letter there is a variable.
+      commands.has(lost[c]+w)&&!(w.length<2&&c==='\n'&&m.startsWith('$$'))?'\\'+lost[c]+w:all));
   // An explanation can be rewritten without changing the original answer or its grading key.
   const explanation=q=>q.explanation??(q.doc?q.text.split('\n').slice(1).join('\n'):'');
   const explained=q=>[q.doc?q.text.split('\n')[0]:q.text,explanation(q)].filter(Boolean).join('\n');
@@ -630,7 +638,7 @@ const Core = (() => {
   }
   // A row without any printed number still needs a name on the page.
   const numbered=no=>/^無題號/.test(no)?no:'第 '+no+' 題';
-  return {numbered,assisted,resetAttempt,resumeAttempt,papers,practiceStats,materials,dueMaterials,readMaterial,binder,explanation,explained,catalog,subjects,rules,reasons,usual,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,setExamFilter,inScope,examTime,isRest,
+  return {numbered,mend,assisted,resetAttempt,resumeAttempt,papers,practiceStats,materials,dueMaterials,readMaterial,binder,explanation,explained,catalog,subjects,rules,reasons,usual,rates,price,copy,plus,dow,monday,validDay,validWeights,fresh,byId,setExamFilter,inScope,examTime,isRest,
     ladder,unseen,face,done,goods,harbor,playTime,hasAnswer,reviewing,status,fill,refresh,save,answered,confirmAnswer,star,remove,removeMany,dropPage,plan,start,flag,early,mark,undo};
 })();
 if(typeof module!=='undefined')module.exports=Core;

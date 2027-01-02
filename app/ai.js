@@ -109,7 +109,7 @@ const AI=(()=>{
       conf={...conf,usd:spent()+(u.input_tokens*i+u.output_tokens*o)/1e6,month:month()};
       Vault.note('ai',conf).catch(()=>{});
     }
-    try{return JSON.parse(text);}catch{throw problem('AI 回來的內容不完整，請再試一次。','later');}
+    try{return JSON.parse(text,(k,v)=>Core.mend(v));}catch{throw problem('AI 回來的內容不完整，請再試一次。','later');}
   }
   const url=blob=>new Promise((ok,no)=>{
     const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsDataURL(blob);
