@@ -310,7 +310,7 @@ const Vault=(()=>{
       parts.push(blob);
       index.push([id,blob.size]);
     }
-    const header=new TextEncoder().encode(JSON.stringify({s:{...s,undo:null},index,questionsOnly}));
+    const header=new TextEncoder().encode(JSON.stringify({s:{...s,undo:null,erased:undefined},index,questionsOnly}));
     const first=new Uint8Array([83,84,65,82,1,0,0,0,0]);
     new DataView(first.buffer).setUint32(5,header.length,true);
     return new Blob([first,header,...parts],{type:'application/octet-stream'});
@@ -422,8 +422,12 @@ const Vault=(()=>{
       return {s,images,questionsOnly:questionsOnly===true};
     }catch{throw Error(invalid);}
   }
-  async function pack(s){
+  // A page photo that is nowhere any more does not keep the rest out of a backup. Its question goes in
+  // without it. lost: receives the IDs of those photos.
+  async function pack(s,lost=[]){
     await profiles.check();
+    for(const id of await missing([...new Set(s.qs.map(q=>q.doc?.page).filter(Boolean))]))if(!await photo(id))lost.push(id);
+    if(lost.length)s={...s,qs:s.qs.map(q=>lost.includes(q.doc?.page)?{...q,doc:{...q.doc,page:'',was:q.doc.page}}:q)};
     const file=await packBook(s,photo);
     await profiles.check();
     return file;

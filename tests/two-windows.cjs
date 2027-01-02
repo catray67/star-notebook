@@ -16,7 +16,7 @@ const rpc={
   pull:({since})=>({rev:db.rev,head:db.head,pushes:db.pushes,items:[...db.items].filter(([,x])=>x.rev>since).map(([id,x])=>({id,data:x.data}))}),
   spare_photos:()=>[...db.photos.keys()].filter(id=>!used().includes(id)),
   push({expected,push_id,head,items,edition}){
-    if(edition!==2){db.refused++;throw Error('denied');}
+    if(edition!==3){db.refused++;throw Error('denied');}
     if(db.pushes.includes(push_id))return {ok:true,rev:db.rev,again:true};
     if(db.rev!==expected)return {ok:false,rev:db.rev};
     db.rev++;db.head=head;db.pushes=[...db.pushes,push_id].slice(-29);

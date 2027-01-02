@@ -95,7 +95,7 @@
     // A number that now means another question could send this step to the wrong one.
     if((await renumbered(latest.rev)).length)return false;
     const rev=latest.rev;
-    s=Merge.compose(s,{...Merge.split(latest),ids:new Map()});
+    s=Merge.compose({...s,erased:latest.erased},{...Merge.split(latest),ids:new Map()});
     s.rev=rev;
     return true;
   }
@@ -2338,16 +2338,17 @@
     try{return !navigator.canShare || navigator.canShare({files:[file]});}catch{return false;}
   };
   async function backup(){
-    const packed=await Vault.pack({...s,backup:day});
+    const lost=[],packed=await Vault.pack({...s,backup:day},lost);
     const file=new File([packed],'星域錯題本-'+day+'.star',{type:packed.type});
-    readyBackup={file};
+    const without=lost.length?'有 '+lost.length+' 張原卷照片找不到，備份裡沒有。題目和解析都在。':'';
+    readyBackup={file,without};
     if(apple && typeof navigator.share==='function'){
       const attachment=shareable(file)?file:await Vault.asText(file);
       if(shareable(attachment)){
         readyBackup.attachment=attachment;
         // Packing can take longer than a browser's user gesture lasts.
         // Share on a fresh tap, and only at the user's request.
-        popup('備份檔已準備好','<p>請在分享選單選「儲存到檔案」或用 AirDrop 傳到自己的電腦。</p>',
+        popup('備份檔已準備好','<p>請在分享選單選「儲存到檔案」或用 AirDrop 傳到自己的電腦。</p>'+(without?`<p>${without}</p>`:''),
           btn('downloadBackup','下載備份','soft','download')+btn('shareBackup','分享備份檔','primary','restore'));
         return;
       }
@@ -2355,12 +2356,12 @@
     await exportBackup(false);
   }
   async function exportBackup(share){
-    const {file,attachment}=readyBackup;
+    const {file,attachment,without}=readyBackup;
     if(share){
       try{await navigator.share({files:[attachment]});}
       catch(e){
         if(e.name==='AbortError'){readyBackup=null;msg('已取消分享，備份日期沒有變更。');return;}
-        readyBackup={file};
+        readyBackup={file,without};
         popup('無法開啟分享','<p>可以改成直接下載備份檔。</p>',btn('downloadBackup','下載備份','primary','download'));
         return;
       }
@@ -2371,7 +2372,7 @@
     await change(t=>t.backup=day);
     const info=$('.backupInfo');
     if(info)info.outerHTML=backupInfo();
-    msg('請到儲存位置確認備份檔是否完整。',true);
+    msg(without+'請到儲存位置確認備份檔是否完整。',true);
   }
   function reviewRestore(file,changed=false){
     const {s:next,questionsOnly}=file;
@@ -3015,6 +3016,10 @@
           for(const [id,pic] of retained)source.images.set(id,pic);
         }
         next.rev=s.rev;
+        // Numbers that are in use in the cloud are never given to another question.
+        next.serial=Math.max(next.serial,s.serial);
+        const back=new Set(next.qs.map(q=>q.id));
+        next.erased=[...new Set([...(s.erased||[]),...s.qs.map(q=>q.id)])].filter(id=>!back.has(id));
         Shelf.init(next);C.refresh(next,day);
         if(next.run)next.run.paused=true;
         await Vault.commit(next,source.images,[],true);s=next;pendingRestore=null;

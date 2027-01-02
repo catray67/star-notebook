@@ -49,7 +49,7 @@ run(async({device,sql,server,day,world})=>{
   assert.deepEqual(await stored(),expected,'photos of a deleted question stay with it for 30 days');
   assert.deepEqual((await sql('select qid from private.removed order by qid')).map(x=>x.qid),[...chosen].sort((x,y)=>x-y));
   // A month later. Photos on a device are gone at once, the ones in the cloud at the next daily look.
-  await sql("update private.removed set at=at-interval '31 days'");await sql("update storage.objects set created_at=created_at-interval '31 days'");
+  await sql("update private.removed set at=at-interval '31 days'");await sql('update private.daily set day=day-31');await sql("update storage.objects set created_at=created_at-interval '31 days'");
   await a.p.evaluate(async d=>{const t=await Vault.open(d);t.settings.mins++;await Vault.commit(t);await Vault.note('cloudTidy',null);},day);
   await a.open();await a.sync();await a.p.evaluate(async d=>{const t=await Vault.open(d);t.settings.mins--;await Vault.commit(t);},day);await a.open();await a.sync();await b.sync();
   for(let i=0;i<40&&Object.keys(await stored()).length>4;i++)await a.p.waitForTimeout(100);
