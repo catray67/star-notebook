@@ -239,6 +239,8 @@ const Vault=(()=>{
             if(value===null)head.delete(prefix+'note:'+key);else head.put(value,prefix+'note:'+key);
           // An unfinished edit follows its question to the new number.
           if(renamed.size){
+            const past=head.get(prefix+'note:renames');
+            past.onsuccess=()=>head.put([...(past.result||[]).slice(-19),{rev:s.rev+1,ids:[...renamed]}],prefix+'note:renames');
             const d=head.get(prefix+draftKeys[0]);
             d.onsuccess=()=>{if(renamed.has(d.result?.id))head.put({...d.result,id:renamed.get(d.result.id)},prefix+draftKeys[0]);};
           }

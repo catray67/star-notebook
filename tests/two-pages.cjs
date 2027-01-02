@@ -38,18 +38,16 @@ try{
   assert.equal(await p.evaluate(()=>Number(sessionStorage.steps)),0,'the other page did save in between');
   assert.equal(await p.evaluate(async d=>(await Vault.open(d)).settings.mins,day),11,'the other page\'s change is kept');
  }
- // Both pages stay open. The second one saves, then the first one: it moves on to the newer notebook.
+ // Both pages stay open. The second one saves, then the first one: both changes are kept, and the page stays.
  const other=await c.newPage();await other.addInitScript(()=>{window.__WQ_TEST__={day:'2026-12-27'};});await other.goto(home);await other.waitForSelector('.hero');
  await other.locator('nav [data-a="go:mine"]').first().click();await other.fill('#mins','17');await other.locator('[data-a=settings]').click();await other.waitForTimeout(500);
+ const keep=await other.evaluate(async()=>{const t=await Vault.open('2026-12-27');t.settings.dropPage=!t.settings.dropPage;t.settings.cap=2;await Vault.commit(t);return t.settings;});
  await p.bringToFront();await p.waitForSelector('.hero');
  await p.locator('nav [data-a="go:mine"]').first().click();await p.waitForSelector('#mins');
  await p.evaluate(()=>{window.old=true;});await p.fill('#mins','23');await p.locator('[data-a=settings]').click();
- await p.waitForFunction(()=>!window.old&&document.querySelector('.hero'));
- await p.waitForFunction(()=>/已經換成最新的/.test(document.querySelector('#toast,.toast')?.textContent||''));
- assert.equal(await p.evaluate(async()=>(await Vault.open('2026-12-27')).settings.mins),17,'the newer value stays');
- await p.locator('nav [data-a="go:mine"]').first().click();assert.equal(await p.inputValue('#mins'),'17');
- await p.fill('#mins','23');await p.locator('[data-a=settings]').click();await p.waitForTimeout(600);
- assert.equal(await p.evaluate(async()=>(await Vault.open('2026-12-27')).settings.mins),23,'the second try is saved');
- console.log('PASS two pages: opening waits for the other save, and an overtaken page moves on by itself');
+ await p.waitForTimeout(700);
+ assert.deepEqual(await p.evaluate(async()=>(await Vault.open('2026-12-27')).settings),{...keep,mins:23},'what was changed here is saved, the rest stays as the other page left it');
+ assert.equal(await p.evaluate(()=>window.old),true,'the page did not start again');
+ console.log('PASS two pages: opening waits for the other save, and an overtaken page saves on top of the newer notebook');
 }catch(e){console.error(e);process.exitCode=1;}finally{await browser.close();sv.close();}
 })();
