@@ -1,10 +1,10 @@
 'use strict';
 // Offline unit tests. Only hand-written responses can enter the production parser.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
-const sent=[],queue=[];
+const sent=[],queue=[],asked=[];
 const mock={Core:require('../app/core.js'),Vault:{profiles:{current:()=>({role:'student'})}},Units:{of:()=>['測試']},TextDecoder,
   Cloud:{ai:async req=>{
-    sent.push(req.name);
+    sent.push(req.name);asked.push(req.content.map(c=>c.text||'').join('\n'));
     const reply=queue.shift();
     if(!reply)throw Error('extra request');
     return new Response([ {type:'response.output_text.delta',delta:JSON.stringify(reply)},
@@ -80,6 +80,25 @@ async function solve(q,a,b,c){
   assert.equal(await solve(open,'1 公尺','100 公分'),true,'leave unit conversions to verification');
   assert.equal(await solve(open,'10000000000000000','10000000000000001'),false);
   assert.equal(await solve(open,'1/2','0.5'),true);
+
+  // The second model writes its working before the answer. Only the last line is compared.
+  const work=(steps,answer)=>steps+'\n最後答案：'+answer;
+  assert.equal(await solve(open,'36個',work('1275÷75=17，起點也要，17+1=18。雙向 18×2=36。','36 個')),true);
+  assert.equal(await solve(open,'$-416$',work('-224-192=-416','$-416$。')),true);
+  assert.equal(await solve(open,'$-416$',work('-224-186=-410','$-410$'),'$-416$'),false,'a different number still needs a person');
+  assert.equal(await solve(latin,'B',work('2 是偶數，A 和 C 是奇數。','(Ｂ)。')),true);
+  assert.equal(await solve(latin,'B',work('2 是偶數，所以不是 A。','**B**')),true);
+  assert.equal(await solve(latin,'B',work('看錯。','C'),'B'),true,'two of three agree on an option');
+  assert.equal(await checkedGroup('（1）1　（2）10',work('（1）5 是奇數，選 1。（2）5+5=10','（1）①　（2）10')),true);
+  assert.equal(await checkedGroup('（1）1　（2）10',work('（1）選 1。（2）5+6=11','（1）①　（2）11')),false);
+  queue.length=sent.length=asked.length=0;queue.push(writer('36'),{...reader(work('17×2=34','34')),same:false},writer('36'));
+  const unsure=await AI.solve(open,[]);
+  assert.equal(unsure.other,'34','the other answer is shown to the student');
+  assert.match(asked[1],/最後另起一行寫「最後答案：」/);assert.match(asked[2],/「36」和「34」/,'the working is not repeated');
+  for(const t of asked)assert.match(t,/教材慣用的預設不算/);
+  queue.length=sent.length=0;queue.push(writer('5'),reader(work('2+3=5','5')));
+  assert.equal('other' in await AI.solve(open,[]),false);
+  console.log('PASS the checker shows its working, and only its last line is compared');
 
   queue.length=sent.length=0;
   queue.push({concept:'偶數',hints:['提示'],other_way:'',questions:[
