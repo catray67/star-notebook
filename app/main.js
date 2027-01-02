@@ -155,6 +155,7 @@
         if(!blob?.size)throw Error();
         file=photoFile(source,blob);
       }catch{
+        if(source.paper&&!source.pending&&!blob&&await refill.gone(id))return refill.open();
         const reason='目前讀不到這張照片。若是其他裝置拍的，請連線同步後再試。';
         const status=panel.querySelector('.downloadHint');
         if(status)status.textContent=reason;else msg(reason,true);
@@ -1577,10 +1578,13 @@
     const n=new Set(s.qs.map(q=>q.doc?.page).filter(Boolean)).size,off=!!s.settings.dropPage;
     if(!n&&!AI.ready())return '';
     return `<section class="card"><h2>${icon('photo')} 原卷照片</h2>
-      <p>AI 讀完題後，整張原卷也會留著，在題目頁按「看原卷」就能對照。${n?`現在有 ${n} 張。`:''}</p>
+      <p>AI 讀完題後，整張原卷也會留著，在題目頁按「看原卷」就能對照。${n?`現在有 ${n} 張。`:''}</p><div id="lostPages">${refill.line()}</div>
       <button type="button" class="switchLine" data-a="keepPages" aria-pressed="${off}"><i></i><span><strong>確認存入後，不留原卷照片</strong><small>打開後，就不能再對照 AI 有沒有抄對。</small></span></button>
       ${n?`<div class="actions">${btn('getOriginals','下載原卷','soft','download')}${btn('cutPages','刪除所有原卷照片','plain','trash')}</div>`:''}</section>`;
   }
+  const lostPages=()=>{const el=$('#lostPages');if(el)el.innerHTML=refill.line();};
+  const refill=createRefill({btn,esc,icon,popup,panel,msg,member,book:()=>s,redraw:lostPages,snippet:q=>snippet(q),
+    title:qs=>esc(subjectName(qs[0]))+' · 第 '+esc(qs.map(q=>q.doc.no||q.id).join('、'))+' 題'});
   let picker=null;
   function chooseOriginals(){
     const byPhoto=new Map();
@@ -2419,7 +2423,7 @@
     const pos=scrollY;
     root.innerHTML=nav()+`<main class="${page}Page">${pages[page]()}</main>`;
     if(page==='book')revealFilter();
-    if(page==='mine')Family.alert().catch(error);
+    if(page==='mine'){Family.alert().catch(error);refill.check().then(lostPages,()=>{/* offline: looked for again next time */});}
     if(page==='city'&&!receipt&&!ledger)mountBay();
     if(page==='home'||page==='finish')showBayPhoto();
     document.body.classList.toggle('practicing',page==='practice');
@@ -2482,6 +2486,7 @@
     }
     if(a==='org')return org.act(x,y,b);
     if(a==='lib')return study.act(x,y,b);
+    if(a==='refill')return refill.act(x,y);
     if(!Family.guest()&&['saveCap','editCap'].includes(a))return;
     if(a==='dismiss'){pendingRestore=null;panel.close();return;}
     if(a==='saveCap'){

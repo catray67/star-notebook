@@ -791,6 +791,13 @@ dialog.originalPicker[open]{display:flex;flex-direction:column;gap:12px;max-heig
 .originalList .downloadRow{width:100%;grid-template-columns:62px minmax(0,1fr) auto;text-align:left;color:var(--ink);font-size:16px;line-height:1.5}
 .downloadRow .originalInfo small{font-weight:500}
 .downloadRow .goPreview{border-radius:10px;background:var(--light);color:var(--accent);padding:9px}
+.refillList{grid-auto-rows:max-content}
+.refillRow{cursor:default}
+.refillRow .originalInfo small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.refillRow button.originalThumb{padding:0;border:0;width:100%}
+.refillRow.large .originalThumb{grid-column:1/-1;height:auto}
+.refillRow.large .originalThumb img{height:auto;max-height:70dvh}
+.refillRow.large .originalInfo{grid-column:1/3}
 .downloadRow:hover{border-color:var(--accent)}
 .exportViewer .scrollpic{min-height:0;background:#f3f4fa;border-radius:10px}
 .exportViewer .scrollpic img{-webkit-touch-callout:default;user-select:auto}

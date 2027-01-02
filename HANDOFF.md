@@ -1,6 +1,6 @@
 # 星域創世紀 · 開發與驗收交接
 
-2027-01-02 更新。**4.13.5.22-trial** 從 `2b08678`（4.13.5.21-trial）開始，讓同一個帳號多人、多裝置、多視窗同時使用時不會互相刪題，並在資料庫擋住還開著的舊版頁面。
+2027-01-02 更新。**4.13.5.23-trial** 從 `befc93d`（4.13.5.22-trial）開始，可以把不見的原卷照片補回原本的題目。
 
 [正式網站](https://catray67.github.io/star-notebook/) · [GitHub 主線](https://github.com/catray67/star-notebook)
 
@@ -10,6 +10,17 @@
 2. 每次更新都要更換 `app/version.js`，首頁與離線快取依此辨識版本。維持原網址、儲存格式和雲端相容性。
 3. 在本機以 `http://127.0.0.1` 或 `http://localhost` 測試，只用自製題目、假帳號、模擬 AI 和獨立資料庫。測完附上變更清單、測試結果及手機截圖，保留在 `outputs` 並複製到「待檢查」。
 4. GPT 更新 08，Claude 檢查並更新 07。發布依 RAY 最新授權辦理。花費、註冊、動金鑰、改網址或改正式資料庫前，先問 RAY。
+
+## 4.13.5.23-trial　補回不見的原卷照片
+
+RAY 2027-01-02 17:54 傳來考卷照片：「去核對一下題目如果是對的就把它放進去」。4.13.5.21 以前的同步問題讓 8 張原卷照片從雲端消失，題目還指著原本的照片編號。
+
+- **找出不見的照片**：打開「我的」時檢查，最多每 5 分鐘一次。這台裝置沒有、雲端清單（`Cloud.photoNames()`）沒有、再下載一次也沒有，才算不見。有缺才會在「原卷照片」顯示「補回照片」。在題目頁按「看原卷」打不開時，也會直接出現。
+- **對照片**：使用者一次選多張，AI 找出每組題目印在哪一張（`AI.findPages`）。同一張原卷的題目算一組。AI 不能用或沒對到時，每一列都能自己選。看過再按「放進去」，沒用到的照片不會存。
+- **存回**：照片用原本的編號存回雲端和本機（`Vault.putBack`），錯題本的內容和 `rev` 都不變，不會影響其他裝置的同步。中途斷線時，已放好的保留，其餘可以再按一次。
+- 程式在 `app/refill.js`。請求沿用讀題的 `circled_questions`，所以雲端函式和資料庫都沒有改。`$defs.question` 只有 `photo` 一欄。
+- 正式 AI 的對照結果和 iPhone 還沒有實測。
+- 測試：`node tests/refill.cjs`、`sh cloud/test/db.sh && node tests/refill-cloud.cjs`。
 
 ## 4.13.5.22-trial　同一個帳號多人一起用
 
@@ -440,6 +451,7 @@ Claude 併入時改了兩件事，**以後不要改回去**：
 | `app/style.css`、`app/art.js` | 畫面和圖示 |
 | `app/scan.js`、`app/duplicates.js`、`app/scan-solution.js` | 讀題確認、重複提醒、編輯解析和個人補充 |
 | `app/correction.js`、`app/return.js` | 訂正與回訪首頁 |
+| `app/refill.js` | 補回不見的原卷照片 |
 | `app/shelf.js`、`app/organize.js`、`app/study.js` | 科目、資料夾、標籤、篩選與學習資料 |
 | `app/worksheet.js`、`app/paper-pdf.js` | 組卷、排版、列印、重印與批改 |
 | `app/opening.js`、`app/prologue/` | 第零章片頭和 NOVA。原始檔在 `src/prologue/` |

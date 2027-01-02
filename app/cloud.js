@@ -123,6 +123,16 @@ const Cloud=(()=>{
     if(r.status===400||r.status===404)return null;
     throw later();
   }
+  async function photoNames(){
+    const owner=session().id,names=new Set(),limit=1000;
+    for(let offset=0;;offset+=limit){
+      const r=await call('/storage/v1/object/list/photos',json({prefix:owner,limit,offset,sortBy:{column:'name',order:'asc'}}));
+      if(!r.ok)throw later();
+      const rows=await r.json();
+      for(const x of rows)names.add(x.name.split('/').pop().replace(/\.jpg$/,''));
+      if(rows.length<limit)return names;
+    }
+  }
   async function dropPhotos(ids){
     const owner=session().id;
     for(let i=0;i<ids.length;i+=200){
@@ -133,7 +143,7 @@ const Cloud=(()=>{
   // The answer is streamed, so only the wait for the first byte is limited here.
   const ai=body=>call('/functions/v1/ai',json(body),160000);
   const bank=body=>call('/functions/v1/bank',json(body),20000);
-  return {session,keep,lose,rpc,account,enter,leave,me,mail,norm,putPhoto,getPhoto,dropPhotos,ai,bank,problem,
+  return {session,keep,lose,rpc,account,enter,leave,me,mail,norm,putPhoto,getPhoto,photoNames,dropPhotos,ai,bank,problem,
     usage:()=>usage,ready:()=>{const s=session();return !!s&&!s.lost;}};
 })();
 
