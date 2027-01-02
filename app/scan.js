@@ -265,7 +265,7 @@ function createScanUI({btn,star,ib,image,esc,typed,math,rich,instructionField,pi
     const different=conflicts(x.doc,result.answer);
     const note=held&&!unsure?'已標記為有疑問。存入後會先放到「待修理」，不排入練習。':
       different?'原卷訂正為 '+told+'，與 AI 答案不同。請對照原圖。':
-      result.problem||'答案還無法確認，請檢查題目和附圖。';
+      result.problem||(result.other?'AI 核對時算出另一個答案：'+result.other+'。請對照課本或問老師。':'答案還無法確認，請檢查題目和附圖。');
     const title=!done?'AI 初步答案':manual||mine?'答案':checked?'AI 答案':'AI 參考答案';
     const status=!done?'核對中':manual?'你修改的答案':checked?'已核對':mine?'你已確認':held?'晚點確認':'待確認';
     const body=done?detail.body:result.explanation;
@@ -274,7 +274,7 @@ function createScanUI({btn,star,ib,image,esc,typed,math,rich,instructionField,pi
     const shown=group?value.split(/　(?=（)/u).map(s=>`<span>${math(s)}</span>`).join('　'):math(value);
     slot.innerHTML=`<div class="ansHeading">${icon(manual?'edit':'spark',18)}<span>${title}${wide?'':` <strong>${shown}</strong>`}</span>
       <small>${status}</small>${wide?`<strong class="wideAnswer">${shown}</strong>`:''}</div>
-      ${done&&!checked&&!mine&&(!manual||held)?`<p class="ansNote">${esc(note)}</p>`:''}
+      ${done&&!checked&&!mine&&(!manual||held)?`<p class="ansNote">${math(note)}</p>`:''}
       <div class="ansBody typed"><h3>解析</h3>${rich(body)||'<p>這一題沒有提供解析。</p>'}
         ${supplement}</div>
       ${unsure?verdict(i,AI.usable(x.doc,answer),mine,held):''}

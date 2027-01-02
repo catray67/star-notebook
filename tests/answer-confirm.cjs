@@ -109,8 +109,9 @@ function paper(q){
     await p.goto(site);await el('.skip').click();await p.evaluate(()=>Vault.note('prologueSeen',true));
     await enter();
 
-    await scan(base,'18 棵','16 棵');
+    await scan(base,'18 棵','17-1=16\n最後答案：16 棵');
     assert.equal(await status(),'待確認');
+    assert.equal(await el('.ansNote').innerText(),'AI 核對時算出另一個答案：16 棵。請對照課本或問老師。');
     assert.deepEqual([await pressed('confirmAnswer:0'),await pressed('laterAnswer:0')],['false','false']);
     assert.ok(await el('.verdict').evaluate(v=>v.compareDocumentPosition(document.querySelector('.ansBody'))&Node.DOCUMENT_POSITION_PRECEDING),'after the explanation');
     await fit();await shot('1-undecided',el('.verdict'));

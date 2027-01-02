@@ -383,7 +383,7 @@ const AI=(()=>{
 5. kind：choice 單選，multi 多選，blank 填充或簡答，work 需要計算或寫過程。
 6. 作答時一定要看的圖（幾何圖、座標圖、地圖、實驗圖、統計圖、圖片選項）放進 figures。座標用整張照片的比例，左上角是 0,0，右下角是 1000,1000。要完整包住圖和圖上的標示，不要包到題目文字。${withNote?'學生指定保留的附圖也要放進 figures，其餘':''}能抄成文字或表格的就不要放圖。沒有圖給空陣列。
 7. 除了第 3 點說的「前面的小題」，passage、stem、options、figures 都不得夾帶未選取的鄰題、其他小題或其答案。
-8. corrected_answer：老師或學生訂正後的正確答案，看得清楚才填，不確定就給空字串。
+8. corrected_answer：老師或學生訂正後的正確答案，看得清楚才填，不確定就給空字串。學生原本寫的答案不算，題號有圈或答案被打叉、劃掉時，旁邊沒有另外寫上新的答案就給空字串。
 9. complete：題目被切掉、被遮住或看不清楚，沒辦法完整抄出時是 false。
 10. 逐題依實際考點辨識。subject 為科目短名，可用任何科目，臺灣常見的用國文、英文、數學、生物、理化、地科、歷史、地理、公民。其他教材用課本的語言與科目名。不能只依題目語言或年級推斷科目。topic 為穩定可重用的單元名，例如文言字義、一元一次方程式。keywords 為 0 至 4 個簡短知識標籤，不含姓名、專有身分資料、解答或考卷來源。科目或單元沒把握、缺圖無法判斷時 confident 給 false，未知的欄位留空，其餘才給 true。`;
   function noteSelection(note,index,count,manual,positions,extra){
@@ -628,6 +628,14 @@ ${format}`;
       return i>=0&&isChoice(fields[i].doc)&&(!answers||!sameChoice(fields[i].doc,answers[i],correction));
     });
   }
+  // The second model writes its working first, because it often answers without thinking.
+  // Only what comes after the last mark is its answer.
+  function finalAnswer(text){
+    const at=text.lastIndexOf('最後答案');
+    return at<0?text:text.slice(at+4).replace(/^[\s*]*[:：]?[\s*]*|[\s*。]+$/g,'');
+  }
+  // Without this, ordinary textbook assumptions are reported as a flaw in the question.
+  const fair='problem 只寫真的會讓題目算不出來，或有兩個以上合理答案的缺漏。教材慣用的預設不算，例如蠟燭等速燃燒、物體等速移動、圖形依標示為準，這時 solvable 給 true，problem 給空字串。';
   // One strong model answers. A second model works it out on its own first, then compares.
   async function solve(q,figures,onFirst){
     const pics=await Promise.all(figures.map(async b=>({type:'input_image',image_url:await url(b),detail:'high'})));
@@ -639,8 +647,8 @@ ${format}`;
       /前面的小題[：:]/.test(q.passage)?`
 - 說明裡「前面的小題」是背景。先自己算出它的結果再往下解，解析要寫出那個結果。answer 只寫這一題的答案。`:'';
     const every=group?'每一小題都要比較，只要有一小題不同或漏掉，same 就給 false。':'';
-    const checkOrder=group?'這是同一題的幾個小題。依序解，後題需要前題時用自己算出的結果。my_answer 逐項依序以原小題號 '+tags+' 開頭，後接最後答案，小題間用全形空格分隔。選擇小題只寫原選項代號，複選用逗號分隔。':
-      /前面的小題[：:]/.test(q.passage)?'「前面的小題」只供推算背景，my_answer 只寫指定小題的答案。':'';
+    const checkOrder=group?'這是同一題的幾個小題。依序解，後題需要前題時用自己算出的結果。「最後答案：」後面逐項依序以原小題號 '+tags+' 開頭，後接該小題的答案，小題間用全形空格分隔，寫在同一行。選擇小題只寫原選項代號，複選用逗號分隔。':
+      /前面的小題[：:]/.test(q.passage)?'「前面的小題」只供推算背景，「最後答案：」後面只寫指定小題的答案。':'';
     const write=extra=>[{type:'input_text',text:`請以原題的學科和難度教學，保留原教材語言，提供繁體中文解說。
 
 ${plain(q)}
@@ -648,7 +656,7 @@ ${plain(q)}
 - 先自己仔細算或想清楚，再作答。${group?'':answerRule(q)}${order}
 - explanation 寫清楚為什麼，一步一步來，用符合原教材程度的方法，${limit}${picky?'也要簡短說明其他選項錯在哪裡。':''}最後用一句「下次注意：」提醒最容易錯的地方。
 - 語氣平實，不要稱讚，不要說「很簡單」。
-- 題目缺少條件、抄錯或沒有合理答案時，solvable 給 false，原因寫在 problem。否則 problem 給空字串。${extra}
+- 題目缺少條件、抄錯或沒有合理答案時，solvable 給 false，原因寫在 problem。否則 problem 給空字串。${fair}${extra}
 
 ${format}`},...pics];
     const first=await ask({role:'solve',effort:'medium',name:'answer',schema:solved,content:write('')});
@@ -658,8 +666,8 @@ ${format}`},...pics];
 
 ${plain(q)}
 
-先完全靠自己解，把結果寫在 my_answer。${checkOrder}寫完之後，才和這個答案比較：「${first.answer}」。
-意思或數值相同，same 給 true，寫法不同沒關係。${every}題目缺少條件或沒有合理答案時，solvable 給 false，原因寫在 problem，否則 problem 給空字串。${conf.cloud?`
+先完全靠自己解，全部寫在 my_answer：先一步一步寫出計算過程或判斷理由，寫短一點，每個數字都要真的算過。最後另起一行寫「最後答案：」，後面只接答案，不加說明。${checkOrder}寫完之後，才拿你的最後答案和這個答案比較：「${first.answer}」。
+意思或數值相同，same 給 true，寫法不同沒關係。${every}題目缺少條件或沒有合理答案時，solvable 給 false，原因寫在 problem，否則 problem 給空字串。${fair}${conf.cloud?`
 
 最後把這一題的考點寫在 card，只寫觀念，讓沒看過這題的老師也看得懂：
 - unit：從清單選最接近的單元，都不像才選「其他」。
@@ -668,6 +676,7 @@ ${plain(q)}
 - trap：這類題目最容易錯在哪裡，30 字以內。
 - level：1 基礎、2 中等、3 較難。
 card 不可以抄題目的句子，也不可以寫出題目裡的人名、校名、店名和數字。`:''}`},...pics]});
+    second.my_answer=finalAnswer(second.my_answer);
     const agree=x=>picky?sameChoice(q,x.answer,second.my_answer):second.same;
     let best=first,sure=first.solvable&&second.solvable&&agree(first);
     // A malformed label needs human review. Do not spend another call trying
@@ -687,7 +696,8 @@ card 不可以抄題目的句子，也不可以寫出題目裡的人名、校名
     if(group&&sure)sure=groupVerified(fields,best,second);
     // The answer already corrected on the paper wins an argument with the AI only by asking a person.
     if(sure&&conflicts(q,best.answer))sure=false;
-    return {...(trial&&typeof second.chapter==='string'?{chapter:second.chapter,chapterSub:q.sub}:{}),sure,answer:best.answer.trim(),explanation:best.explanation.trim(),problem:(best.solvable?'':best.problem||first.problem||second.problem).trim(),card:second.card?Share.tidy(second.card,q):null};
+    const other=sure||picky&&!choiceKeys(q,second.my_answer).length||second.my_answer.trim()===best.answer.trim()?'':second.my_answer.trim().slice(0,80);
+    return {...(other&&{other}),...(trial&&typeof second.chapter==='string'?{chapter:second.chapter,chapterSub:q.sub}:{}),sure,answer:best.answer.trim(),explanation:best.explanation.trim(),problem:(best.solvable?'':best.problem||first.problem||second.problem).trim(),card:second.card?Share.tidy(second.card,q):null};
   }
   const lessonSchema=obj({concept:S,hints:arr(S),other_way:S,questions:arr(obj({
     kind:{type:'string',enum:['choice','blank']},passage:S,stem:S,options:arr(obj({key:S,text:S})),answer:S,explanation:S}))});
