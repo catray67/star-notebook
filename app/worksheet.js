@@ -129,7 +129,7 @@ function createWorksheet({btn,esc,rich,math,chip,name,starMark,md,render,showIma
   }
   const row=q=>{
     const stem=q.doc?.stem||q.doc?.passage;
-    const title=stem?math(stem.split('\n').find(l=>l.trim())?.slice(0,120)||''):'照片題';
+    const title=stem?math(Core.mend(stem).split('\n').find(l=>l.trim())?.slice(0,120)||''):'照片題';
     return `<label class="pickSheet">
       <input type="checkbox" data-pick-id="${q.id}" ${selected.has(q.id)?'checked':''}>
       ${!q.doc&&q.imgs.length?`<img data-src="${q.imgs[0]}" alt="">`:''}
