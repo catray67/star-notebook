@@ -55,6 +55,15 @@ require('./paper-browser.cjs')({數學:2,國文:1},async({p,el,tap,button,book,d
   }
   assert.deepEqual(await book(),before);
   console.log('PASS transient unreadable image re-read from storage once, persistent or truncated read prevents export without changes');
+  // A page photo that is nowhere any more leaves its question, and the rest, in the backup.
+  const partial=await p.evaluate(async d=>{
+    const s=Core.copy(await Vault.open(d)),lost=[];
+    s.qs[0].doc={no:'1',passage:'',stem:'題目還在',told:'',kind:'work',options:[],page:'9'.repeat(32),ai:false};
+    const back=await Vault.unpack(await Vault.pack(s,lost));
+    return {lost,doc:back.s.qs[0].doc,rows:back.s.qs.length===s.qs.length,images:back.images.size,here:s.qs[0].doc.page};
+  },day);
+  assert.deepEqual([partial.lost,partial.doc.page,partial.doc.stem,partial.rows,partial.images,partial.here],[['9'.repeat(32)],'','題目還在',true,3,'9'.repeat(32)]);
+  console.log('PASS a missing page photo does not keep the rest out of a backup');
   // Moving an IndexedDB Blob to a new ID must not delete its source if
   // the bytes cannot be read. This is distinct from preparing the backup.
   const outcome=await p.evaluate(async d=>{

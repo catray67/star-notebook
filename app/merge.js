@@ -178,10 +178,10 @@ const Merge=(()=>{
       const old=b[code],x=m[code],y=t[code];
       const choose=!x?y||old:!y?x:!old?.done&&y.done?y:x;
       const p={...choose};
-      p.ids=p.ids.map(id=>{
-        if(choose===x)id=ids.get(id)??id;
-        return items.has(id)?id:null;
-      });
+      // An empty place means that the question was deleted. When it is here, the place is filled: otherwise
+      // each device would keep its own version and send it again and again.
+      const mine=x?.ids.map(id=>ids.get(id)??id),[first,second]=choose===x?[mine,y?.ids]:[choose.ids,mine];
+      p.ids=first.map((id,i)=>[id,second?.[i]].find(v=>items.has(v))??null);
       if(x&&y&&(!x.done&&!y.done||old?.done&&x.done&&y.done)){
         const each=(before,a,z)=>z.map((v,i)=>a[i]===before?.[i]||v!==before?.[i]?v:a[i]);
         p.marks=each(old?.marks,x.marks,y.marks);
@@ -335,6 +335,8 @@ const Merge=(()=>{
     const run=move(local.run),daily=move(local.daily);
     const result=C.copy({...local,...joined.head,qs:[...joined.items.values()].sort((x,y)=>x.id-y.id),
       run:run?.ids.length?run:null,daily:daily?.ids.length?daily:null,undo:null});
+    // A question that is here again was not deleted.
+    if(local.erased)result.erased=local.erased.filter(id=>!joined.items.has(id));
     if(result.shelf){C.catalog.validate(result);C.catalog.refresh(result);}
     return result;
   }

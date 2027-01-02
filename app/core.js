@@ -283,6 +283,8 @@ const Core = (() => {
       throw Error('題目已變動，請回到錯題本重新選取。');
     if(!s.world?.bay)refresh(s,day);
     s.qs=left;
+    // Only a question on this list may be taken off the cloud. See Sync.
+    s.erased=[...new Set([...(s.erased||[]),...ids])];
     s.history=s.history.filter(h=>!chosen.has(h.id));
     for(const p of Object.values(s.papers||{}))p.ids=p.ids.map(id=>chosen.has(id)?null:id);
     s.undo=null;

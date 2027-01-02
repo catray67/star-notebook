@@ -160,7 +160,7 @@ const Sync=(()=>{
   }
   // Which rules this page follows when it writes. The cloud refuses pages that follow older ones: they
   // could send an old book over a newer one. Raise it here and in cloud/ when that happens again.
-  const edition=2;
+  const edition=3;
   const hex=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
   // Photos that may have to leave the cloud. The list is kept until it is certain that they are gone,
   // so a lost connection never leaves a deleted photo behind.
@@ -226,6 +226,20 @@ const Sync=(()=>{
       base=theirs;
     }else if(landed||got.rev!==(saved?.rev||0))await ledger(agreed(theirs.head?theirs:base,got.rev));
     const mine=Merge.split(host.book()),change=Merge.diff(base,mine);
+    // A question that is missing here is no proof that someone deleted it. Without a press on delete it
+    // comes back, whatever made it disappear.
+    const erased=new Set(host.book().erased),lacking=new Set(change.items.filter(x=>!x.data&&!erased.has(x.id)).map(x=>x.id));
+    if(lacking.size){
+      const known={head:base.head,items:new Map([...base.items].filter(([id])=>!lacking.has(id)))};
+      if(!await host.apply(local=>{
+        const mine=Merge.split(local),{head}=mine;
+        head.history=head.history.concat(base.head.history.filter(h=>lacking.has(h.id)&&!head.history.some(x=>x.id===h.id)));
+        const joined=Merge.merge(known,mine,base);
+        return {next:Merge.compose(local,joined),ids:joined.ids};
+      },{}))return false;
+      Report.log('有題目不是按刪除卻不見了，已經放回：'+lacking.size+' 題');
+      return;
+    }
     if(!change.head&&!change.items.length){if(sent.length)await ledger({cloudPush:null});await sweep(mine);return true;}
     const there=Merge.allPictures(base),left=Merge.allPictures(mine);
     const fresh=[...left].filter(id=>!there.has(id));
