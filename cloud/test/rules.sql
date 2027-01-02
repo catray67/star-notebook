@@ -42,17 +42,42 @@ select t.fails($$select public.account_photos('00000000-0000-4000-8000-000000000
 select t.as_user('00000000-0000-4000-8000-00000000000a');
 select t.ok((public.pull(0)->>'rev')='0','empty notebook');
 select t.ok(public.push(0,repeat('1',32),'{"settings":{"mins":5},"world":{"mat":2,"own":{"garage":"2026-12-24"}},"history":[{"day":"2026-12-24","id":1,"sub":"數學","rate":"自己會","stage":0,"fresh":false,"secret":"x"}]}',
- '[{"id":1,"data":{"id":1,"sub":"數學","why":"不會","created":"2026-12-24","lit":"","track":"live","step":1,"imgs":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"answers":["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],"text":"答案：B","doc":{"stem":"題幹","page":"cccccccccccccccccccccccccccccccc"}}},{"id":2,"data":{"id":2,"sub":"英文","imgs":[],"answers":[],"text":"y","doc":null}}]')->>'rev'='1','first push');
-select t.ok(public.push(0,repeat('1',32),'{}','[]')->>'again'='true','repeat of the same push is harmless');
-select t.ok(public.push(0,repeat('2',32),'{}','[]')->>'ok'='false','second device must pull first');
-select t.ok(public.push(1,repeat('3',32),'{"settings":{"mins":7}}'::jsonb||(public.pull(0)->'head'),'[{"id":2,"data":null}]')->>'rev'='2','delete');
+ '[{"id":1,"data":{"id":1,"sub":"數學","why":"不會","created":"2026-12-24","lit":"","track":"live","step":1,"imgs":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"answers":["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],"text":"答案：B","doc":{"stem":"題幹","page":"cccccccccccccccccccccccccccccccc"}}},{"id":2,"data":{"id":2,"sub":"英文","imgs":[],"answers":[],"text":"y","doc":null}}]',2)->>'rev'='1','first push');
+select t.ok(public.push(0,repeat('1',32),'{}','[]',2)->>'again'='true','repeat of the same push is harmless');
+select t.ok(public.push(0,repeat('2',32),'{}','[]',2)->>'ok'='false','second device must pull first');
+select t.ok(public.push(1,repeat('3',32),'{"settings":{"mins":7}}'::jsonb||(public.pull(0)->'head'),'[{"id":2,"data":null}]',2)->>'rev'='2','delete');
 select t.ok(jsonb_array_length(public.pull(1)->'items')=1 and public.pull(1)->'items'->0->'data'='null','deletion travels');
-select t.fails($$select public.push(2,repeat('4',32),'{}','[{"id":5,"data":{"id":6}}]')$$,'bad_data%','id mismatch');
-select t.fails($$select public.push(2,'zz','{}','[]')$$,'bad_data%','bad push id');
+select t.fails($$select public.push(2,repeat('4',32),'{}','[{"id":5,"data":{"id":6}}]',2)$$,'bad_data%','id mismatch');
+select t.fails($$select public.push(2,'zz','{}','[]',2)$$,'bad_data%','bad push id');
 select t.fails($$select public.admin_view()$$,'denied%','not admin');
+-- pages from before 4.13.5.22 only read
+select t.fails($$select public.push(2,repeat('5',32),'{}','[]')$$,'denied%','an old page cannot write');
+select t.fails($$select public.push(2,repeat('5',32),'{}','[{"id":1,"data":null}]')$$,'denied%','an old page cannot delete');
+select t.fails($$select public.push(2,repeat('5',32),'{}','[]',1)$$,'old_page%','nor by naming an old edition');
+select t.fails($$select * from private.removed$$,'permission denied%','kept questions are closed');
 select t.fails($$select public.family_visit(gen_random_uuid())$$,'denied%','student cannot visit');
 insert into storage.objects(bucket_id,name) select 'photos','00000000-0000-4000-8000-00000000000a/'||repeat(c,32)||'.jpg' from unnest(array['a','b','c','d']) c;
 select t.ok((select count(*) from storage.objects)=4,'own photos');
+-- a photo in use stays, whoever asks; one that nothing uses can go
+delete from storage.objects where bucket_id='photos';
+select t.ok((select count(*) from storage.objects)=3 and not exists(select 1 from storage.objects where name like '%/dddd%'),'only the unused photo can be removed');
+select t.ok(public.push(2,repeat('6',32),public.pull(0)->'head','[{"id":1,"data":null}]',2)->>'rev'='3','delete a question with photos');
+delete from storage.objects where bucket_id='photos';
+select t.ok((select count(*) from storage.objects)=3,'its photos are kept with it');
+select t.ok(public.spare_photos()='[]','nothing to clear yet');
+reset role;
+select t.ok((select count(*) from private.removed where student='00000000-0000-4000-8000-00000000000a')=2,'both deleted questions are kept');
+update private.removed set at=now()-interval '31 days' where qid=1;
+set role authenticated; select t.as_user('00000000-0000-4000-8000-00000000000a');
+-- put it back the way it was: everything is still there
+select t.ok(public.push(3,repeat('7',32),public.pull(0)->'head',(select jsonb_build_array(jsonb_build_object('id',1,'data',jsonb_build_object('id',1,'sub','數學','why','不會','created','2026-12-24','lit','','track','live','step',1,'imgs',jsonb_build_array(repeat('a',32)),'answers',jsonb_build_array(repeat('b',32)),'text','答案：B','doc',jsonb_build_object('stem','題幹','page',repeat('c',32)))))),2)->>'rev'='4','put back');
+reset role;
+select t.ok((select count(*) from private.removed where student='00000000-0000-4000-8000-00000000000a')=1,'after 30 days it is gone');
+update storage.objects set created_at=now()-interval '2 days';
+insert into storage.objects(bucket_id,name,created_at) values('photos','00000000-0000-4000-8000-00000000000a/'||repeat('d',32)||'.jpg',now()-interval '2 days'),('photos','00000000-0000-4000-8000-00000000000a/'||repeat('e',32)||'.jpg',now());
+set role authenticated; select t.as_user('00000000-0000-4000-8000-00000000000a');
+select t.ok(public.spare_photos()=jsonb_build_array(repeat('d',32)),'a leftover photo can be cleared, a new one not yet');
+delete from storage.objects where name like '%/eeee%';
 select t.fails($$insert into storage.objects(bucket_id,name) values('photos','00000000-0000-4000-8000-00000000000b/'||repeat('a',32)||'.jpg')$$,'%row-level security%','write into another folder');
 select t.fails($$insert into storage.objects(bucket_id,name) values('photos','00000000-0000-4000-8000-00000000000a/../x.jpg')$$,'%row-level security%','odd path');
 -- student b sees nothing of a

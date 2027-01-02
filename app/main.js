@@ -63,14 +63,43 @@
     busy=true;
     try{await fn();}catch(e){error(e);}finally{busy=false;}
   }
-  async function change(fn,added=new Map(),clearDraft=false,notes={}){
-    const next=C.copy(s);
-    const result=fn(next);
-    Shelf.refresh(next);
-    const keep=new Set(Vault.photos(next));
-    await Vault.commit(next,added,Vault.photos(s).filter(k=>!keep.has(k)),false,clearDraft,notes);
-    s=next;return result;
+  async function change(fn,added=new Map(),clearDraft=false,notes={},again=true){
+    let clash=null,asked=null;
+    for(let n=0;;n++){
+      const next=C.copy(s);
+      let result;
+      try{result=fn(next);}
+      // What this step is about is no longer there in the newer book.
+      catch(e){throw clash||e;}
+      // A form carries every setting. Only the ones that were changed here may replace newer ones.
+      if(asked)for(const k of Object.keys(next.settings))if(!asked.has(k)){
+        if(s.settings[k]===undefined)delete next.settings[k];else next.settings[k]=C.copy(s.settings[k]);
+      }
+      Shelf.refresh(next);
+      const keep=new Set(Vault.photos(next));
+      try{await Vault.commit(next,added,Vault.photos(s).filter(k=>!keep.has(k)),false,clearDraft,notes);}
+      catch(e){
+        // Another window saved first. Do this step again on top of what it saved.
+        if(!again||!Vault.overtaken(e)||n>4)throw e;
+        clash=e;
+        asked||=new Set(Object.keys({...s.settings,...next.settings}).filter(k=>!Merge.same(s.settings[k],next.settings[k])));
+        if(!await rejoin())throw e;
+        continue;
+      }
+      s=next;return result;
+    }
   }
+  // Takes the newest book of this browser in, and keeps what belongs to this window: its session.
+  async function rejoin(){
+    const latest=await Vault.open(day);
+    // A number that now means another question could send this step to the wrong one.
+    if((await renumbered(latest.rev)).length)return false;
+    const rev=latest.rev;
+    s=Merge.compose(s,{...Merge.split(latest),ids:new Map()});
+    s.rev=rev;
+    return true;
+  }
+  const renumbered=async upto=>(await Vault.note('renames')||[]).filter(x=>x.rev>s.rev&&x.rev<=upto).map(x=>new Map(x.ids));
   // An unedited camera file is only available during this capture. Never put
   // it in drafts, backups or sync. Cropping/painting creates a new photo object.
   const cameraFiles=new WeakMap();
@@ -237,6 +266,8 @@
       // Or it was a save of this window that had just landed.
       if(latest.rev===s.rev)return true;
       if(!free())return false;
+      const moved=await renumbered(latest.rev);
+      if(moved.length){renames.push(...moved);org.clear();}
       const same=Merge.equal(Merge.split(s),Merge.split(latest));
       s=latest;
       if(same)return true;
@@ -262,7 +293,7 @@
     return null;
   }
   const places={library:'學習資料',material:'查看資料',worksheet:'錯題試卷',proof:'試卷預覽',home:'今天',book:'錯題本',add:'存照片',scan:'AI 讀題',practice:'練習',city:'我的世界',mine:'我的',detail:'題目',finish:'完成一題'};
-  const startSync=()=>Sync.start({book:()=>s,apply:takeCloud,catchUp,show:showSync});
+  const startSync=()=>Sync.start({book:()=>s,apply:takeCloud,catchUp,renew,show:showSync});
   async function synced(){
     const {base}=await Vault.ledger(s.rev);
     return !!base&&Merge.equal(Merge.thaw(base),Merge.split(s));
@@ -3137,18 +3168,27 @@
       </div>
     </main>`;
   }
+  let looked=Date.now();
+  function renew(){
+    looked=Date.now();
+    navigator.serviceWorker?.getRegistration().then(r=>r?.update()).catch(()=>{/* No network. It looks again later. */});
+  }
   async function prepareOffline(){
     const sw=navigator.serviceWorker;
     if(!sw)return;
     const controlled=!!sw.controller;
-    let refreshing=false;
-    sw.addEventListener('controllerchange',()=>{
+    let refreshing=false,newer=false;
+    const settle=()=>{
       // An initial installation needs no reload. Never interrupt editing or practice.
-      if(controlled && !refreshing && sw.controller && page==='home' && !busy && !reading && !panel.open && !Opening.active && !draft){
+      if(newer && !refreshing && !busy && (page==='home' && !reading && !panel.open && !Opening.active && !draft || document.hidden && free())){
         refreshing=true;
         location.reload();
       }
-    });
+    };
+    sw.addEventListener('controllerchange',()=>{if(controlled && sw.controller){newer=true;settle();}});
+    // A page can stay open for days. It looks for a newer version too, not only a page that is opened.
+    setInterval(()=>{settle();if(Date.now()-looked>18e5)renew();},60000);
+    document.addEventListener('visibilitychange',()=>{settle();if(!document.hidden&&Date.now()-looked>6e5)renew();});
     if(controlled && !navigator.onLine)return;
     const register=async()=>{
       const reg=await sw.register('./sw.js',{updateViaCache:'none'});

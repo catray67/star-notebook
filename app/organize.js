@@ -444,7 +444,8 @@ function createOrganizer({book,draft,scan,esc,btn,panel,popup,change,render,day,
       return issue('選取內容已變動，請取消後再確認一次。');
     b.disabled=true;
     try{
-      await change(t=>Core.removeMany(t,ids,day()));
+      // Never from a list that another window has changed since.
+      await change(t=>Core.removeMany(t,ids,day()),undefined,false,{},false);
     }catch(e){
       b.disabled=false;
       const why=Vault.overtaken(e)?'另一個分頁已更新資料，請重新整理網頁後再勾選。':

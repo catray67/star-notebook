@@ -7,17 +7,20 @@ const root=path.join(__dirname,'..'),older=process.argv[2]&&path.resolve(process
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.svg':'image/svg+xml','.webmanifest':'application/json'};
 const day='2027-01-02',who='00000000-0000-4000-8000-000000000001',body=q=>new Promise(r=>{const c=[];q.on('data',x=>c.push(x)).on('end',()=>r(Buffer.concat(c)));});
 // The same rules as the pull and push functions in the database, and a photo store.
-const db={rev:0,head:null,items:new Map(),pushes:[],photos:new Map(),log:[]};
+const db={rev:0,head:null,items:new Map(),pushes:[],photos:new Map(),log:[],kept:[],refused:0};
+const used=()=>JSON.stringify([db.head,db.kept,...[...db.items.values()].map(x=>x.data)]);
 let slow=false;
 const live=()=>[...db.items].filter(([,x])=>x.data).map(([id])=>id).sort((a,b)=>a-b);
 const rpc={
   me:()=>({id:who,name:'本機測試',role:'student',admin:false,ai:{used:0,cap:0}}),
   pull:({since})=>({rev:db.rev,head:db.head,pushes:db.pushes,items:[...db.items].filter(([,x])=>x.rev>since).map(([id,x])=>({id,data:x.data}))}),
-  push({expected,push_id,head,items}){
+  spare_photos:()=>[...db.photos.keys()].filter(id=>!used().includes(id)),
+  push({expected,push_id,head,items,edition}){
+    if(edition!==2){db.refused++;throw Error('denied');}
     if(db.pushes.includes(push_id))return {ok:true,rev:db.rev,again:true};
     if(db.rev!==expected)return {ok:false,rev:db.rev};
     db.rev++;db.head=head;db.pushes=[...db.pushes,push_id].slice(-29);
-    for(const {id,data} of items)db.items.set(id,{data,rev:db.rev});
+    for(const {id,data} of items){if(!data&&db.items.get(id)?.data)db.kept.push(db.items.get(id).data);db.items.set(id,{data,rev:db.rev});}
     db.log.push({gone:items.filter(x=>!x.data).map(x=>x.id),live:live().length});
     return {ok:true,rev:db.rev};
   }
@@ -27,11 +30,11 @@ const sv=http.createServer(async(q,r)=>{
   if(url.startsWith('/rest/v1/rpc/')){
     const fn=rpc[url.slice(13)],data=JSON.parse(await body(q)||'{}');
     if(slow)await new Promise(r=>setTimeout(r,Math.random()*90));
-    return send(200,JSON.stringify(fn?fn(data):null));
+    try{return send(200,JSON.stringify(fn?fn(data):null));}catch(e){return send(400,JSON.stringify({message:e.message}));}
   }
   if(url.startsWith('/storage/')){
     const id=url.split('/').at(-1).replace('.jpg','');
-    if(q.method==='DELETE'){for(const p of JSON.parse(await body(q)).prefixes)db.photos.delete(p.split('/').at(-1).replace('.jpg',''));return send(200,'[]');}
+    if(q.method==='DELETE'){for(const p of JSON.parse(await body(q)).prefixes){const x=p.split('/').at(-1).replace('.jpg','');if(!used().includes(x))db.photos.delete(x);}return send(200,'[]');}
     if(q.method==='POST'){db.photos.set(id,await body(q));return send(200,'{}');}
     return db.photos.has(id)?send(200,db.photos.get(id),'image/jpeg'):send(404,'{}');
   }
@@ -116,6 +119,42 @@ try{
     slow=false;for(const w of [hand,front,behind,third]){await w.sync();assert.equal(await w.count(),live().length);}
     assert.equal(new Set(await Promise.all([front,behind,third,hand].map(w=>w.p.evaluate(async day=>JSON.stringify((await Vault.open(day)).world),day)))).size,1);
     console.log('PASS saving, deleting and unfinished pages in several windows');
+    // A step in an open question or in practice is not lost when another window saves first.
+    const loads=[];front.p.on('load',()=>loads.push(1));
+    await front.p.evaluate(()=>document.querySelector('[data-a^="detail:"],[data-a^="q:"],[data-a^="open:"]')?.click());
+    const starBtn=front.p.locator('main [data-a^="star"]').first();await starBtn.waitFor();
+    for(let i=0;i<2;i++){const was=live().length,on=await starBtn.getAttribute('aria-pressed');
+      await add(third,'別的視窗先存 '+i);await starBtn.click();
+      await front.p.waitForFunction(x=>document.querySelector('main [data-a^="star"]')?.getAttribute('aria-pressed')!==x,on);
+      for(const w of [third,hand])await w.sync();assert.equal(live().length,was+1);
+      assert.equal([...db.items.values()].some(x=>x.data?.star),on!=='true','the star reached the cloud');}
+    assert.equal(loads.length,0,'the page did not start again');
+    await front.p.locator('[data-a="go:home"]:visible').first().click();await front.p.locator('[data-a="start"]:visible').first().click();
+    await front.p.locator('[data-a="check"]:visible').first().click();
+    const was=live().length,history=db.head.history.length;await add(third,'練習時別人存的');
+    await front.p.locator('[data-a="finish:solo"]:visible, [data-a="done:solo"]:visible, [data-a$=":solo"]:visible').first().click();
+    await front.p.waitForTimeout(300);
+    for(const w of [third,hand,front,third])await w.sync();
+    assert.equal(live().length,was+1);assert.equal(db.head.history.length,history+1,'the practised question counts');assert.equal(loads.length,0);
+    console.log('PASS a tap is kept when another window saves first');
+    await front.p.locator('[data-a="go:home"]:visible').first().click().catch(()=>{});
+    // Several people on one account: three devices, six windows, everyone saves, deletes and syncs at once.
+    slow=true;const tab=await device(),crowd=[hand,await phone.window(),front,behind,await tab.window(),await tab.window()];
+    let n=100,seed=7;const random=m=>((seed=(seed*48271)%2147483647)>>>7)%m,mine=new Set(live()),names=new Map(),dropped=new Set();
+    const stems=()=>[...db.items.values()].filter(x=>x.data).map(x=>x.data.doc.stem);
+    const expected=new Set(stems());
+    for(let turn=0;turn<14;turn++)await Promise.all(crowd.map(async(w,i)=>{
+      if(random(2)){const t='多人 '+(++n);for(let k=0;;k++)try{await add(w,t);expected.add(t);break;}catch(e){if(k>20||!/另一個視窗/.test(e.message))throw e;}}
+      else if(random(2)){const gone=await w.p.evaluate(async([day,i])=>{for(let k=0;k<20;k++){const s=await Vault.open(day),own=s.qs.filter(q=>/^多人/.test(q.doc.stem)),q=own[i%own.length];if(!q)return null;Core.remove(s,q.id,day);Shelf.refresh(s);try{await Vault.commit(s);return q.doc.stem;}catch{/* another window was first */}}},[day,i]);if(gone){dropped.add(gone);expected.delete(gone);}}
+      await w.sync();
+    }));
+    slow=false;for(let i=0;i<3;i++)for(const w of crowd)await w.sync();
+    assert.deepEqual(stems().sort(),[...expected].sort(),'everything that was saved is there, and only what was deleted is gone');
+    assert.equal(new Set(stems()).size,stems().length,'nothing is there twice');
+    for(const w of crowd)assert.equal(await w.count(),live().length);
+    for(const x of db.items.values())if(x.data)assert.ok(db.photos.has(x.data.doc.page),'every photo is there');
+    for(const q of db.kept)assert.ok(db.photos.has(q.doc.page),'also of the deleted ones');
+    console.log('PASS six windows on three devices: '+live().length+' questions, '+dropped.size+' deleted on purpose');
   }
   else{
     // Opened again, the older window has the newest book. It sends nothing itself, a newer window does.
@@ -130,6 +169,17 @@ try{
     assert.equal(mat(),before[1]+1);const at=mat();for(let i=0;i<2;i++)for(const w of [behind,front,third,hand])await w.sync();
     assert.equal(mat(),at);assert.deepEqual(db.log.flatMap(x=>x.gone),[]);
     console.log('PASS what an older window saves still reaches the cloud, once');
+    // The computer of 2027-01-02: only older windows, one of them behind. The phone keeps saving.
+    const den=await device(),late=await den.window(true);await late.sync();const ahead=await den.window(true),also=await den.window(true);
+    for(const w of [ahead,also])await w.sync();
+    await add(hand,'手機新題 1');await reload(hand);await hand.sync();await ahead.sync();
+    const full=live().length,pics=db.photos.size,rev=db.rev;db.log.length=0;db.refused=0;
+    for(let i=0;i<4;i++){for(const w of [late,ahead,also,hand])await w.sync();assert.equal(live().length,full);assert.equal(await hand.count(),full);}
+    assert.equal(db.rev,rev,'older pages change nothing');assert.equal(db.photos.size,pics,'and no photo is removed');assert.deepEqual(db.log,[]);
+    const kept=await add(ahead,'舊頁面上存的新題');await ahead.sync();assert.equal(live().length,full);
+    const update=await den.window();await update.sync();await update.sync();await hand.sync();
+    assert.equal(live().length,full+1,'opened with the new version, it is sent');assert.ok(db.photos.has(kept));assert.equal(await hand.count(),full+1);
+    console.log('PASS only older windows on a computer: the cloud stays as it is ('+db.refused+' refused), and nothing they saved is lost');
   }
   assert.deepEqual(errors,[]);
 }catch(e){console.error(e);process.exitCode=1;}finally{await browser.close();sv.close();}

@@ -60,6 +60,7 @@ const Cloud=(()=>{
     let what='';try{what=JSON.parse(text).message||'';}catch{/* not JSON */}
     if(r.status===401||what==='signed_out'){lose();throw signedOut();}
     if(what==='denied')throw problem('這項權限尚未開啟，或連結已更新。請重新查看。','denied');
+    if(what==='old_page')throw problem('這一頁是舊版。重新整理後，就會繼續同步。','old');
     if(what==='bad_month')throw problem('請選擇未來滿 18 歲的月份，或勾選已成年。');
     if(what==='too_many')throw problem('數量已經到上限了。','full');
     if(what==='bad_data')throw problem('這份資料雲端收不下，先留在這台裝置。','full');
@@ -147,6 +148,9 @@ const Sync=(()=>{
     if(next==='stuck')Report.log('同步停住：'+why);
     host?.show();
   }
+  // Which rules this page follows when it writes. The cloud refuses pages that follow older ones: they
+  // could send an old book over a newer one. Raise it here and in cloud/ when that happens again.
+  const edition=2;
   const hex=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
   // Photos that may have to leave the cloud. The list is kept until it is certain that they are gone,
   // so a lost connection never leaves a deleted photo behind.
@@ -163,6 +167,15 @@ const Sync=(()=>{
     try{await Cloud.dropPhotos(gone);}
     catch(e){if(e.kind==='lost')throw e;return;/* tried again at the next sync */}
     await ledger({cloudDrop:null});
+  }
+  // The cloud keeps a deleted question for 30 days, and its photos with it. After that, and when a
+  // deletion was cut off halfway, the photos are still there. Look for them once a day.
+  async function tidy(){
+    const last=await Vault.note('cloudTidy')||0;
+    if(Date.now()-last<864e5)return;
+    await Vault.note('cloudTidy',Date.now());
+    const spare=await Cloud.rpc('spare_photos');
+    if(spare?.length)await Cloud.dropPhotos(spare);
   }
   // Every step below fails when another window has saved a newer book than the one shown here.
   const ledger=(notes,sending)=>Vault.ledger(host.book().rev,notes,sending);
@@ -215,7 +228,7 @@ const Sync=(()=>{
     const push=hex();
     // An earlier one that is still on its way can only land if nothing else has landed since.
     await ledger(null,{id:push,...Merge.freeze(mine,got.rev+1)});
-    const r=await Cloud.rpc('push',{expected:got.rev,push_id:push,head:mine.head,items:change.items});
+    const r=await Cloud.rpc('push',{expected:got.rev,push_id:push,head:mine.head,items:change.items,edition});
     if(!r.ok)return;
     await ledger({...agreed(mine,r.rev),cloudPush:null});
     await sweep(mine);
@@ -245,11 +258,12 @@ const Sync=(()=>{
       try{
         const all=await round();
         fails=0;
-        if(all){done=Date.now();say('ok');fill();}
+        if(all){done=Date.now();say('ok');fill();tidy().catch(()=>{/* tomorrow again */});}
         else say('busy');
       }catch(e){
         if(e.kind==='lost')return say('lost');
-        if(e.kind==='full')return say('stuck',e.message);
+        if(e.kind==='old')host.renew();
+        if(['full','old'].includes(e.kind))return say('stuck',e.message);
         if(!['offline','later'].includes(e.kind)){console.error(e);Report.log('同步出錯：'+e.message);say('stuck','這台裝置的資料都在，只是還沒同步。');}
         else say('wait');
         fails++;
